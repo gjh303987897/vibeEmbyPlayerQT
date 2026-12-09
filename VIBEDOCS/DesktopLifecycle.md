@@ -65,8 +65,9 @@ for the launch command, limitations and the official Qt graphics reference.
 ## Modal backdrop ownership
 
 `DialogBackdropBlur` assigns an explicit visual parent to each
-`ShaderEffectSource` created inside a `MultiEffect.source` property. Captures
-clear `sourceItem` while the backdrop is hidden. In Qt 6.7.3, parentless captures
+`ShaderEffectSource` created inside a `MultiEffect.source` property. The
+service popup reuses its capture sources while on the service page, and the
+PIN popup clears its sources when hidden. In Qt 6.7.3, parentless captures
 can retain scene/window references after the popup closes; the IPTV playback,
 service-popup and picker regression previously crashed during root-window focus
 cleanup. The corrected ownership is covered by `native_iptv_import_playback`.

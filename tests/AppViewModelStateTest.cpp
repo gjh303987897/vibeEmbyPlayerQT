@@ -41,6 +41,7 @@
 #include <QPointer>
 #include <QUrlQuery>
 #include <algorithm>
+#include <mutex>
 #include <optional>
 
 namespace {
@@ -297,6 +298,96 @@ private slots:
         QQuickStyle::setStyle("Fusion");
     }
     void cleanupTestCase() { QSettings::setDefaultFormat(m_originalFormat); }
+    void benchmarkAddServiceDialog()
+    {
+        if (!qEnvironmentVariableIsSet("VIBE_DIALOG_BENCHMARK")) {
+            QSKIP("Manual rendering benchmark");
+        }
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        AppViewModel vm(nullptr, temporary.filePath("session.db"));
+        vm.setAutomaticUpdateCheck(false);
+        vm.setThemeMode(qEnvironmentVariable("VIBE_DIALOG_THEME", "light"));
+        TrayController tray;
+        WindowAppearanceController appearance;
+        ThemeSnapshotController snapshot;
+        QElapsedTimer timer;
+        timer.start();
+        std::mutex frameMutex;
+        QList<qint64> frames;
+        qint64 startedAt = 0;
+        bool synchronized = false;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("appViewModel", &vm);
+        engine.rootContext()->setContextProperty("trayController", &tray);
+        engine.rootContext()->setContextProperty("windowAppearanceController", &appearance);
+        engine.rootContext()->setContextProperty("themeSnapshotController", &snapshot);
+        engine.loadFromModule(QStringLiteral("VibePlayerTest"), QStringLiteral("Main"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(1240, 780);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* button = window->findChild<QQuickItem*>("addServiceButton");
+        QVERIFY(button);
+        QQmlExpression visible(qmlContext(window), window, "serviceDialog.visible");
+        QQmlExpression opened(qmlContext(window), window, "serviceDialog.opened");
+        QQmlExpression close(qmlContext(window), window, "serviceDialog.close()");
+        connect(window, &QQuickWindow::beforeSynchronizing, window, [&] {
+            const std::scoped_lock lock(frameMutex);
+            synchronized = startedAt > 0;
+        }, Qt::DirectConnection);
+        connect(window, &QQuickWindow::frameSwapped, window, [&] {
+            const auto timestamp = timer.nsecsElapsed();
+            const std::scoped_lock lock(frameMutex);
+            if (startedAt > 0 && synchronized && timestamp >= startedAt) {
+                frames.append(timestamp - startedAt);
+            }
+        }, Qt::DirectConnection);
+        QTest::qWait(1300);
+        qInfo() << "DIALOG_BACKEND" << window->rendererInterface()->graphicsApi()
+                << window->size() << "DPR" << window->devicePixelRatio();
+        const auto pairCount = qMax(1, qEnvironmentVariableIntValue("VIBE_DIALOG_BENCHMARK"));
+        const auto output = qEnvironmentVariable("VIBE_DIALOG_SCREENSHOT");
+        for (int sample = 0; sample < pairCount; ++sample) {
+            const auto clickPoint = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+            QTest::mouseMove(window, clickPoint);
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, clickPoint, 0);
+            QTest::qWait(140);
+            const auto releaseTimestamp = timer.nsecsElapsed();
+            {
+                const std::scoped_lock lock(frameMutex);
+                frames.clear();
+                synchronized = false;
+                startedAt = releaseTimestamp;
+            }
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, clickPoint, 0);
+            const auto dispatchMs = (timer.nsecsElapsed() - releaseTimestamp) / 1.e6;
+            QVERIFY(visible.evaluate().toBool());
+            QTRY_VERIFY_WITH_TIMEOUT(opened.evaluate().toBool(), 2500);
+            const auto openedMs = (timer.nsecsElapsed() - releaseTimestamp) / 1.e6;
+            QList<qint64> captured;
+            {
+                const std::scoped_lock lock(frameMutex);
+                startedAt = 0;
+                captured = frames;
+            }
+            QVERIFY(!captured.isEmpty());
+            qint64 longestGap = 0;
+            for (qsizetype frameIndex = 1; frameIndex < captured.size(); ++frameIndex) {
+                longestGap = qMax(longestGap, captured[frameIndex] - captured[frameIndex - 1]);
+            }
+            qInfo().nospace() << "DIALOG_SAMPLE " << sample << ' ' << dispatchMs << ' '
+                << captured.first() / 1.e6 << ' ' << longestGap / 1.e6 << ' ' << openedMs << ' ' << captured.size();
+            if (sample == pairCount - 1 && !output.isEmpty()) {
+                QTest::qWait(150);
+                QVERIFY(window->grabWindow().save(output));
+            }
+            close.evaluate();
+            QTRY_VERIFY(!visible.evaluate().toBool());
+            QTest::qWait(300);
+        }
+    }
     void interfaceFontAppliesAndPersists()
     {
         QTemporaryDir temporary;
@@ -1211,7 +1302,7 @@ private slots:
         engine.rootContext()->setContextProperty("themeSnapshotController", &snapshot);
         QElapsedTimer elapsed;
         elapsed.start();
-        engine.load(QUrl::fromLocalFile(QStringLiteral(VIBEPLAYER_SOURCE_DIR) + "/qml/Main.qml"));
+        engine.loadFromModule(QStringLiteral("VibePlayerTest"), QStringLiteral("Main"));
         qInfo() << "Native IPTV loaded:" << elapsed.elapsed();
         QVERIFY(!engine.rootObjects().isEmpty());
         auto* root = engine.rootObjects().first();

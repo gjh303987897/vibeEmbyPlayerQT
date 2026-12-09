@@ -101,12 +101,14 @@ check. The helper is compiled only on Windows and never reads user files.
 
 The add-service popup uses `DialogBackdropBlur` in `Main.qml`. Its two
 property-owned `ShaderEffectSource` objects have an explicit visual parent,
-are invisible themselves, and release `sourceItem` when the backdrop is hidden.
+are invisible themselves, and are released when the service-page backdrop
+loader unloads.
 Qt 6.7.3's `setSourceItem` takes a window reference even when the capture object
 has no window, while its destructor balances that reference only when it has a
 window. The previous parentless captures retained scene references and the full
-Windows test crashed in focus cleanup during root-window destruction. With
-visual ownership and hidden-source release, that same workflow exits normally.
+Windows test crashed in focus cleanup during root-window destruction. The
+backdrop loader reuses a single visually parented pair of sources on the
+service page.
 
 ## Official references
 

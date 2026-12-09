@@ -45,6 +45,31 @@
 `MultiEffect` 自带圆角无关的方形边缘，因此遮罩层不需要 `clip`；被虚化的内容始终位于
 窗口内部，不会溢出到桌面。
 
+### 添加服务弹窗的快照复用
+
+服务页提前创建模糊层，并在同页反复开关弹窗时复用。模糊层放在工具栏之上、
+弹窗叠层之下。弹窗关闭后模糊层透明，离开服务页后释放。
+打开弹窗时，两路 `ShaderEffectSource` 各抓取一次。弹窗打开期间，
+窗口尺寸、工具栏高度或主题变化会请求更新快照。表单操作和弹出动画无需重新抓取。
+隐私 PIN 弹窗仍使用实时模糊层。
+
+### 性能复测
+
+在 Windows、Qt 6.7.3 Debug、Intel UHD Graphics / D3D11 上，窗口为
+1240×780 逻辑像素，设备像素比 1.75。用 `benchmarkAddServiceDialog` 点击
+实际工具栏按钮，从鼠标释放测到弹窗第一帧的 `frameSwapped`。每组打开 12 次。
+
+| 方案 | 首次打开 | 中位数 | P90 |
+| --- | ---: | ---: | ---: |
+| 原版实时模糊 | 81.8 ms | 65.3 ms | 78.5 ms |
+| 临时停用模糊绘制 | 44.1 ms | 47.0 ms | 50.4 ms |
+| 复用全尺寸模糊快照 | 72.4 ms | 26.5 ms | 51.4 ms |
+
+手动复测时，将 `VIBE_DIALOG_BENCHMARK` 设为运行次数，再以
+`benchmarkAddServiceDialog -mousedelay 0` 运行 `app_viewmodel_state_test`。
+`DIALOG_SAMPLE` 依次输出序号、输入派发耗时、首帧耗时、打开阶段最长帧间隔、
+检测到 `opened` 状态的耗时和帧数。可设置 `VIBE_DIALOG_SCREENSHOT` 保存最终画面。
+
 ## 弹出动效约定
 
 两个对话框使用同一组过渡（`enter` / `exit` 为 `ParallelAnimation`）：
@@ -66,7 +91,7 @@ exit: Transition {
 
 要点：
 
-- `dialog` 是调用方对话框的 id。动画显式瞄准 `contentItem.parent`，使背景、标题、内容和页脚一起变化。支持独立渲染线程的 Qt Quick 后端可以直接更新场景图节点。背景虚化继续使用实时源。
+- `dialog` 是调用方对话框的 id。动画显式瞄准 `contentItem.parent`，使背景、标题、内容和页脚一起变化。支持独立渲染线程的 Qt Quick 后端可以直接更新场景图节点。
 - 只动 `opacity` 和 `scale`。`Popup`/`Dialog` 用 `anchors.centerIn` 定位，**对 `x`/`y` 做
   动画会被锚布局覆盖**（需要位移时用 `Translate` 变换，参考服务表单的类型切换动画）。
 - `OutBack` 提供轻微回弹，形成“从按钮弹出”的感觉；关闭用 `InCubic` 快速收走，不抢戏。

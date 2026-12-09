@@ -1355,11 +1355,7 @@ ApplicationWindow {
         readonly property color dialogMuted: darkTheme ? "#9aa7b5" : "#5d6978"
         readonly property color dialogHover: darkTheme ? "#31343c" : "#eaeef6"
 
-        // Shared blurred backdrop; see the DialogBackdropBlur component
-        // declared with the other dialog parts at the bottom of this file.
-        Overlay.modal: DialogBackdropBlur {
-            dimOpacity: darkTheme ? 0.35 : 0.16
-        }
+        Overlay.modal: Item {}
 
         // Pop open with a short overshoot instead of a flat fade, so the dialog
         // reads as something the button threw up.
@@ -3665,6 +3661,7 @@ ApplicationWindow {
                 }
 
                 ToolbarGlyphButton {
+                    objectName: "addServiceButton"
                     glyphSource: "qrc:/app/icons/glyphs/plus.svg"
                     description: t("action.add")
                     onClicked: {
@@ -7710,11 +7707,44 @@ ApplicationWindow {
     // drawn at 1:1 geometry so the live page shows through blurred; grabbing
     // only one and stretching it across the overlay reads as a dark halo
     // around the dialog instead of a blurred background.
+    Loader {
+        parent: windowHeader.parent
+        anchors.fill: parent
+        z: windowHeader.z + 1
+        active: appViewModel.currentView === "services" || serviceDialog.visible
+        sourceComponent: DialogBackdropBlur {
+            opacity: serviceDialog.visible ? 1 : 0
+            snapshotMode: true
+            captureActive: serviceDialog.visible
+        }
+    }
+
     component DialogBackdropBlur: Item {
         id: backdropBlur
         // Light mode needs a much softer dim; the full-strength black wash that
         // reads well over a dark page turns a light page muddy.
         property real dimOpacity: darkTheme ? 0.35 : 0.16
+        property bool snapshotMode: false
+        property bool captureActive: false
+
+        function refreshSnapshot() {
+            if (snapshotMode && captureActive) {
+                toolbarSource.scheduleUpdate()
+                pageSource.scheduleUpdate()
+            }
+        }
+
+        onCaptureActiveChanged: refreshSnapshot()
+        onWidthChanged: refreshSnapshot()
+        onHeightChanged: refreshSnapshot()
+        Connections {
+            target: windowHeader
+            function onHeightChanged() { backdropBlur.refreshSnapshot() }
+        }
+        Connections {
+            target: root
+            function onDarkThemeChanged() { backdropBlur.refreshSnapshot() }
+        }
 
         MultiEffect {
             anchors.left: parent.left
@@ -7723,11 +7753,13 @@ ApplicationWindow {
             height: windowHeader.height
             visible: height > 0
             source: ShaderEffectSource {
+                id: toolbarSource
                 // Property-owned Items need an explicit visual parent so Qt
                 // balances their scene/window references during popup teardown.
                 parent: backdropBlur
                 visible: false
                 sourceItem: backdropBlur.visible ? windowHeader : null
+                live: !backdropBlur.snapshotMode
                 hideSource: false
             }
             autoPaddingEnabled: false
@@ -7746,9 +7778,11 @@ ApplicationWindow {
             anchors.top: parent.top
             anchors.topMargin: windowHeader.height
             source: ShaderEffectSource {
+                id: pageSource
                 parent: backdropBlur
                 visible: false
                 sourceItem: backdropBlur.visible ? mainPageRoot : null
+                live: !backdropBlur.snapshotMode
                 hideSource: false
             }
             autoPaddingEnabled: false
