@@ -52,6 +52,7 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS
     Quick
     QuickControls2
     QuickDialogs2
+    ShaderTools
     Network
     Sql
     Widgets
@@ -303,9 +304,20 @@ qt_add_qml_module(vibePlayerQT
         qml/ImagePreloader.qml
         qml/DataProcessManager.qml
         qml/BindingOptimizer.qml
+        qml/ServiceCardSheen.qml
     RESOURCES
         qml/DataWorker.mjs
 )
+
+function(vibe_add_ui_shaders target)
+    qt_add_shaders(${target} "ui_shaders"
+        PREFIX "/app/shaders"
+        BASE "${CMAKE_CURRENT_SOURCE_DIR}/qml"
+        FILES qml/service-card-sheen.frag
+    )
+endfunction()
+
+vibe_add_ui_shaders(vibePlayerQT)
 
 set(VIBEPLAYER_APP_ICON_FILES
         icon/icon_black.png
@@ -500,10 +512,11 @@ if(BUILD_TESTING)
     qt_add_resources(app_viewmodel_state_test "test_desktop_qml"
         PREFIX "/qt/qml/VibePlayer"
         FILES qml/ImageCacheManager.qml qml/ImagePreloader.qml qml/DataProcessManager.qml
-            qml/BindingOptimizer.qml qml/DataWorker.mjs)
+            qml/BindingOptimizer.qml qml/ServiceCardSheen.qml qml/DataWorker.mjs)
     qt_add_resources(app_viewmodel_state_test "test_desktop_icons"
         PREFIX "/app/icons" BASE "${CMAKE_CURRENT_SOURCE_DIR}/icon"
         FILES ${VIBEPLAYER_APP_ICON_FILES})
+    vibe_add_ui_shaders(app_viewmodel_state_test)
     if(WIN32)
         target_link_libraries(app_viewmodel_state_test PRIVATE dwmapi)
     endif()
@@ -516,11 +529,21 @@ if(BUILD_TESTING)
         src/player/PlayerController.cpp src/player/MpvVideoItem.cpp)
     target_link_libraries(qml_utility_test PRIVATE vibeCore Qt6::Quick Qt6::Widgets Qt6::Test ${MPV_LINK_TARGET})
     target_compile_definitions(qml_utility_test PRIVATE VIBEPLAYER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    vibe_add_ui_shaders(qml_utility_test)
     add_test(NAME qml_utility COMMAND qml_utility_test -o "${CMAKE_CURRENT_BINARY_DIR}/qml-utility-results.txt,txt")
     set_tests_properties(qml_utility PROPERTIES TIMEOUT 30
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>;QT_QUICK_BACKEND=software"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     if(WIN32)
+        add_custom_command(TARGET qml_utility_test POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:Qt6::Test>" "$<TARGET_FILE_DIR:qml_utility_test>"
+            VERBATIM)
+        add_test(NAME native_service_card_sheen COMMAND qml_utility_test serviceCardSheenKeepsGradientAndRoundedClip
+            -o "${CMAKE_CURRENT_BINARY_DIR}/native-service-card-sheen-results.txt,txt")
+        set_tests_properties(native_service_card_sheen PROPERTIES TIMEOUT 30
+            ENVIRONMENT "QT_QPA_PLATFORM=windows;QSG_RHI_BACKEND=d3d11;QSG_RHI_PREFER_SOFTWARE_RENDERER=1"
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
         add_test(NAME native_player_host COMMAND qml_utility_test nativeHostMovesToTheNewWindow nativeHostPaintsOpaqueWhileLoading
             -o "${CMAKE_CURRENT_BINARY_DIR}/native-player-host-results.txt,txt")
         set_tests_properties(native_player_host PROPERTIES TIMEOUT 30

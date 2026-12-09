@@ -182,6 +182,7 @@ jobs:
             "$QT_VERSION" \
             "${{ matrix.qt-arch }}" \
             -O "$RUNNER_TEMP/Qt" \
+            -m qtshadertools \
             --external 7z
 
       - name: Export Qt paths

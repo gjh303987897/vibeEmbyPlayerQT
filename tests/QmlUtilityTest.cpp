@@ -248,6 +248,48 @@ private slots:
         QTRY_VERIFY(retained.isNull());
         QVERIFY(cache->property("currentCacheSizeBytes").toInt() == 0);
     }
+    void serviceCardSheenKeepsGradientAndRoundedClip()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine, source("ServiceCardSheen.qml"));
+        QScopedPointer<QQuickItem> sheen(qobject_cast<QQuickItem*>(component.create()));
+        QVERIFY2(sheen, qPrintable(component.errorString()));
+        QQuickWindow window;
+        window.setColor(Qt::black);
+        window.resize(200, 120);
+        sheen->setParentItem(window.contentItem());
+        sheen->setSize(QSizeF(200, 120));
+        QVERIFY(sheen->setProperty("cornerRadius", 14));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        const auto useCanvas = window.rendererInterface()->graphicsApi() == QSGRendererInterface::Software;
+        QTRY_VERIFY(sheen->findChild<QObject*>(useCanvas ? "softwareSheen" : "shaderSheen"));
+
+        const auto setBandCenter = [&](double center) {
+            const auto span = sheen->width() + sheen->property("slant").toReal()
+                + 4 * sheen->property("halfBandWidth").toReal();
+            return sheen->setProperty("sweepPosition", (center + 50) / span);
+        };
+        const auto redAt = [&](int column, int row) {
+            const auto image = window.grabWindow();
+            if (image.isNull()) return -1;
+            return image.pixelColor(column * image.width() / window.width(),
+                                    row * image.height() / window.height()).red();
+        };
+        QVERIFY(setBandCenter(100));
+        QTRY_VERIFY(redAt(100, 60) >= 35);
+        QVERIFY(redAt(100, 60) <= 43);
+        QVERIFY(redAt(115, 20) >= 10);
+        QCOMPARE(redAt(115, 104), 0);
+        QVERIFY(sheen->setProperty("peakOpacity", 0.20));
+        QTRY_VERIFY(redAt(100, 60) >= 46);
+
+        QVERIFY(setBandCenter(4));
+        QTRY_VERIFY(redAt(4, 20) >= 40);
+        QCOMPARE(redAt(4, 2), 0);
+        QVERIFY(sheen->setProperty("sweepPosition", -1));
+        QTRY_COMPARE(redAt(4, 20), 0);
+    }
     void snapshotsPublishEncodedImagesAsynchronously()
     {
         QQuickWindow window;

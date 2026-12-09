@@ -9,6 +9,7 @@
 当前文档：
 
 - [ServiceCardLoader.md](ServiceCardLoader.md)：服务卡片后台只读快照、请求合并、隐私过滤与最近使用时间。
+- [ServiceCardSheen.md](ServiceCardSheen.md)：服务卡片 GPU 扫光、软件回退与像素回归测试。
 - [SelfSignedTlsPolicy.md](SelfSignedTlsPolicy.md)：自签名错误边界、桌面/CLI 验证播放代理、真实证书测试与系统 CA 临时文件。
 - [QmlUtilities.md](QmlUtilities.md)：辅助组件的闭包、请求代次、图片生命周期及运行测试。
 

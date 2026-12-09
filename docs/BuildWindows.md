@@ -11,6 +11,12 @@ This workspace has been verified with:
 - Qt installed by `aqtinstall`
 - Qt path: `D:\Qt\6.7.3\msvc2019_64`
 
+Install the matching Qt Shader Tools add-on if the Qt SDK lacks `qsb.exe`.
+
+```powershell
+aqt install-qt windows desktop 6.7.3 win64_msvc2019_64 -O D:\Qt --noarchives -m qtshadertools --external 7z
+```
+
 ## MSVC Configure
 
 ```powershell

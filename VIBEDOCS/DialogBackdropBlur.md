@@ -52,20 +52,21 @@
 ```qml
 enter: Transition {
     ParallelAnimation {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 140; easing.type: Easing.OutCubic }
-        NumberAnimation { property: "scale"; from: 0.86; to: 1; duration: 260; easing.type: Easing.OutBack }
+        OpacityAnimator { target: dialog.contentItem.parent; from: 0; to: 1; duration: 140; easing.type: Easing.OutCubic }
+        ScaleAnimator { target: dialog.contentItem.parent; from: 0.86; to: 1; duration: 260; easing.type: Easing.OutBack }
     }
 }
 exit: Transition {
     ParallelAnimation {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 110; easing.type: Easing.InCubic }
-        NumberAnimation { property: "scale"; from: 1; to: 0.94; duration: 110; easing.type: Easing.InCubic }
+        OpacityAnimator { target: dialog.contentItem.parent; from: 1; to: 0; duration: 110; easing.type: Easing.InCubic }
+        ScaleAnimator { target: dialog.contentItem.parent; from: 1; to: 0.94; duration: 110; easing.type: Easing.InCubic }
     }
 }
 ```
 
 要点：
 
+- `dialog` 是调用方对话框的 id。动画显式瞄准 `contentItem.parent`，使背景、标题、内容和页脚一起变化。支持独立渲染线程的 Qt Quick 后端可以直接更新场景图节点。背景虚化继续使用实时源。
 - 只动 `opacity` 和 `scale`。`Popup`/`Dialog` 用 `anchors.centerIn` 定位，**对 `x`/`y` 做
   动画会被锚布局覆盖**（需要位移时用 `Translate` 变换，参考服务表单的类型切换动画）。
 - `OutBack` 提供轻微回弹，形成“从按钮弹出”的感觉；关闭用 `InCubic` 快速收走，不抢戏。

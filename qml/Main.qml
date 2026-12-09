@@ -1188,15 +1188,15 @@ ApplicationWindow {
         // Pop in with a short overshoot, matching the service dialog.
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 140; easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 0.86; to: 1; duration: 260; easing.type: Easing.OutBack }
+                OpacityAnimator { target: privacyPinDialog.contentItem.parent; from: 0; to: 1; duration: 140; easing.type: Easing.OutCubic }
+                ScaleAnimator { target: privacyPinDialog.contentItem.parent; from: 0.86; to: 1; duration: 260; easing.type: Easing.OutBack }
             }
         }
 
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 110; easing.type: Easing.InCubic }
-                NumberAnimation { property: "scale"; from: 1; to: 0.94; duration: 110; easing.type: Easing.InCubic }
+                OpacityAnimator { target: privacyPinDialog.contentItem.parent; from: 1; to: 0; duration: 110; easing.type: Easing.InCubic }
+                ScaleAnimator { target: privacyPinDialog.contentItem.parent; from: 1; to: 0.94; duration: 110; easing.type: Easing.InCubic }
             }
         }
 
@@ -1363,15 +1363,15 @@ ApplicationWindow {
         // reads as something the button threw up.
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 140; easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 0.86; to: 1; duration: 260; easing.type: Easing.OutBack }
+                OpacityAnimator { target: serviceDialog.contentItem.parent; from: 0; to: 1; duration: 140; easing.type: Easing.OutCubic }
+                ScaleAnimator { target: serviceDialog.contentItem.parent; from: 0.86; to: 1; duration: 260; easing.type: Easing.OutBack }
             }
         }
 
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 110; easing.type: Easing.InCubic }
-                NumberAnimation { property: "scale"; from: 1; to: 0.94; duration: 110; easing.type: Easing.InCubic }
+                OpacityAnimator { target: serviceDialog.contentItem.parent; from: 1; to: 0; duration: 110; easing.type: Easing.InCubic }
+                ScaleAnimator { target: serviceDialog.contentItem.parent; from: 1; to: 0.94; duration: 110; easing.type: Easing.InCubic }
             }
         }
 
@@ -8431,64 +8431,23 @@ ApplicationWindow {
             onMarkSizeChanged: requestPaint()
         }
 
-        // Sheen sweep: on hover a diagonal band of light travels once across
-        // the card. Painted on a Canvas so the band can be clipped to the
-        // tile's rounded corners.
-        Canvas {
-            id: sheenCanvas
+        ServiceCardSheen {
+            id: cardSheen
             anchors.fill: parent
             opacity: 0
-            // -1 parks the band just left of the card; 1 clears the right
-            // edge.  Only driven by the sweep animation, never by bindings.
-            property real sweepPosition: -1
-
-            onPaint: {
-                var context = getContext("2d")
-                context.setTransform(1, 0, 0, 1, 0, 0)
-                context.clearRect(0, 0, width, height)
-                if (opacity <= 0 || sweepPosition <= -1 || sweepPosition >= 1) {
-                    return
-                }
-                context.save()
-                emblemHalo.roundRect(context, 1, 1, width - 2, height - 2,
-                    Math.max(1, card.tileRadius - 1))
-                context.clip()
-
-                // Slanted band: the x range is widened by the slant so the
-                // band's top and bottom edges enter/leave fully off-card.
-                var slant = height * 0.35
-                var bandWidth = Math.max(50, width * 0.24)
-                var bandCenter = sweepPosition * (width + slant + bandWidth * 2) - bandWidth
-                var sheen = context.createLinearGradient(bandCenter - bandWidth / 2, 0,
-                    bandCenter + bandWidth / 2, 0)
-                var peak = darkTheme ? 0.16 : 0.20
-                sheen.addColorStop(0.0, "rgba(255, 255, 255, 0)")
-                sheen.addColorStop(0.5, "rgba(255, 255, 255, " + peak + ")")
-                sheen.addColorStop(1.0, "rgba(255, 255, 255, 0)")
-                context.fillStyle = sheen
-
-                context.beginPath()
-                context.moveTo(bandCenter - slant / 2 - bandWidth / 2, 0)
-                context.lineTo(bandCenter + slant / 2 + bandWidth / 2, 0)
-                context.lineTo(bandCenter - slant / 2 + bandWidth / 2, height)
-                context.lineTo(bandCenter - slant / 2 - bandWidth / 2, height)
-                context.closePath()
-                context.fill()
-                context.restore()
-            }
-
-            onSweepPositionChanged: requestPaint()
+            cornerRadius: Math.max(1, card.tileRadius - 1)
+            peakOpacity: darkTheme ? 0.16 : 0.20
 
             SequentialAnimation {
                 id: sheenSweep
                 NumberAnimation {
-                    target: sheenCanvas
+                    target: cardSheen
                     property: "opacity"
                     to: 1
                     duration: 60
                 }
                 NumberAnimation {
-                    target: sheenCanvas
+                    target: cardSheen
                     property: "sweepPosition"
                     from: -1
                     to: 1
@@ -8496,7 +8455,7 @@ ApplicationWindow {
                     easing.type: Easing.InOutQuad
                 }
                 NumberAnimation {
-                    target: sheenCanvas
+                    target: cardSheen
                     property: "opacity"
                     to: 0
                     duration: 120
