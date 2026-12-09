@@ -126,6 +126,8 @@ public:
     void setThemeMode(const QString& mode);
     QString languageMode() const;
     void setLanguageMode(const QString& mode);
+    QString interfaceFontFamily() const;
+    void setInterfaceFontFamily(const QString& family);
     int historyRetentionDays() const;
     void setHistoryRetentionDays(int days);
     QString embyHomeLayout() const;

@@ -319,6 +319,20 @@ endfunction()
 
 vibe_add_ui_shaders(vibePlayerQT)
 
+function(vibe_add_interface_fonts target)
+    qt_add_resources(${target} "interface_fonts"
+        PREFIX "/app/fonts"
+        BASE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/inter"
+        FILES
+            third_party/inter/Inter-Regular.ttf
+            third_party/inter/Inter-Light.ttf
+            third_party/inter/Inter-SemiBold.ttf
+            third_party/inter/Inter-Bold.ttf
+    )
+endfunction()
+
+vibe_add_interface_fonts(vibePlayerQT)
+
 set(VIBEPLAYER_APP_ICON_FILES
         icon/icon_black.png
         icon/glyphs/chart.svg
@@ -416,11 +430,12 @@ endif()
 
 include(GNUInstallDirs)
 if(APPLE)
-    install(FILES third_party/miniz/LICENSE DESTINATION vibePlayerQT.app/Contents/Resources/licenses
-        RENAME miniz-LICENSE.txt)
+    set(VIBEPLAYER_LICENSE_DIR vibePlayerQT.app/Contents/Resources/licenses)
 else()
-    install(FILES third_party/miniz/LICENSE DESTINATION licenses RENAME miniz-LICENSE.txt)
+    set(VIBEPLAYER_LICENSE_DIR licenses)
 endif()
+install(FILES third_party/miniz/LICENSE DESTINATION "${VIBEPLAYER_LICENSE_DIR}" RENAME miniz-LICENSE.txt)
+install(FILES third_party/inter/LICENSE.txt DESTINATION "${VIBEPLAYER_LICENSE_DIR}" RENAME Inter-LICENSE.txt)
 
 if(UNIX AND NOT APPLE)
     set_target_properties(vibePlayerQT PROPERTIES
@@ -513,10 +528,17 @@ if(BUILD_TESTING)
         PREFIX "/qt/qml/VibePlayer"
         FILES qml/ImageCacheManager.qml qml/ImagePreloader.qml qml/DataProcessManager.qml
             qml/BindingOptimizer.qml qml/ServiceCardSheen.qml qml/DataWorker.mjs)
+    set_target_properties(app_viewmodel_state_test PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
+    qt_add_qml_module(app_viewmodel_state_test
+        URI VibePlayerTest
+        RESOURCE_PREFIX "/qt/qml"
+        NO_GENERATE_QMLTYPES
+        QML_FILES qml/Main.qml)
     qt_add_resources(app_viewmodel_state_test "test_desktop_icons"
         PREFIX "/app/icons" BASE "${CMAKE_CURRENT_SOURCE_DIR}/icon"
         FILES ${VIBEPLAYER_APP_ICON_FILES})
     vibe_add_ui_shaders(app_viewmodel_state_test)
+    vibe_add_interface_fonts(app_viewmodel_state_test)
     if(WIN32)
         target_link_libraries(app_viewmodel_state_test PRIVATE dwmapi)
     endif()

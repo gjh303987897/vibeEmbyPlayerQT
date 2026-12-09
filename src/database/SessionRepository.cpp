@@ -1885,6 +1885,20 @@ void SessionRepository::setLanguageMode(const QString& mode)
     m_settings.setValue(QStringLiteral("appearance/languageMode"), mode);
 }
 
+QString SessionRepository::interfaceFontFamily() const
+{
+    return m_settings.value(QStringLiteral("appearance/interfaceFontFamily")).toString();
+}
+
+void SessionRepository::setInterfaceFontFamily(const QString& family)
+{
+    if (family.isEmpty()) {
+        m_settings.remove(QStringLiteral("appearance/interfaceFontFamily"));
+    } else {
+        m_settings.setValue(QStringLiteral("appearance/interfaceFontFamily"), family);
+    }
+}
+
 int SessionRepository::historyRetentionDays() const
 {
     constexpr int defaultRetentionDays = 30;

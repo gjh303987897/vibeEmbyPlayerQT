@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QFile>
 #include <QFileDialog>
+#include <QFontInfo>
 #include <QRegularExpression>
 #include <QQmlExpression>
 #include <QQmlApplicationEngine>
@@ -39,6 +40,7 @@
 #include <QJsonObject>
 #include <QPointer>
 #include <QUrlQuery>
+#include <algorithm>
 #include <optional>
 
 namespace {
@@ -291,8 +293,88 @@ private slots:
         QVERIFY(m_settingsDirectory.isValid());
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDirectory.path());
+        qmlRegisterType<MpvVideoItem>("VibePlayer", 1, 0, "MpvVideoItem");
+        QQuickStyle::setStyle("Fusion");
     }
     void cleanupTestCase() { QSettings::setDefaultFormat(m_originalFormat); }
+    void interfaceFontAppliesAndPersists()
+    {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const auto databasePath = temporary.filePath("session.db");
+        SessionRepository settings("interface-font-test", databasePath);
+        settings.setInterfaceFontFamily({});
+        const auto resetFont = qScopeGuard([&] { settings.setInterfaceFontFamily({}); });
+        AppViewModel vm(nullptr, databasePath);
+        vm.setAutomaticUpdateCheck(false);
+        QVERIFY(vm.interfaceFontFamily().isEmpty());
+        QCOMPARE(vm.interfaceFont(), QFont{});
+        const auto family = QStringLiteral("Inter");
+        const auto families = vm.interfaceFontFamilies();
+        QVERIFY(QFile::exists(QStringLiteral(":/app/fonts/Inter-Regular.ttf")));
+        QCOMPARE(families.value(0), family);
+        QCOMPARE(families.count(family), 1);
+
+        TrayController tray;
+        WindowAppearanceController appearance;
+        ThemeSnapshotController snapshot;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("appViewModel", &vm);
+        engine.rootContext()->setContextProperty("trayController", &tray);
+        engine.rootContext()->setContextProperty("windowAppearanceController", &appearance);
+        engine.rootContext()->setContextProperty("themeSnapshotController", &snapshot);
+        engine.loadFromModule(QStringLiteral("VibePlayerTest"), QStringLiteral("Main"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        QVERIFY(window);
+        const auto defaultFamily = window->property("font").value<QFont>().family();
+        vm.openSettings();
+        auto* picker = window->findChild<QObject*>("interfaceFontPicker");
+        QVERIFY(picker);
+        QCOMPARE(picker->property("count").toInt(), families.size() + 1);
+        QCOMPARE(picker->property("currentIndex").toInt(), 0);
+
+        const int selectedIndex = 1;
+        QVERIFY(QMetaObject::invokeMethod(picker, "activated", selectedIndex));
+        QCOMPARE(vm.interfaceFontFamily(), family);
+        QCOMPARE(QFontInfo(vm.interfaceFont()).family(), family);
+        QCOMPARE(picker->property("font").value<QFont>().family(), family);
+        QCOMPARE(picker->property("currentIndex").toInt(), selectedIndex);
+        QCOMPARE(window->property("font").value<QFont>().family(), family);
+        QQmlExpression openDialog(qmlContext(window), window, "serviceDialog.open()");
+        openDialog.evaluate();
+        QVERIFY2(!openDialog.hasError(), qPrintable(openDialog.error().toString()));
+        QQmlExpression dialogFont(qmlContext(window), window, "serviceDialog.font.family");
+        QCOMPARE(dialogFont.evaluate().toString(), family);
+        QQmlExpression closeDialog(qmlContext(window), window, "serviceDialog.close()");
+        closeDialog.evaluate();
+        QVERIFY2(!closeDialog.hasError(), qPrintable(closeDialog.error().toString()));
+        int overlayCount = 0;
+        for (auto* overlay : QGuiApplication::allWindows()) {
+            if (overlay->transientParent() != window || !overlay->property("font").isValid()) {
+                continue;
+            }
+            ++overlayCount;
+            QCOMPARE(overlay->property("font").value<QFont>().family(), family);
+        }
+        QCOMPARE(overlayCount, 6);
+
+        vm.setInterfaceFontFamily(QStringLiteral("Missing interface font for test"));
+        QCOMPARE(vm.interfaceFontFamily(), family);
+        QCOMPARE(settings.interfaceFontFamily(), family);
+        {
+            AppViewModel reopened(nullptr, databasePath);
+            QCOMPARE(reopened.interfaceFontFamily(), family);
+        }
+        QVERIFY(QMetaObject::invokeMethod(picker, "activated", 0));
+        QVERIFY(vm.interfaceFontFamily().isEmpty());
+        QCOMPARE(window->property("font").value<QFont>().family(), defaultFamily);
+        QCOMPARE(picker->property("currentIndex").toInt(), 0);
+        QVERIFY(settings.interfaceFontFamily().isEmpty());
+        settings.setInterfaceFontFamily(QStringLiteral("Missing interface font for test"));
+        AppViewModel reopened(nullptr, databasePath);
+        QVERIFY(reopened.interfaceFontFamily().isEmpty());
+    }
     void staleContinueDetails_data()
     {
         QTest::addColumn<QString>("type");
@@ -1117,8 +1199,6 @@ private slots:
             }
         }
         playlist.close();
-        qmlRegisterType<MpvVideoItem>("VibePlayer", 1, 0, "MpvVideoItem");
-        QQuickStyle::setStyle("Fusion");
         AppViewModel vm(nullptr, temporary.filePath("session.db"));
         vm.setAutomaticUpdateCheck(false);
         TrayController tray;

@@ -23,6 +23,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QFutureWatcher>
 #include <QGuiApplication>
 #include <QClipboard>
@@ -51,6 +52,29 @@
 #include <utility>
 
 namespace {
+const QString& bundledInterfaceFontFamily()
+{
+    static const auto family = [] {
+        const auto regularFont = QFontDatabase::addApplicationFont(QStringLiteral(":/app/fonts/Inter-Regular.ttf"));
+        if (regularFont < 0) {
+            AppLogger::warning(QStringLiteral("appearance"), QStringLiteral("Failed to register bundled Inter font"));
+            return QString{};
+        }
+        const std::array additionalFaces{
+            QStringLiteral(":/app/fonts/Inter-Light.ttf"),
+            QStringLiteral(":/app/fonts/Inter-SemiBold.ttf"),
+            QStringLiteral(":/app/fonts/Inter-Bold.ttf")
+        };
+        for (const auto& face : additionalFaces) {
+            if (QFontDatabase::addApplicationFont(face) < 0) {
+                AppLogger::warning(QStringLiteral("appearance"), QStringLiteral("Failed to register font %1").arg(face));
+            }
+        }
+        return QFontDatabase::applicationFontFamilies(regularFont).value(0);
+    }();
+    return family;
+}
+
 QString restoreText(const QString& key, bool chinese)
 {
     static const QHash<QString, QPair<QString, QString>> texts {
@@ -1139,6 +1163,8 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("settings.playerLayout"), QStringLiteral("Player layout") },
         { QStringLiteral("settings.serviceCardSize"), QStringLiteral("Service card size") },
         { QStringLiteral("settings.pageTransitions"), QStringLiteral("Page transition animations") },
+        { QStringLiteral("settings.interfaceFont"), QStringLiteral("Interface font") },
+        { QStringLiteral("option.systemFont"), QStringLiteral("System default") },
         { QStringLiteral("settings.recommendations"), QStringLiteral("Emby recommendations") },
         { QStringLiteral("settings.embyRecommendationRefresh"), QStringLiteral("Recommendation updates") },
         { QStringLiteral("settings.embyRecommendationFilter"), QStringLiteral("Excluded series genres") },
@@ -1717,6 +1743,8 @@ const QHash<QString, QString>& chineseTexts()
         { QStringLiteral("settings.playerLayout"), QStringLiteral("播放器样式") },
         { QStringLiteral("settings.serviceCardSize"), QStringLiteral("服务卡片大小") },
         { QStringLiteral("settings.pageTransitions"), QStringLiteral("页面切换动画") },
+        { QStringLiteral("settings.interfaceFont"), QStringLiteral("界面字体") },
+        { QStringLiteral("option.systemFont"), QStringLiteral("系统默认") },
         { QStringLiteral("settings.recommendations"), QStringLiteral("Emby 推荐") },
         { QStringLiteral("settings.embyRecommendationRefresh"), QStringLiteral("推荐更新") },
         { QStringLiteral("settings.embyRecommendationFilter"), QStringLiteral("排除的剧集类型") },
@@ -2106,6 +2134,19 @@ AppViewModel::AppViewModel(QObject* parent, QString databasePath)
     , m_scheduledPlaybackManager(m_embyClient, m_repository, this)
     , m_serviceCardLoader(this, std::move(databasePath))
 {
+    const auto& bundledFamily = bundledInterfaceFontFamily();
+    m_interfaceFontFamilies = QFontDatabase::families();
+    m_interfaceFontFamilies.removeIf([&bundledFamily](const QString& family) {
+        return QFontDatabase::isPrivateFamily(family) || family.compare(bundledFamily, Qt::CaseInsensitive) == 0;
+    });
+    m_interfaceFontFamilies.sort(Qt::CaseInsensitive);
+    if (!bundledFamily.isEmpty()) {
+        m_interfaceFontFamilies.prepend(bundledFamily);
+    }
+    const auto savedFontFamily = m_repository.interfaceFontFamily();
+    if (m_interfaceFontFamilies.contains(savedFontFamily)) {
+        m_interfaceFontFamily = savedFontFamily;
+    }
     connect(this, &AppViewModel::loadingChanged, this, &AppViewModel::notifyLoadingServiceCardIdChanged);
     connect(this, &AppViewModel::currentViewChanged, this, &AppViewModel::notifyLoadingServiceCardIdChanged);
     connect(&m_serviceCardLoader, &ServiceCardLoader::ready, this, &AppViewModel::applyServiceCards);
@@ -3655,6 +3696,42 @@ void AppViewModel::setLanguageMode(const QString& value)
     emit translationsChanged();
     emit missedScheduledPlaybackTasksChanged();
     emit embyRecommendationSettingsChanged();
+}
+
+QStringList AppViewModel::interfaceFontFamilies() const
+{
+    return m_interfaceFontFamilies;
+}
+
+QString AppViewModel::interfaceFontFamily() const
+{
+    return m_interfaceFontFamily;
+}
+
+void AppViewModel::setInterfaceFontFamily(const QString& family)
+{
+    if (!family.isEmpty() && !m_interfaceFontFamilies.contains(family)) {
+        return;
+    }
+    if (family != m_repository.interfaceFontFamily()) {
+        m_repository.setInterfaceFontFamily(family);
+    }
+    if (m_interfaceFontFamily == family) {
+        return;
+    }
+    m_interfaceFontFamily = family;
+    AppLogger::info(QStringLiteral("appearance"), QStringLiteral("Interface font changed to %1")
+        .arg(family.isEmpty() ? QStringLiteral("system default") : family));
+    emit interfaceFontChanged();
+}
+
+QFont AppViewModel::interfaceFont() const
+{
+    QFont font;
+    if (!m_interfaceFontFamily.isEmpty()) {
+        font.setFamily(m_interfaceFontFamily);
+    }
+    return font;
 }
 
 QString AppViewModel::embyHomeLayout() const

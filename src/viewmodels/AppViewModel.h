@@ -40,6 +40,7 @@
 #include "viewmodels/WebDavItemListModel.h"
 
 #include <QDateTime>
+#include <QFont>
 #include <QHash>
 #include <QList>
 #include <QSet>
@@ -184,6 +185,9 @@ class AppViewModel final : public QObject {
     Q_PROPERTY(QString themeMode READ themeMode WRITE setThemeMode NOTIFY themeModeChanged)
     Q_PROPERTY(QString effectiveTheme READ effectiveTheme NOTIFY effectiveThemeChanged)
     Q_PROPERTY(QString languageMode READ languageMode WRITE setLanguageMode NOTIFY languageModeChanged)
+    Q_PROPERTY(QStringList interfaceFontFamilies READ interfaceFontFamilies CONSTANT)
+    Q_PROPERTY(QString interfaceFontFamily READ interfaceFontFamily WRITE setInterfaceFontFamily NOTIFY interfaceFontChanged)
+    Q_PROPERTY(QFont interfaceFont READ interfaceFont NOTIFY interfaceFontChanged)
     Q_PROPERTY(QString embyHomeLayout READ embyHomeLayout WRITE setEmbyHomeLayout NOTIFY embyHomeLayoutChanged)
     Q_PROPERTY(QVariantList embyRecommendationGenreOptions READ embyRecommendationGenreOptions NOTIFY embyRecommendationSettingsChanged)
     Q_PROPERTY(bool embyRecommendationGenresLoading READ embyRecommendationGenresLoading NOTIFY embyRecommendationSettingsChanged)
@@ -482,6 +486,10 @@ public:
     QString effectiveTheme() const;
     QString languageMode() const;
     void setLanguageMode(const QString& value);
+    QStringList interfaceFontFamilies() const;
+    QString interfaceFontFamily() const;
+    void setInterfaceFontFamily(const QString& family);
+    QFont interfaceFont() const;
     QString embyHomeLayout() const;
     void setEmbyHomeLayout(const QString& value);
     QVariantList embyRecommendationGenreOptions() const;
@@ -854,6 +862,7 @@ signals:
     void themeModeChanged();
     void effectiveThemeChanged();
     void languageModeChanged();
+    void interfaceFontChanged();
     void embyHomeLayoutChanged();
     void embyRecommendationSettingsChanged();
     void updateSettingsChanged();
@@ -1097,6 +1106,8 @@ private:
     bool m_privacyMode { false };
     QString m_themeMode { QStringLiteral("dark") };
     QString m_languageMode { QStringLiteral("system") };
+    QStringList m_interfaceFontFamilies;
+    QString m_interfaceFontFamily;
     int m_translationRevision { 0 };
     bool m_loading { false };
     bool m_episodeSwitching { false };

@@ -14,6 +14,7 @@ ApplicationWindow {
     visible: false
     title: qsTr("vibePlayerQT")
     color: theme.bg
+    font: appViewModel.interfaceFont
     flags: Qt.Window | (Qt.platform.os === "windows" ? Qt.FramelessWindowHint : 0)
 
     property int pendingDeleteRow: -1
@@ -850,6 +851,7 @@ ApplicationWindow {
                             text: appViewModel.errorDetails
                             color: theme.errorText
                             wrapMode: TextEdit.Wrap
+                            font.family: root.font.family
                             font.pixelSize: 12
                         }
                     }
@@ -2102,7 +2104,7 @@ ApplicationWindow {
                                             color: theme.text
                                             font.pixelSize: 13
                                             font.bold: true
-                                            font.family: tsslBatchManageChoice.validPackage ? "monospace" : ""
+                                            font.family: tsslBatchManageChoice.validPackage ? "monospace" : root.font.family
                                             elide: Text.ElideMiddle
                                         }
 
@@ -2113,7 +2115,7 @@ ApplicationWindow {
                                                 : tsslBatchManageChoice.validationError
                                             color: tsslBatchManageChoice.validPackage ? theme.muted : theme.danger
                                             font.pixelSize: 11
-                                            font.family: tsslBatchManageChoice.validPackage ? "monospace" : ""
+                                            font.family: tsslBatchManageChoice.validPackage ? "monospace" : root.font.family
                                             elide: Text.ElideMiddle
                                         }
 
@@ -2378,7 +2380,7 @@ ApplicationWindow {
                                         color: theme.text
                                         font.pixelSize: 13
                                         font.bold: true
-                                        font.family: tsslBatchChoice.validPackage ? "monospace" : ""
+                                        font.family: tsslBatchChoice.validPackage ? "monospace" : root.font.family
                                         elide: Text.ElideMiddle
                                     }
 
@@ -2389,7 +2391,7 @@ ApplicationWindow {
                                             : tsslBatchChoice.validationError
                                         color: tsslBatchChoice.validPackage ? theme.muted : theme.danger
                                         font.pixelSize: 11
-                                        font.family: tsslBatchChoice.validPackage ? "monospace" : ""
+                                        font.family: tsslBatchChoice.validPackage ? "monospace" : root.font.family
                                         elide: Text.ElideMiddle
                                     }
 
@@ -8072,20 +8074,22 @@ ApplicationWindow {
                         context.lineTo(22.2, 20.1)
                         context.stroke()
                     } else if (serviceIcon.normalizedType === "restore") {
+                        const radius = 12
+                        const arrowAngle = Math.PI * 1.15
+                        const arrowX = 17 + radius * Math.cos(arrowAngle)
+                        const arrowY = 17 + radius * Math.sin(arrowAngle)
                         context.strokeStyle = glyph
                         context.fillStyle = glyph
                         context.lineWidth = 2.5
                         context.beginPath()
-                        context.arc(17, 17, 12, -0.65, 4.3)
+                        context.arc(17, 17, radius, Math.PI * 0.88, arrowAngle, true)
+                        context.moveTo(arrowX, arrowY - 6.5)
+                        context.lineTo(arrowX, arrowY)
+                        context.lineTo(arrowX + 6.5, arrowY)
                         context.stroke()
                         context.beginPath()
-                        context.moveTo(5.4, 7)
-                        context.lineTo(5.4, 14.2)
-                        context.lineTo(12.5, 14.2)
-                        context.stroke()
-                        context.beginPath()
-                        context.moveTo(14, 12)
-                        context.lineTo(14, 22)
+                        context.moveTo(15, 12)
+                        context.lineTo(15, 22)
                         context.lineTo(23, 17)
                         context.closePath()
                         context.fill()
@@ -11657,6 +11661,10 @@ ApplicationWindow {
     }
 
 
+    component PlayerOverlayWindow: ApplicationWindow {
+        font: appViewModel.interfaceFont
+    }
+
     component PlayerPage: Item {
         id: playerPage
         property bool controlsVisible: true
@@ -12695,7 +12703,7 @@ ApplicationWindow {
             onTriggered: playerPage.finishSeekLoading()
         }
 
-        Window {
+        PlayerOverlayWindow {
             id: playerLoadingWindow
             color: "transparent"
             flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowTransparentForInput
@@ -12882,7 +12890,7 @@ ApplicationWindow {
             }
         }
 
-        Window {
+        PlayerOverlayWindow {
             id: playerInfoWindow
             color: "transparent"
             flags: Qt.FramelessWindowHint | Qt.Tool
@@ -13106,7 +13114,7 @@ ApplicationWindow {
             }
         }
 
-        Window {
+        PlayerOverlayWindow {
             id: playerTrackMenuWindow
             color: "transparent"
             flags: Qt.FramelessWindowHint | Qt.Tool
@@ -13749,7 +13757,7 @@ ApplicationWindow {
             }
         }
 
-        Window {
+        PlayerOverlayWindow {
             id: playerIptvChannelWindow
             color: "transparent"
             flags: Qt.FramelessWindowHint | Qt.Tool
@@ -14070,7 +14078,7 @@ ApplicationWindow {
             }
         }
 
-        Window {
+        PlayerOverlayWindow {
             id: playerTopChromeWindow
             color: "transparent"
             flags: Qt.FramelessWindowHint | Qt.Tool
@@ -14444,7 +14452,7 @@ ApplicationWindow {
             }
         }
 
-        Window {
+        PlayerOverlayWindow {
             id: playerBottomChromeWindow
             color: "transparent"
             flags: Qt.FramelessWindowHint | Qt.Tool
@@ -18511,7 +18519,7 @@ ApplicationWindow {
                                         color: theme.text
                                         font.pixelSize: 14
                                         font.bold: true
-                                        font.family: tsslRow.validPackage ? "monospace" : ""
+                                        font.family: tsslRow.validPackage ? "monospace" : root.font.family
                                         elide: Text.ElideMiddle
                                     }
 
@@ -18991,6 +18999,20 @@ ApplicationWindow {
                         ]
                         currentIndex: appViewModel.languageMode === "system" ? 0 : appViewModel.languageMode === "zh_CN" ? 1 : 2
                         onActivated: appViewModel.languageMode = model[index].value
+                    }
+                }
+
+                SettingRow {
+                    label: t("settings.interfaceFont")
+                    ModernComboBox {
+                        objectName: "interfaceFontPicker"
+                        Layout.preferredWidth: 220
+                        Accessible.name: t("settings.interfaceFont")
+                        model: [t("option.systemFont")].concat(Array.from(appViewModel.interfaceFontFamilies))
+                        currentIndex: appViewModel.interfaceFontFamilies.indexOf(appViewModel.interfaceFontFamily) + 1
+                        onActivated: function(index) {
+                            appViewModel.interfaceFontFamily = index === 0 ? "" : appViewModel.interfaceFontFamilies[index - 1]
+                        }
                     }
                 }
 

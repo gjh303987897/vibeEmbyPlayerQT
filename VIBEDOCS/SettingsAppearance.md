@@ -8,6 +8,7 @@ Current settings:
 
 - Theme: `system`, `dark`, `light`
 - Language: `system`, `zh_CN`, `en_US`
+- Interface font with System default, bundled Inter, and installed font families
 - Emby home layout: `trendy`, `traditional`; `trendy` is the default
 - Jellyfin home layout: `trendy`, `traditional`; `trendy` is the default
 - Player layout: `trendy`, `traditional`; `trendy` is the default
@@ -18,6 +19,24 @@ Current settings:
 Settings are exposed through `AppViewModel` and persisted by `SessionRepository` with `QSettings`.
 
 QML owns only layout and user interaction. It must not write `QSettings` directly.
+
+## Interface Font
+
+Settings → Appearance → Interface font applies the selected family immediately
+to the main window, its dialogs and the player's control windows. The controls
+keep their own font size and weight. Technical fields that explicitly use a
+monospace font continue to use it. Qt provides fallback glyphs when the
+selected family has incomplete character coverage.
+
+`AppViewModel` registers [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1)
+once from embedded Qt resources and lists it first after System default.
+The bundled Light, Regular, SemiBold, and Bold faces match the interface's
+font weights. Their SIL Open Font License ships with the app.
+`AppViewModel` also lists other public font families available at startup
+and validates the selection. `SessionRepository` stores the chosen family under
+`appearance/interfaceFontFamily`. The system font is used when the setting is
+absent or its family is unavailable. Selecting System default clears the saved
+family.
 
 Settings, Local Playback, Link Playback, Global History, and the M3U8S manager
 use the same shared header back control. The toolbar no longer carries duplicate
