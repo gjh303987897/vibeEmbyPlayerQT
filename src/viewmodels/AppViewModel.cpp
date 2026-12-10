@@ -4781,7 +4781,7 @@ void AppViewModel::beginAddServiceCard()
     setIptvFilePath(QString {});
     setServiceType(QStringLiteral("Emby"));
     setAutoLogin(true);
-    setTrustSelfSignedCertificate(true);
+    setTrustSelfSignedCertificate(false);
 }
 
 void AppViewModel::login()
@@ -10238,7 +10238,8 @@ void AppViewModel::playSelectedItem()
         }
 
         auto playbackUrl = result->url;
-        if (playbackServer.trustSelfSignedCertificate && playbackUrl.scheme() == QStringLiteral("https")) {
+        if (playbackUrl.scheme() == QStringLiteral("https")
+            && (playbackServer.serviceType == ServiceType::Emby || playbackServer.trustSelfSignedCertificate)) {
             auto proxyServer = playbackServer;
             // The media stream carries api_key; the login name is not HTTP
             // Basic authentication and must not be forwarded on a challenge.
@@ -10251,6 +10252,7 @@ void AppViewModel::playSelectedItem()
             }
             if (!m_webDavPlaybackStreamId.isEmpty()) m_webDavPlaybackProxy.revoke(m_webDavPlaybackStreamId);
             m_webDavPlaybackStreamId = playbackUrl.path().section(QLatin1Char('/'), 1, 1);
+            AppLogger::info(QStringLiteral("player"), QStringLiteral("Media server playback is using the validated HTTPS proxy"));
         }
         m_currentPlaybackUrl = playbackUrl;
         m_playbackOrigin = PlaybackOrigin::MediaServer;
@@ -11553,7 +11555,13 @@ void AppViewModel::wireUsageSignals()
     };
     connect(&m_webDavClient, &WebDavClient::networkTrafficSample, this, wireWebDavTraffic);
     connect(&m_transferManager, &TransferManager::networkTrafficSample, this, wireWebDavTraffic);
-    connect(&m_webDavPlaybackProxy, &WebDavPlaybackProxy::networkTrafficSample, this, wireWebDavTraffic);
+    connect(&m_webDavPlaybackProxy, &WebDavPlaybackProxy::networkTrafficSample, this,
+            [wireWebDavTraffic](const QString& serviceId, const QString& serviceName, const QString& serviceType,
+                                qint64 bytesReceived, qint64 bytesSent) {
+        if (serviceTypeFromString(serviceType) == ServiceType::WebDAV) {
+            wireWebDavTraffic(serviceId, serviceName, serviceType, bytesReceived, bytesSent);
+        }
+    });
     connect(&m_encryptedHlsPlaybackProxy,
             &EncryptedHlsPlaybackProxy::networkTrafficSample,
             this,

@@ -7713,9 +7713,30 @@ ApplicationWindow {
         z: windowHeader.z + 1
         active: appViewModel.currentView === "services" || serviceDialog.visible
         sourceComponent: DialogBackdropBlur {
+            id: serviceBackdrop
             opacity: serviceDialog.visible ? 1 : 0
             snapshotMode: true
             captureActive: serviceDialog.visible
+
+            Connections {
+                target: appViewModel
+                function onEditingServicesChanged() { serviceBackdrop.invalidateSnapshot() }
+                function onPrivacyModeChanged() { serviceBackdrop.invalidateSnapshot() }
+                function onLoadingServiceCardIdChanged() { serviceBackdrop.invalidateSnapshot() }
+            }
+            Connections {
+                target: appViewModel.services
+                function onDataChanged() { serviceBackdrop.invalidateSnapshot() }
+                function onModelReset() { serviceBackdrop.invalidateSnapshot() }
+                function onRowsInserted() { serviceBackdrop.invalidateSnapshot() }
+                function onRowsRemoved() { serviceBackdrop.invalidateSnapshot() }
+                function onRowsMoved() { serviceBackdrop.invalidateSnapshot() }
+            }
+            Connections {
+                target: servicePage
+                function onContentYChanged() { serviceBackdrop.invalidateSnapshot() }
+                function onCardWidthChanged() { serviceBackdrop.invalidateSnapshot() }
+            }
         }
     }
 
@@ -7726,24 +7747,43 @@ ApplicationWindow {
         property real dimOpacity: darkTheme ? 0.35 : 0.16
         property bool snapshotMode: false
         property bool captureActive: false
+        property bool snapshotDirty: true
 
         function refreshSnapshot() {
-            if (snapshotMode && captureActive) {
+            if (snapshotMode && captureActive && snapshotDirty) {
+                snapshotDirty = false
                 toolbarSource.scheduleUpdate()
                 pageSource.scheduleUpdate()
             }
         }
 
-        onCaptureActiveChanged: refreshSnapshot()
-        onWidthChanged: refreshSnapshot()
-        onHeightChanged: refreshSnapshot()
+        function invalidateSnapshot() {
+            snapshotDirty = true
+            refreshSnapshot()
+        }
+
+        onCaptureActiveChanged: {
+            if (captureActive) {
+                snapshotExpiry.stop()
+                refreshSnapshot()
+            } else {
+                snapshotExpiry.restart()
+            }
+        }
+        onWidthChanged: invalidateSnapshot()
+        onHeightChanged: invalidateSnapshot()
+        Timer {
+            id: snapshotExpiry
+            interval: 2000
+            onTriggered: backdropBlur.invalidateSnapshot()
+        }
         Connections {
             target: windowHeader
-            function onHeightChanged() { backdropBlur.refreshSnapshot() }
+            function onHeightChanged() { backdropBlur.invalidateSnapshot() }
         }
         Connections {
             target: root
-            function onDarkThemeChanged() { backdropBlur.refreshSnapshot() }
+            function onDarkThemeChanged() { backdropBlur.invalidateSnapshot() }
         }
 
         MultiEffect {

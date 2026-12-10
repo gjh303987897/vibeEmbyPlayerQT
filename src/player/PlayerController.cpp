@@ -33,7 +33,9 @@ constexpr uint64_t propertySeeking = 9;
 constexpr uint64_t propertyIdleActive = 10;
 constexpr uint64_t propertyDemuxerCacheDuration = 11;
 constexpr uint64_t propertyMetadata = 12;
+constexpr uint64_t propertyDemuxerCacheTime = 13;
 constexpr uint64_t externalSubtitleCommandReply = 1001;
+constexpr auto staleBufferingRateMs = 3000;
 
 QString safeMpvLogText(const QString& text)
 {
@@ -579,6 +581,7 @@ void PlayerController::playUrl(const QString& url,
     m_duration = 0.0;
     m_loading = true;
     m_buffering = false;
+    m_bufferingWithoutInput.invalidate();
     m_seeking = false;
     m_bufferingProgress = 0;
     emit playbackStateChanged();
@@ -589,6 +592,10 @@ void PlayerController::playUrl(const QString& url,
         // are restored by mpv when playback ends or is replaced.
         fileOptions = { "demuxer-max-bytes=64MiB", "demuxer-max-back-bytes=8MiB",
                         "demuxer-donate-buffer=no", "cache-secs=8" };
+    }
+    if (!m_liveStream && !localEncryptedPlayback
+        && (mediaUrl.scheme() == QStringLiteral("http") || mediaUrl.scheme() == QStringLiteral("https"))) {
+        fileOptions.append(QByteArrayLiteral("network-timeout=15"));
     }
     if (std::isfinite(startSeconds) && startSeconds > 0.0) {
         fileOptions.append(QByteArrayLiteral("start=") + QByteArray::number(startSeconds, 'f', 3));
@@ -833,6 +840,7 @@ void PlayerController::observeProperties()
     observe(propertySeeking, "seeking", MPV_FORMAT_FLAG);
     observe(propertyIdleActive, "idle-active", MPV_FORMAT_FLAG);
     observe(propertyDemuxerCacheDuration, "demuxer-cache-duration", MPV_FORMAT_DOUBLE);
+    observe(propertyDemuxerCacheTime, "demuxer-cache-time", MPV_FORMAT_DOUBLE);
     observe(propertyMetadata, "metadata", MPV_FORMAT_NODE);
 }
 
@@ -945,6 +953,7 @@ void PlayerController::processEvents()
                 m_loading = false;
             }
             m_buffering = false;
+            m_bufferingWithoutInput.invalidate();
             m_seeking = false;
             m_bufferingProgress = 0;
             updateCacheDuration(-1.0);
@@ -1011,14 +1020,19 @@ void PlayerController::samplePlaybackMetrics()
 
     int64_t bytesPerSecond = -1;
     const auto cacheSpeedStatus = mpv_get_property(m_mpv, "cache-speed", MPV_FORMAT_INT64, &bytesPerSecond);
-    const auto measuredNetworkSpeed = cacheSpeedStatus >= 0 && m_networkPlayback
+    const auto staleRate = m_networkPlayback && m_buffering && m_bufferingWithoutInput.isValid()
+        && m_bufferingWithoutInput.elapsed() >= staleBufferingRateMs;
+    if (staleRate && m_networkSpeedBytesPerSecond > 0) {
+        AppLogger::warning(QStringLiteral("player"), QStringLiteral("Playback is buffering without new cached media"));
+    }
+    const auto measuredNetworkSpeed = staleRate ? 0 : cacheSpeedStatus >= 0 && m_networkPlayback
         ? std::max<int64_t>(0, bytesPerSecond)
         : -1;
     updatePlaybackMetrics(frameRate, measuredNetworkSpeed);
 
-    if (cacheSpeedStatus >= 0 && bytesPerSecond > 0) {
+    if (measuredNetworkSpeed > 0) {
         const auto sampledBytes = static_cast<qint64>(std::llround(
-            static_cast<double>(bytesPerSecond) * static_cast<double>(elapsedMs) / 1000.0));
+            static_cast<double>(measuredNetworkSpeed) * static_cast<double>(elapsedMs) / 1000.0));
         if (sampledBytes > 0) {
             emit playbackNetworkBytes(sampledBytes);
         }
@@ -1076,11 +1090,20 @@ void PlayerController::handlePropertyChange(const char* name, int format, void* 
     } else if (propertyName == QStringLiteral("metadata") && format == MPV_FORMAT_NODE) {
         updateAudioMetadata(*static_cast<mpv_node*>(data));
     } else if (propertyName == QStringLiteral("paused-for-cache") && format == MPV_FORMAT_FLAG) {
-        m_buffering = *static_cast<int*>(data) != 0;
+        const auto buffering = *static_cast<int*>(data) != 0;
+        if (buffering && !m_buffering) {
+            m_bufferingWithoutInput.start();
+        }
+        m_buffering = buffering;
         if (!m_buffering) {
+            m_bufferingWithoutInput.invalidate();
             m_bufferingProgress = 0;
         }
         emit playbackStateChanged();
+    } else if (propertyName == QStringLiteral("demuxer-cache-time") && format == MPV_FORMAT_DOUBLE) {
+        if (m_buffering && std::isfinite(*static_cast<double*>(data))) {
+            m_bufferingWithoutInput.restart();
+        }
     } else if (propertyName == QStringLiteral("cache-buffering-state") && format == MPV_FORMAT_INT64) {
         m_bufferingProgress = std::clamp(static_cast<int>(*static_cast<int64_t*>(data)), 0, 100);
         emit playbackStateChanged();
@@ -1535,6 +1558,7 @@ void PlayerController::resetPlaybackState()
     m_paused = true;
     m_loading = false;
     m_buffering = false;
+    m_bufferingWithoutInput.invalidate();
     m_seeking = false;
     m_bufferingProgress = 0;
     m_position = 0.0;

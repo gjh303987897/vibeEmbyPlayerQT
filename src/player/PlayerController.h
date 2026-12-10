@@ -226,6 +226,7 @@ private:
     QTimer m_eventTimer;
     QTimer m_playbackMetricsTimer;
     QElapsedTimer m_networkSampleElapsed;
+    QElapsedTimer m_bufferingWithoutInput;
     bool m_networkStatsActive { false };
     bool m_networkPlayback { false };
     qint64 m_activePlaylistEntryId { -1 };

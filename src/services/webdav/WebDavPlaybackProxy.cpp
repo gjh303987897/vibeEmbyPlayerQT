@@ -231,6 +231,7 @@ void WebDavPlaybackProxy::wireReply(QNetworkReply* reply, const ServerConfig& se
             timeout->start(requestTimeoutMs);
             return;
         }
+        AppLogger::warning(QStringLiteral("player"), QStringLiteral("Playback proxy timed out waiting for upstream data"));
         reply->abort();
     });
     timeout->start(requestTimeoutMs);

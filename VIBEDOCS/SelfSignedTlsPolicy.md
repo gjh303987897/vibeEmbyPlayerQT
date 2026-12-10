@@ -20,14 +20,16 @@ NetworkClient、WebDAV 浏览/普通播放/加密播放/传输，以及 TSSL Web
 意味着该服务不要求证书链能追溯到系统可信 CA；也可以补齐服务端证书链或
 将私有 CA 安装到系统信任库，从而无需启用此例外。
 
-桌面和 CLI 播放启用自签名信任的 Emby/Jellyfin HTTPS 视频时，复用
-`WebDavPlaybackProxy` 转发原始视频流，让 Qt 执行上述验证。媒体 API 的
+桌面播放 Emby HTTPS 视频时始终复用 `WebDavPlaybackProxy` 转发原始视频流，
+避免 libmpv 直连部分服务时在续播中停流。桌面 Jellyfin 和 CLI 的代理路由
+保持不变，仅在显式启用自签名信任时使用代理。上游始终由 Qt 执行上述
+证书验证，未启用自签名信任时不豁免证书链错误。媒体 API 的
 `api_key` 只存在于代理内部的上游 URL；本地地址只包含随机会话 ID。
 代理继续转发 Range/HEAD，保留有界缓冲、超时和同源重定向规则。媒体登录
 用户名不作为 HTTP Basic 凭据传递。播放结束或换片时撤销代理会话。
 
 libmpv 的 `tls-verify` 始终为 `yes`；旧 `allowInsecureTls=true` 调用会明确
-报错，不能通过关闭证书验证绕过代理。普通可信 HTTPS 视频继续直连。
+报错，不能通过关闭证书验证绕过代理。
 这覆盖当前原始文件播放路径，不提供新的服务端转码或 HLS 回退功能。
 
 系统 CA bundle 每次初始化 libmpv 时从 Qt 系统证书导出，写入本进程随机

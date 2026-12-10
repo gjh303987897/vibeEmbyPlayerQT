@@ -341,6 +341,27 @@ Esc behavior:
 
 The player page must not print or display token-bearing playback URLs.
 
+Desktop Emby playback uses the validating Qt loopback proxy for HTTPS media,
+including servers with a publicly trusted certificate. Disabling self-signed
+trust still enforces normal certificate validation. Jellyfin's HTTPS route is
+unchanged: the proxy is used only when explicitly allowing self-signed trust.
+The playback log identifies the proxy route without printing URLs or credentials.
+Desktop media-server usage keeps libmpv's playback-network samples and does not
+also count the proxy's samples for the same bytes.
+
+The routing change addresses a reproduced compatibility failure: the same
+Emby source resumed at 15:01 twice over each route. libmpv HTTPS direct playback
+stalled at 15:08–15:10, whereas playback through the Qt proxy reached 15:30
+and 15:48 without entering buffering. Qt direct Range requests also succeeded
+over both HTTP/1.1 and HTTP/2. This isolates the failing transport path; it
+does not identify a particular libmpv, TLS or server-side bug.
+
+HTTP(S) on-demand playback applies libmpv's 15-second per-file network
+timeout (not to IPTV or local encrypted HLS). This is a protocol timeout,
+not a deadline for the whole playback session. While rebuffering, if the
+cached media end position has not advanced for three seconds, the UI
+shows zero rather than repeating libmpv's last positive rate estimate.
+
 ## Playback URL Flow
 
 The detail page calls `AppViewModel::playSelectedItem()`.

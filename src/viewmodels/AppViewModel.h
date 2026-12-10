@@ -1100,7 +1100,7 @@ private:
     QString m_defaultDownloadDirectory;
     QString m_transferDetailFilter { QStringLiteral("all") };
     ServiceType m_serviceType { ServiceType::Emby };
-    bool m_trustSelfSignedCertificate { true };
+    bool m_trustSelfSignedCertificate { false };
     bool m_autoLogin { true };
     bool m_editingServices { false };
     bool m_privacyMode { false };

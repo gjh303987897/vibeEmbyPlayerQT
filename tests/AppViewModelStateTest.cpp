@@ -11,6 +11,8 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFontInfo>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QRegularExpression>
 #include <QQmlExpression>
 #include <QQmlApplicationEngine>
@@ -20,6 +22,9 @@
 #include <QStandardPaths>
 #include <QSqlDatabase>
 #include <QSqlQuery>
+#include <QSslConfiguration>
+#include <QSslKey>
+#include <QSslSocket>
 #include <QElapsedTimer>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -203,6 +208,9 @@ public:
     QList<QJsonObject> reports;
     bool holdDetails {false};
     QList<DetailRequest> details;
+    QSslCertificate certificate;
+    QSslKey privateKey;
+    QList<QByteArray> streamRequests;
 
     PlaybackInfoEndpoint()
     {
@@ -222,6 +230,13 @@ public:
                     const QUrl url(QString::fromUtf8(bytes.split(' ').value(1)));
                     if (url.path().endsWith("/PlaybackInfo")) {
                         pending.append(socket);
+                        return;
+                    }
+                    if (url.path().startsWith("/Videos/")) {
+                        streamRequests.append(bytes);
+                        socket->write("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-4/5\r\n"
+                                      "Content-Length: 5\r\nConnection: close\r\n\r\nmedia");
+                        socket->disconnectFromHost();
                         return;
                     }
                     if (url.path().startsWith("/Sessions/Playing")) {
@@ -267,9 +282,30 @@ public:
     UserSession session(const QString& type) const
     {
         return {.server = {.id = "playback-test", .name = "Playback test",
-                    .baseUrl = QString("http://127.0.0.1:%1").arg(serverPort()), .username = "tester",
+                    .baseUrl = certificate.isNull() ? QString("http://127.0.0.1:%1").arg(serverPort())
+                                                    : QString("https://localhost:%1").arg(serverPort()),
+                    .username = "tester",
                     .serviceType = type == "Emby" ? ServiceType::Emby : ServiceType::Jellyfin, .autoLogin = true},
             .userId = "user", .username = "tester", .accessToken = "test-token", .createdAt = QDateTime::currentDateTimeUtc()};
+    }
+
+protected:
+    void incomingConnection(qintptr descriptor) override
+    {
+        if (certificate.isNull()) {
+            QTcpServer::incomingConnection(descriptor);
+            return;
+        }
+        auto* socket = new QSslSocket(this);
+        if (!socket->setSocketDescriptor(descriptor)) {
+            socket->deleteLater();
+            return;
+        }
+        socket->setLocalCertificate(certificate);
+        socket->setPrivateKey(privateKey);
+        socket->setPeerVerifyMode(QSslSocket::VerifyNone);
+        addPendingConnection(socket);
+        socket->startServerEncryption();
     }
 
 private:
@@ -326,13 +362,18 @@ private slots:
         QVERIFY(!engine.rootObjects().isEmpty());
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
-        window->resize(1240, 780);
+        const auto maximized = qEnvironmentVariableIsSet("VIBE_DIALOG_MAXIMIZED");
+        if (maximized) {
+            window->showMaximized();
+        } else {
+            window->resize(1240, 780);
+        }
         QVERIFY(QTest::qWaitForWindowExposed(window));
         auto* button = window->findChild<QQuickItem*>("addServiceButton");
         QVERIFY(button);
         QQmlExpression visible(qmlContext(window), window, "serviceDialog.visible");
         QQmlExpression opened(qmlContext(window), window, "serviceDialog.opened");
-        QQmlExpression close(qmlContext(window), window, "serviceDialog.close()");
+        QQmlExpression cancelButton(qmlContext(window), window, "serviceDialog.standardButton(Dialog.Cancel)");
         connect(window, &QQuickWindow::beforeSynchronizing, window, [&] {
             const std::scoped_lock lock(frameMutex);
             synchronized = startedAt > 0;
@@ -348,12 +389,12 @@ private slots:
         qInfo() << "DIALOG_BACKEND" << window->rendererInterface()->graphicsApi()
                 << window->size() << "DPR" << window->devicePixelRatio();
         const auto pairCount = qMax(1, qEnvironmentVariableIntValue("VIBE_DIALOG_BENCHMARK"));
+        const auto reopenDelay = qMax(0, qEnvironmentVariableIntValue("VIBE_DIALOG_REOPEN_DELAY"));
         const auto output = qEnvironmentVariable("VIBE_DIALOG_SCREENSHOT");
         for (int sample = 0; sample < pairCount; ++sample) {
             const auto clickPoint = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
             QTest::mouseMove(window, clickPoint);
             QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, clickPoint, 0);
-            QTest::qWait(140);
             const auto releaseTimestamp = timer.nsecsElapsed();
             {
                 const std::scoped_lock lock(frameMutex);
@@ -364,6 +405,7 @@ private slots:
             QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, clickPoint, 0);
             const auto dispatchMs = (timer.nsecsElapsed() - releaseTimestamp) / 1.e6;
             QVERIFY(visible.evaluate().toBool());
+            QVERIFY(!vm.trustSelfSignedCertificate());
             QTRY_VERIFY_WITH_TIMEOUT(opened.evaluate().toBool(), 2500);
             const auto openedMs = (timer.nsecsElapsed() - releaseTimestamp) / 1.e6;
             QList<qint64> captured;
@@ -383,9 +425,12 @@ private slots:
                 QTest::qWait(150);
                 QVERIFY(window->grabWindow().save(output));
             }
-            close.evaluate();
+            auto* cancel = qobject_cast<QQuickItem*>(cancelButton.evaluate().value<QObject*>());
+            QVERIFY2(cancel, qPrintable(cancelButton.error().toString()));
+            const auto cancelPoint = cancel->mapToScene(QPointF(cancel->width() / 2, cancel->height() / 2)).toPoint();
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, cancelPoint, 0);
             QTRY_VERIFY(!visible.evaluate().toBool());
-            QTest::qWait(300);
+            QTest::qWait(reopenDelay);
         }
     }
     void interfaceFontAppliesAndPersists()
@@ -599,6 +644,90 @@ private slots:
         endpoint.release(0);
         QTRY_COMPARE(vm.currentView(), QString("player"));
         QCOMPARE(vm.currentPlaybackStartSeconds(), serverProgress ? 240.0 : 120.0);
+    }
+    void httpsMediaServerPlaybackRoute_data()
+    {
+        QTest::addColumn<QString>("type");
+        QTest::addColumn<bool>("allowSelfSigned");
+        QTest::addColumn<bool>("proxied");
+        QTest::newRow("emby-public-trust") << QString("Emby") << false << true;
+        QTest::newRow("jellyfin-public-trust") << QString("Jellyfin") << false << false;
+        QTest::newRow("jellyfin-with-exception") << QString("Jellyfin") << true << true;
+    }
+    void httpsMediaServerPlaybackRoute()
+    {
+        QFETCH(QString, type);
+        QFETCH(bool, allowSelfSigned);
+        QFETCH(bool, proxied);
+        QVERIFY(QSslSocket::supportsSsl());
+        QFile certificateFile(QStringLiteral(VIBEPLAYER_SOURCE_DIR "/tests/data/tls/valid.pem"));
+        QFile privateKeyFile(QStringLiteral(VIBEPLAYER_SOURCE_DIR "/tests/data/tls/test-key.pem"));
+        QVERIFY(certificateFile.open(QIODevice::ReadOnly));
+        QVERIFY(privateKeyFile.open(QIODevice::ReadOnly));
+        const auto originalTls = QSslConfiguration::defaultConfiguration();
+        const auto restoreTls = qScopeGuard([&] { QSslConfiguration::setDefaultConfiguration(originalTls); });
+        auto trustedTls = originalTls;
+        PlaybackInfoEndpoint endpoint;
+        endpoint.certificate = QSslCertificate(&certificateFile);
+        endpoint.privateKey = QSslKey(&privateKeyFile, QSsl::Rsa);
+        QVERIFY(!endpoint.certificate.isNull());
+        QVERIFY(!endpoint.privateKey.isNull());
+        trustedTls.addCaCertificate(endpoint.certificate);
+        QSslConfiguration::setDefaultConfiguration(trustedTls);
+        QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto path = directory.filePath("https-playback.db");
+        SessionRepository repository("https-playback-seed", path);
+        QVERIFY(repository.initialize());
+        auto session = endpoint.session(type);
+        session.server.trustSelfSignedCertificate = allowSelfSigned;
+        QVERIFY(repository.saveSession(session));
+        AppViewModel vm(nullptr, path);
+        vm.setAutomaticUpdateCheck(false);
+        vm.initialize();
+        QTRY_COMPARE(vm.services()->count(), 1);
+        vm.selectServiceCard(0);
+        vm.serviceCardTransitionExpanded();
+        QTRY_COMPARE(vm.currentView(), QString("home"));
+        QTRY_VERIFY(!vm.loading());
+        MediaItem item;
+        item.id = "movie-a";
+        item.name = "Movie A";
+        vm.items()->setItems({item});
+        vm.openItem(0);
+        QTRY_VERIFY(!vm.loading());
+        vm.playSelectedItem();
+        QTRY_COMPARE(endpoint.pending.size(), 1);
+        endpoint.release(0);
+        QTRY_COMPARE(vm.currentView(), QString("player"));
+        const auto url = vm.currentPlaybackUrl();
+        if (!proxied) {
+            QCOMPARE(url.scheme(), QString("https"));
+            QCOMPARE(url.host(), QString("localhost"));
+            return;
+        }
+
+        QCOMPARE(url.scheme(), QString("http"));
+        QCOMPARE(url.host(), QString("127.0.0.1"));
+        QVERIFY(!url.hasQuery());
+        QNetworkAccessManager network;
+        QNetworkRequest request(url);
+        request.setRawHeader("Range", "bytes=0-4");
+        auto* reply = network.get(request);
+        QTRY_VERIFY(reply->isFinished());
+        QCOMPARE(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), 206);
+        QCOMPARE(reply->readAll(), QByteArray("media"));
+        QCOMPARE(endpoint.streamRequests.size(), 1);
+        QVERIFY(endpoint.streamRequests.front().contains("api_key=test-token"));
+        QVERIFY(endpoint.streamRequests.front().toLower().contains("range: bytes=0-4"));
+        QVERIFY(!endpoint.streamRequests.front().contains("Authorization: Basic"));
+        vm.closePlayerToDetails();
+        auto* revoked = network.get(request);
+        QTRY_VERIFY(revoked->isFinished());
+        QCOMPARE(revoked->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), 404);
+        QCOMPARE(endpoint.streamRequests.size(), 1);
     }
     void stalePlaybackInfoAfterNavigation_data()
     {

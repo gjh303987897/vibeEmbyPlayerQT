@@ -25,7 +25,10 @@
 
 #include <QFile>
 #include <QHostAddress>
+#include <QProcess>
+#include <QScopeGuard>
 #include <QSqlQuery>
+#include <QStandardPaths>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -269,6 +272,44 @@ private slots:
         player.playUrl("https://localhost/video", 0, {}, {}, true);
         QCOMPARE(errors.size(), 1);
         QVERIFY(errors.front().front().toString().contains("validated playback proxy"));
+        player.shutdown();
+    }
+    void httpPlaybackReportsStalledInputAndRecovers()
+    {
+        const auto ffmpeg = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
+        if (ffmpeg.isEmpty()) QSKIP("Requires FFmpeg for the MPEG-TS fixture");
+        QProcess generator;
+        generator.start(ffmpeg, {"-v", "error", "-f", "lavfi", "-i", "sine=sample_rate=48000",
+            "-t", "18", "-c:a", "mp2", "-b:a", "192k", "-f", "mpegts", "pipe:1"});
+        QVERIFY(generator.waitForFinished(6000));
+        QCOMPARE(generator.exitCode(), 0);
+        const auto media = generator.readAllStandardOutput();
+        QVERIFY(media.size() > 300000);
+        const auto initialBytes = (media.size() / 2 / 188) * 188;
+
+        Endpoint endpoint;
+        QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+        QPointer<QTcpSocket> upstream;
+        endpoint.handler = [&](QTcpSocket* socket, const QByteArray&) {
+            upstream = socket;
+            socket->write("HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nConnection: close\r\n\r\n"
+                + media.first(initialBytes));
+        };
+        PlayerController player;
+        QVERIFY(player.initializeHeadless());
+        QSignalSpy errors(&player, &PlayerController::errorOccurred);
+        const auto closeUpstream = qScopeGuard([&] { if (upstream) upstream->abort(); });
+        const auto url = QUrl(QStringLiteral("http://127.0.0.1:%1/stall.ts").arg(endpoint.serverPort()));
+        player.playUrl(url.toString());
+        QTRY_VERIFY_WITH_TIMEOUT(upstream && player.position() > 0.25, 6000);
+        QTRY_VERIFY_WITH_TIMEOUT(player.buffering(), 12000);
+        QTRY_COMPARE_WITH_TIMEOUT(player.networkSpeedBytesPerSecond(), qint64(0), 6500);
+        QVERIFY(player.buffering());
+        QVERIFY(upstream);
+        upstream->write(media.sliced(initialBytes));
+        upstream->disconnectFromHost();
+        QTRY_VERIFY_WITH_TIMEOUT(!player.buffering() && player.position() > 10.0, 6000);
+        QVERIFY(errors.isEmpty());
         player.shutdown();
     }
     void configEditsPreserveUsageAndFailedLoginRollsBack()
