@@ -1,5 +1,7 @@
 #pragma once
 
+#include "player/PlaybackFrameDropMonitor.h"
+
 #include <QAbstractListModel>
 #include <QElapsedTimer>
 #include <QObject>
@@ -87,7 +89,7 @@ public:
     explicit PlayerController(QObject* parent = nullptr);
     ~PlayerController() override;
 
-    bool initialize(qintptr windowId);
+    bool initialize(qintptr windowId, bool preferVulkanVideoOutput = false);
     bool initializeHeadless(bool enableAudioOutput = false);
     void setLiveStream(bool enabled);
     bool paused() const;
@@ -113,6 +115,8 @@ public:
     double cacheDurationSeconds() const;
     double currentFrameRate() const;
     qint64 networkSpeedBytesPerSecond() const;
+    QString suggestedVideoOutput() const;
+    void respondToVideoOutputSuggestion(bool tryAlternative);
     TrackListModel* subtitleTracks();
     TrackListModel* audioTracks();
 
@@ -146,6 +150,7 @@ signals:
     void audioCoverChanged();
     void cacheStatsChanged();
     void playbackMetricsChanged();
+    void suggestedVideoOutputChanged();
     void tracksChanged();
     void videoOutputChanged();
     void playbackRestarted();
@@ -156,6 +161,9 @@ private:
     void observeProperties();
     void processEvents();
     void samplePlaybackMetrics();
+    void sampleVideoOutputDrops(qint64 elapsedMs);
+    void setSuggestedVideoOutput(QString backend);
+    void resetVideoOutputSuggestion();
     void handlePropertyChange(const char* name, int format, void* data);
     void updateTracks();
     void updateVideoInfo(QString resolution, QString codec, QString frameRate, QString bitrate);
@@ -183,11 +191,12 @@ private:
     static bool nodeBool(const struct mpv_node& node, bool fallback = false);
     bool command(const char** args);
     bool setProperty(const char* name, int format, void* value);
-    bool initializeInternal(qintptr windowId, bool headless);
+    bool initializeInternal(qintptr windowId, bool headless, bool preferVulkanVideoOutput);
 
     mpv_handle* m_mpv { nullptr };
     qintptr m_windowId { 0 };
     bool m_headless { false };
+    bool m_automaticVideoOutput { true };
     bool m_liveStream { false };
     bool m_headlessAudioOutput { false };
     bool m_paused { false };
@@ -221,6 +230,10 @@ private:
     quint64 m_audioCoverRequestCounter { 2000 };
     quint64 m_audioCoverRequest { 0 };
     double m_cacheDurationSeconds { -1.0 };
+    PlaybackFrameDropMonitor m_frameDropMonitor;
+    QString m_suggestedVideoOutput;
+    QString m_videoOutputAttempt;
+    bool m_videoOutputSuggestionOffered { false };
     double m_currentFrameRate { -1.0 };
     qint64 m_networkSpeedBytesPerSecond { -1 };
     QTimer m_eventTimer;

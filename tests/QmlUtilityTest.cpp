@@ -1,6 +1,7 @@
 #include "app/ThemeSnapshotController.h"
 #include "app/FileDialogController.h"
 #include "player/MpvVideoItem.h"
+#include "player/PlaybackFrameDropMonitor.h"
 #include "NativeFileDialogTestHelpers.h"
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -31,6 +32,28 @@ class QmlUtilityTest final : public QObject {
 private:
     QUrl source(const QString& name) { return QUrl::fromLocalFile(QStringLiteral(VIBEPLAYER_SOURCE_DIR) + "/qml/" + name); }
 private slots:
+    void detectsOnlySustainedOutputDrops()
+    {
+        PlaybackFrameDropMonitor monitor;
+        QVERIFY(!monitor.sample(0, 1000));
+        QVERIFY(!monitor.sample(60, 1000));
+        QVERIFY(!monitor.sample(60, 1000));
+        QVERIFY(!monitor.sample(70, 1000));
+        QVERIFY(!monitor.sample(80, 1000));
+        QVERIFY(monitor.sample(90, 1000));
+
+        monitor.reset();
+        QVERIFY(!monitor.sample(90, 1000));
+        QVERIFY(!monitor.sample(100, 1000));
+        QVERIFY(!monitor.sample(500, 4000));
+        QVERIFY(!monitor.sample(510, 1000));
+        QVERIFY(!monitor.sample(520, 1000));
+        QVERIFY(!monitor.sample(0, 1000));
+        QVERIFY(!monitor.sample(10, 1000));
+        QVERIFY(!monitor.sample(20, 1000));
+        QVERIFY(monitor.sample(30, 1000));
+    }
+
     void nativeHostPaintsOpaqueWhileLoading()
     {
 #ifdef Q_OS_WIN

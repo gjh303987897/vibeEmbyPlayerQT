@@ -1161,6 +1161,12 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("settings.embyHomeLayout"), QStringLiteral("Emby home layout") },
         { QStringLiteral("settings.jellyfinHomeLayout"), QStringLiteral("Jellyfin home layout") },
         { QStringLiteral("settings.playerLayout"), QStringLiteral("Player layout") },
+        { QStringLiteral("settings.videoOutputBackend"), QStringLiteral("Video output backend") },
+        { QStringLiteral("option.videoOutputAuto"), QStringLiteral("Automatic") },
+        { QStringLiteral("option.videoOutputVulkan"), QStringLiteral("Prefer Vulkan") },
+        { QStringLiteral("player.videoOutputSuggestion"), QStringLiteral("Video frames keep dropping. Try %1 for this video and continue from the current position?") },
+        { QStringLiteral("player.tryVideoOutput"), QStringLiteral("Try %1") },
+        { QStringLiteral("player.keepVideoOutput"), QStringLiteral("Keep current") },
         { QStringLiteral("settings.serviceCardSize"), QStringLiteral("Service card size") },
         { QStringLiteral("settings.pageTransitions"), QStringLiteral("Page transition animations") },
         { QStringLiteral("settings.interfaceFont"), QStringLiteral("Interface font") },
@@ -1741,6 +1747,12 @@ const QHash<QString, QString>& chineseTexts()
         { QStringLiteral("settings.embyHomeLayout"), QStringLiteral("Emby 首页样式") },
         { QStringLiteral("settings.jellyfinHomeLayout"), QStringLiteral("Jellyfin 首页样式") },
         { QStringLiteral("settings.playerLayout"), QStringLiteral("播放器样式") },
+        { QStringLiteral("settings.videoOutputBackend"), QStringLiteral("视频输出后端") },
+        { QStringLiteral("option.videoOutputAuto"), QStringLiteral("自动选择") },
+        { QStringLiteral("option.videoOutputVulkan"), QStringLiteral("优先使用 Vulkan") },
+        { QStringLiteral("player.videoOutputSuggestion"), QStringLiteral("检测到画面持续掉帧。要为本视频尝试 %1，并从当前位置继续播放吗？") },
+        { QStringLiteral("player.tryVideoOutput"), QStringLiteral("尝试 %1") },
+        { QStringLiteral("player.keepVideoOutput"), QStringLiteral("保持当前") },
         { QStringLiteral("settings.serviceCardSize"), QStringLiteral("服务卡片大小") },
         { QStringLiteral("settings.pageTransitions"), QStringLiteral("页面切换动画") },
         { QStringLiteral("settings.interfaceFont"), QStringLiteral("界面字体") },
@@ -3957,6 +3969,20 @@ void AppViewModel::setPlayerLayout(const QString& value)
     }
     m_repository.setPlayerLayout(normalized);
     emit playerLayoutChanged();
+}
+
+bool AppViewModel::preferVulkanVideoOutput() const
+{
+    return m_repository.preferVulkanVideoOutput();
+}
+
+void AppViewModel::setPreferVulkanVideoOutput(bool enabled)
+{
+    if (preferVulkanVideoOutput() == enabled) {
+        return;
+    }
+    m_repository.setPreferVulkanVideoOutput(enabled);
+    emit preferVulkanVideoOutputChanged();
 }
 
 int AppViewModel::serviceCardSizePercent() const

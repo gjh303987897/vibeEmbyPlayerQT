@@ -12001,6 +12001,10 @@ ApplicationWindow {
                 playerIptvChannelWindow.syncChannelListGeometry()
                 playerIptvChannelWindow.raise()
             }
+            if (videoOutputPrompt.visible) {
+                videoOutputPrompt.syncPosition()
+                videoOutputPrompt.raise()
+            }
         }
 
         function playbackLoadingTitle() {
@@ -12216,6 +12220,7 @@ ApplicationWindow {
             allowInsecureTls: appViewModel.playbackAllowInsecureTls
             localEncryptedPlayback: appViewModel.localEncryptedPlayback
             liveStream: appViewModel.iptvPlaybackActive
+            preferVulkanVideoOutput: appViewModel.preferVulkanVideoOutput
             source: appViewModel.currentPlaybackUrl
             onErrorOccurred: function(message) {
                 appViewModel.reportPlaybackError(message)
@@ -12958,6 +12963,89 @@ ApplicationWindow {
                                     easing.type: Easing.InOutSine
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        PlayerOverlayWindow {
+            id: videoOutputPrompt
+            objectName: "videoOutputPrompt"
+            color: "transparent"
+            flags: Qt.FramelessWindowHint | Qt.Tool
+            transientParent: root
+            visible: appViewModel.currentView === "player" && root.visible
+                && root.visibility !== Window.Minimized && !playerPage.exitConfirmVisible
+                && mpvVideo.suggestedVideoOutput.length > 0
+            width: Math.max(1, Math.min(420, playerPage.width - 32))
+            height: videoOutputActions.implicitHeight + 32
+
+            function syncPosition() {
+                if (!visible) return
+                var origin = playerPage.mapToGlobal((playerPage.width - width) / 2,
+                                                    (playerPage.height - height) / 2)
+                x = Math.round(origin.x)
+                y = Math.round(origin.y)
+            }
+
+            onVisibleChanged: {
+                if (visible) {
+                    syncPosition()
+                    raise()
+                    keepVideoOutputButton.forceActiveFocus()
+                }
+            }
+            onWidthChanged: syncPosition()
+            onHeightChanged: syncPosition()
+            onClosing: mpvVideo.respondToVideoOutputSuggestion(false)
+
+            Connections {
+                target: root
+                function onXChanged() { videoOutputPrompt.syncPosition() }
+                function onYChanged() { videoOutputPrompt.syncPosition() }
+            }
+
+            Connections {
+                target: playerPage
+                function onWidthChanged() { videoOutputPrompt.syncPosition() }
+                function onHeightChanged() { videoOutputPrompt.syncPosition() }
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 12
+                color: theme.bg
+                border.color: theme.border
+                Keys.onEscapePressed: mpvVideo.respondToVideoOutputSuggestion(false)
+
+                ColumnLayout {
+                    id: videoOutputActions
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 14
+
+                    BodyText {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: t("player.videoOutputSuggestion").arg(mpvVideo.suggestedVideoOutput)
+                    }
+
+                    RowLayout {
+                        Layout.alignment: Qt.AlignRight
+                        spacing: 8
+
+                        ModernButton {
+                            id: keepVideoOutputButton
+                            objectName: "keepVideoOutputButton"
+                            text: t("player.keepVideoOutput")
+                            onClicked: mpvVideo.respondToVideoOutputSuggestion(false)
+                        }
+
+                        ModernButton {
+                            objectName: "tryVideoOutputButton"
+                            text: t("player.tryVideoOutput").arg(mpvVideo.suggestedVideoOutput)
+                            onClicked: mpvVideo.respondToVideoOutputSuggestion(true)
                         }
                     }
                 }
@@ -19121,6 +19209,20 @@ ApplicationWindow {
                         traditionalLabel: t("option.playerTraditional")
                         onLayoutChosen: function(value) {
                             appViewModel.playerLayout = value
+                        }
+                    }
+                }
+
+                SettingRow {
+                    visible: Qt.platform.os === "windows"
+                    label: t("settings.videoOutputBackend")
+
+                    ModernComboBox {
+                        Layout.preferredWidth: 220
+                        model: [t("option.videoOutputAuto"), t("option.videoOutputVulkan")]
+                        currentIndex: appViewModel.preferVulkanVideoOutput ? 1 : 0
+                        onActivated: function(index) {
+                            appViewModel.preferVulkanVideoOutput = index === 1
                         }
                     }
                 }

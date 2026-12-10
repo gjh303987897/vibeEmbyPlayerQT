@@ -47,6 +47,21 @@ QString safeMpvLogText(const QString& text)
         : text;
 }
 
+QString currentGpuContext(mpv_handle* handle)
+{
+    auto* context = mpv_get_property_string(handle, "current-gpu-context");
+    const auto name = context ? QString::fromUtf8(context) : QString();
+    mpv_free(context);
+    return name;
+}
+
+QString alternativeVideoOutput(const QString& currentContext)
+{
+    if (currentContext == QStringLiteral("d3d11")) return QStringLiteral("Vulkan");
+    if (currentContext == QStringLiteral("winvk")) return QStringLiteral("D3D11");
+    return {};
+}
+
 void configureSmoothVideoPlayback(mpv_handle* handle, bool liveStream)
 {
     const std::initializer_list<std::pair<const char*, const char*>> options {
@@ -259,19 +274,22 @@ PlayerController::~PlayerController()
     shutdown();
 }
 
-bool PlayerController::initialize(qintptr windowId)
+bool PlayerController::initialize(qintptr windowId, bool preferVulkanVideoOutput)
 {
     m_headlessAudioOutput = false;
-    return initializeInternal(windowId, false);
+#ifndef Q_OS_WIN
+    preferVulkanVideoOutput = false;
+#endif
+    return initializeInternal(windowId, false, preferVulkanVideoOutput);
 }
 
 bool PlayerController::initializeHeadless(bool enableAudioOutput)
 {
     m_headlessAudioOutput = enableAudioOutput;
-    return initializeInternal(0, true);
+    return initializeInternal(0, true, false);
 }
 
-bool PlayerController::initializeInternal(qintptr windowId, bool headless)
+bool PlayerController::initializeInternal(qintptr windowId, bool headless, bool preferVulkanVideoOutput)
 {
     if (m_mpv) {
         return true;
@@ -279,6 +297,7 @@ bool PlayerController::initializeInternal(qintptr windowId, bool headless)
 
     m_windowId = windowId;
     m_headless = headless;
+    m_automaticVideoOutput = true;
     // Qt application startup can change the C locale. libmpv requires C
     // numeric parsing even when the UI uses the user's regional settings.
     std::setlocale(LC_NUMERIC, "C");
@@ -300,6 +319,18 @@ bool PlayerController::initializeInternal(qintptr windowId, bool headless)
         }
     } else {
         configureSmoothVideoPlayback(m_mpv, m_liveStream);
+        if (preferVulkanVideoOutput) {
+            const auto result = mpv_set_option_string(m_mpv, "gpu-api", "vulkan,d3d11,opengl");
+            if (result < 0) {
+                AppLogger::warning(QStringLiteral("player"),
+                                   QStringLiteral("Vulkan preference unavailable; using automatic video output: %1")
+                                       .arg(QString::fromUtf8(mpv_error_string(result))));
+            } else {
+                m_automaticVideoOutput = false;
+                AppLogger::info(QStringLiteral("player"),
+                                QStringLiteral("Video output API preference: Vulkan, D3D11, OpenGL"));
+            }
+        }
     }
     const auto caBundle = TlsCertificateStore::ensureSystemCaBundle();
     if (caBundle) {
@@ -529,6 +560,7 @@ void PlayerController::playUrl(const QString& url,
         return;
     }
     m_stopRequested = false;
+    resetVideoOutputSuggestion();
     m_preferredSubtitleStreamIndex = std::max(-1, preferredSubtitleStreamIndex);
     m_preferredSubtitleSelectionApplied = m_preferredSubtitleStreamIndex < 0;
     m_preferredSubtitleFileLoaded = false;
@@ -947,6 +979,7 @@ void PlayerController::processEvents()
             if (!replacementInProgress) {
                 m_networkStatsActive = false;
                 m_activePlaylistEntryId = -1;
+                resetVideoOutputSuggestion();
             }
             m_position = 0.0;
             if (!replacementInProgress) {
@@ -986,6 +1019,12 @@ void PlayerController::processEvents()
                 emit playbackStateChanged();
             }
             if (event->event_id == MPV_EVENT_PLAYBACK_RESTART) {
+                if (!m_videoOutputAttempt.isEmpty()) {
+                    AppLogger::info(QStringLiteral("player"),
+                                    QStringLiteral("Tried %1 for this video; active GPU context: %2")
+                                        .arg(m_videoOutputAttempt, currentGpuContext(m_mpv)));
+                    m_videoOutputAttempt.clear();
+                }
                 emit playbackRestarted();
             }
             if (requiresVideoOutputRefresh) {
@@ -1037,6 +1076,78 @@ void PlayerController::samplePlaybackMetrics()
             emit playbackNetworkBytes(sampledBytes);
         }
     }
+    sampleVideoOutputDrops(elapsedMs);
+}
+
+QString PlayerController::suggestedVideoOutput() const
+{
+    return m_suggestedVideoOutput;
+}
+
+void PlayerController::respondToVideoOutputSuggestion(bool tryAlternative)
+{
+    const auto target = m_suggestedVideoOutput;
+    setSuggestedVideoOutput({});
+    if (!tryAlternative || !m_mpv || target.isEmpty() || !m_networkStatsActive
+        || alternativeVideoOutput(currentGpuContext(m_mpv)) != target) {
+        return;
+    }
+
+    const auto* priorities = target == QStringLiteral("Vulkan")
+        ? "vulkan,d3d11,opengl" : "d3d11,vulkan,opengl";
+    const auto status = mpv_set_property_string(m_mpv, "file-local-options/gpu-api", priorities);
+    if (status < 0) {
+        AppLogger::warning(QStringLiteral("player"),
+                           QStringLiteral("Unable to try %1 for this video: %2")
+                               .arg(target, QString::fromUtf8(mpv_error_string(status))));
+        return;
+    }
+    m_videoOutputAttempt = target;
+}
+
+void PlayerController::sampleVideoOutputDrops(qint64 elapsedMs)
+{
+#ifdef Q_OS_WIN
+    if (!m_mpv || m_headless || !m_windowId || !m_automaticVideoOutput || m_videoOutputSuggestionOffered) {
+        return;
+    }
+    if (m_paused || m_loading || m_buffering || m_seeking || m_position <= 0.0) {
+        m_frameDropMonitor.reset();
+        return;
+    }
+
+    int64_t droppedFrames = -1;
+    if (mpv_get_property(m_mpv, "frame-drop-count", MPV_FORMAT_INT64, &droppedFrames) < 0) {
+        m_frameDropMonitor.reset();
+        return;
+    }
+    if (!m_frameDropMonitor.sample(droppedFrames, elapsedMs)) return;
+
+    const auto alternative = alternativeVideoOutput(currentGpuContext(m_mpv));
+    int seekable = 0;
+    m_videoOutputSuggestionOffered = true;
+    if (!alternative.isEmpty()
+        && mpv_get_property(m_mpv, "seekable", MPV_FORMAT_FLAG, &seekable) >= 0 && seekable) {
+        setSuggestedVideoOutput(alternative);
+    }
+#else
+    Q_UNUSED(elapsedMs)
+#endif
+}
+
+void PlayerController::setSuggestedVideoOutput(QString backend)
+{
+    if (m_suggestedVideoOutput == backend) return;
+    m_suggestedVideoOutput = std::move(backend);
+    emit suggestedVideoOutputChanged();
+}
+
+void PlayerController::resetVideoOutputSuggestion()
+{
+    m_frameDropMonitor.reset();
+    m_videoOutputSuggestionOffered = false;
+    m_videoOutputAttempt.clear();
+    setSuggestedVideoOutput({});
 }
 
 void PlayerController::handlePropertyChange(const char* name, int format, void* data)
@@ -1072,6 +1183,7 @@ void PlayerController::handlePropertyChange(const char* name, int format, void* 
         }
     } else if (propertyName == QStringLiteral("pause") && format == MPV_FORMAT_FLAG) {
         m_paused = *static_cast<int*>(data) != 0;
+        if (m_paused) m_frameDropMonitor.reset();
         emit playbackStateChanged();
     } else if (propertyName == QStringLiteral("volume") && format == MPV_FORMAT_DOUBLE) {
         const auto value = *static_cast<double*>(data);
@@ -1093,6 +1205,7 @@ void PlayerController::handlePropertyChange(const char* name, int format, void* 
         const auto buffering = *static_cast<int*>(data) != 0;
         if (buffering && !m_buffering) {
             m_bufferingWithoutInput.start();
+            m_frameDropMonitor.reset();
         }
         m_buffering = buffering;
         if (!m_buffering) {
@@ -1109,6 +1222,7 @@ void PlayerController::handlePropertyChange(const char* name, int format, void* 
         emit playbackStateChanged();
     } else if (propertyName == QStringLiteral("seeking") && format == MPV_FORMAT_FLAG) {
         m_seeking = *static_cast<int*>(data) != 0;
+        if (m_seeking) m_frameDropMonitor.reset();
         emit playbackStateChanged();
     } else if (propertyName == QStringLiteral("idle-active") && format == MPV_FORMAT_FLAG) {
         const auto idle = *static_cast<int*>(data) != 0;
@@ -1554,6 +1668,7 @@ void PlayerController::updatePlaybackMetrics(double frameRate, qint64 networkSpe
 
 void PlayerController::resetPlaybackState()
 {
+    resetVideoOutputSuggestion();
     const auto stateChanged = !m_paused || m_loading || m_buffering || m_seeking || m_position != 0.0 || m_duration != 0.0 || m_bufferingProgress != 0;
     m_paused = true;
     m_loading = false;

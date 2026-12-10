@@ -145,6 +145,32 @@ restores `display-resample` and interpolation for ordinary video.
 
 Reference: <https://mpv.io/manual/master/#video-synchronization>
 
+On Windows, Settings offers **Video output backend** with **Automatic** (the
+libmpv default) and **Prefer Vulkan**. The preference is saved and applied
+when a new embedded video instance starts. The latter sets mpv's
+`gpu-api=vulkan,d3d11,opengl` priority list. If a Vulkan context cannot be
+initialized, mpv probes D3D11 and then OpenGL during the same load, preserving
+the file and resume position. If the option is unavailable, the player keeps
+libmpv's automatic selection. Hardware decoding remains `hwdec=auto`.
+This setting applies only to embedded video on Windows.
+
+On the 165 Hz Windows test system, a one-minute HEVC 4K60 clip still
+dropped frames with D3D11 outside the app using the same libmpv DLL.
+Vulkan reduced output drops in the standalone and embedded runs, though
+the embedded run still recorded late presentation. A separate run with
+Vulkan driver discovery disabled resumed the same clip through D3D11.
+
+Reference: [mpv GPU API priority list](https://mpv.io/manual/stable/#options-gpu-api).
+
+In Automatic mode on Windows, `PlaybackFrameDropMonitor` checks libmpv's
+video-output drop counter. Six or more drops per second over three consecutive
+samples qualify. Loading, pausing, buffering and seeking reset the measurement.
+For seekable video, the player can suggest Vulkan when the active context is
+D3D11, or D3D11 when the active context is Vulkan. The prompt appears at most
+once per playback. Accepting uses mpv's file-local GPU API priority list, with
+the previous API next in the list. mpv reinitializes video and seeks in place.
+The next file starts in Automatic mode and retains the saved preference.
+
 No other module should include `mpv/client.h`.
 
 Before `mpv_create`, `PlayerController::initializeInternal` resets only the C

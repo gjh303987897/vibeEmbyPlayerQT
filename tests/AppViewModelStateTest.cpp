@@ -654,6 +654,24 @@ private slots:
         QTest::newRow("jellyfin-public-trust") << QString("Jellyfin") << false << false;
         QTest::newRow("jellyfin-with-exception") << QString("Jellyfin") << true << true;
     }
+    void videoOutputPreferencePersists()
+    {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const auto path = temporary.filePath(QStringLiteral("video-output.db"));
+        AppViewModel vm(nullptr, path);
+        QVERIFY(!vm.preferVulkanVideoOutput());
+        QSignalSpy changed(&vm, &AppViewModel::preferVulkanVideoOutputChanged);
+        vm.setPreferVulkanVideoOutput(true);
+        QCOMPARE(changed.count(), 1);
+        vm.setPreferVulkanVideoOutput(true);
+        QCOMPARE(changed.count(), 1);
+        AppViewModel reopened(nullptr, path);
+        QVERIFY(reopened.preferVulkanVideoOutput());
+        reopened.setPreferVulkanVideoOutput(false);
+        QVERIFY(!vm.preferVulkanVideoOutput());
+    }
+
     void httpsMediaServerPlaybackRoute()
     {
         QFETCH(QString, type);

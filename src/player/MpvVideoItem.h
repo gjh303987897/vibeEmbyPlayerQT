@@ -25,6 +25,8 @@ class MpvVideoItem : public QQuickItem {
     Q_PROPERTY(bool audioOnly READ audioOnly WRITE setAudioOnly NOTIFY audioOnlyChanged)
     Q_PROPERTY(bool localEncryptedPlayback READ localEncryptedPlayback WRITE setLocalEncryptedPlayback NOTIFY localEncryptedPlaybackChanged)
     Q_PROPERTY(bool liveStream READ liveStream WRITE setLiveStream NOTIFY liveStreamChanged)
+    Q_PROPERTY(bool preferVulkanVideoOutput READ preferVulkanVideoOutput WRITE setPreferVulkanVideoOutput NOTIFY preferVulkanVideoOutputChanged)
+    Q_PROPERTY(QString suggestedVideoOutput READ suggestedVideoOutput NOTIFY suggestedVideoOutputChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY playbackStateChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY playbackStateChanged)
     Q_PROPERTY(bool buffering READ buffering NOTIFY playbackStateChanged)
@@ -72,6 +74,9 @@ public:
     bool localEncryptedPlayback() const;
     bool liveStream() const;
     void setLiveStream(bool value);
+    bool preferVulkanVideoOutput() const;
+    void setPreferVulkanVideoOutput(bool enabled);
+    QString suggestedVideoOutput() const;
     void setLocalEncryptedPlayback(bool value);
     bool paused() const;
     bool loading() const;
@@ -104,6 +109,7 @@ public:
     Q_INVOKABLE void resume();
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void stop();
+    Q_INVOKABLE void respondToVideoOutputSuggestion(bool tryAlternative);
     Q_INVOKABLE void seekRelative(double seconds);
     Q_INVOKABLE void seekAbsolute(double seconds);
     Q_INVOKABLE void setVolume(int volume);
@@ -120,6 +126,8 @@ signals:
     void audioOnlyChanged();
     void localEncryptedPlaybackChanged();
     void liveStreamChanged();
+    void preferVulkanVideoOutputChanged();
+    void suggestedVideoOutputChanged();
     void errorOccurred(const QString& message);
     void playbackStateChanged();
     void volumeChanged();
@@ -166,6 +174,7 @@ private:
     bool m_audioOnly { false };
     bool m_localEncryptedPlayback { false };
     bool m_liveStream { false };
+    bool m_preferVulkanVideoOutput { false };
     double m_startPosition { 0.0 };
     int m_preferredSubtitleStreamIndex { -1 };
     qreal m_lastNativeDevicePixelRatio { 0.0 };

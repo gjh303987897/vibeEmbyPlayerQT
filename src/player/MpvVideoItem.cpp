@@ -156,6 +156,7 @@ MpvVideoItem::MpvVideoItem(QQuickItem* parent)
     connect(&m_controller, &PlayerController::audioCoverChanged, this, &MpvVideoItem::audioCoverChanged);
     connect(&m_controller, &PlayerController::cacheStatsChanged, this, &MpvVideoItem::cacheStatsChanged);
     connect(&m_controller, &PlayerController::playbackMetricsChanged, this, &MpvVideoItem::playbackMetricsChanged);
+    connect(&m_controller, &PlayerController::suggestedVideoOutputChanged, this, &MpvVideoItem::suggestedVideoOutputChanged);
     connect(&m_controller, &PlayerController::tracksChanged, this, &MpvVideoItem::tracksChanged);
     connect(&m_controller, &PlayerController::videoOutputChanged, this, &MpvVideoItem::refreshNativeWindow);
     connect(&m_controller, &PlayerController::playbackRestarted, this, &MpvVideoItem::playbackRestarted);
@@ -293,6 +294,30 @@ void MpvVideoItem::setLiveStream(bool value)
     m_liveStream = value;
     m_controller.setLiveStream(value);
     emit liveStreamChanged();
+}
+
+QString MpvVideoItem::suggestedVideoOutput() const
+{
+    return m_controller.suggestedVideoOutput();
+}
+
+void MpvVideoItem::respondToVideoOutputSuggestion(bool tryAlternative)
+{
+    m_controller.respondToVideoOutputSuggestion(tryAlternative);
+}
+
+bool MpvVideoItem::preferVulkanVideoOutput() const
+{
+    return m_preferVulkanVideoOutput;
+}
+
+void MpvVideoItem::setPreferVulkanVideoOutput(bool enabled)
+{
+    if (m_preferVulkanVideoOutput == enabled) {
+        return;
+    }
+    m_preferVulkanVideoOutput = enabled;
+    emit preferVulkanVideoOutputChanged();
 }
 
 void MpvVideoItem::setAudioOnly(bool value)
@@ -677,7 +702,7 @@ void MpvVideoItem::ensureNativeWindow()
 
     if (!m_initialized) {
         AppLogger::info(QStringLiteral("player"), QStringLiteral("Initializing libmpv for native window id=%1").arg(m_nativeWindowId));
-        m_initialized = m_controller.initialize(static_cast<qintptr>(m_nativeWindowId));
+        m_initialized = m_controller.initialize(static_cast<qintptr>(m_nativeWindowId), m_preferVulkanVideoOutput);
     }
     syncWindowGeometry();
 }
