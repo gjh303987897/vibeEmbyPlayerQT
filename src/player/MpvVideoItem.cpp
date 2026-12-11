@@ -156,7 +156,11 @@ MpvVideoItem::MpvVideoItem(QQuickItem* parent)
     connect(&m_controller, &PlayerController::audioCoverChanged, this, &MpvVideoItem::audioCoverChanged);
     connect(&m_controller, &PlayerController::cacheStatsChanged, this, &MpvVideoItem::cacheStatsChanged);
     connect(&m_controller, &PlayerController::playbackMetricsChanged, this, &MpvVideoItem::playbackMetricsChanged);
-    connect(&m_controller, &PlayerController::suggestedVideoOutputChanged, this, &MpvVideoItem::suggestedVideoOutputChanged);
+    connect(&m_controller, &PlayerController::videoOutputNoticeChanged, this, &MpvVideoItem::videoOutputNoticeChanged);
+    connect(&m_controller, &PlayerController::videoOutputLearned, this, [this](const QString& memory) {
+        emit videoOutputMemoryChanged();
+        emit videoOutputLearned(memory);
+    });
     connect(&m_controller, &PlayerController::tracksChanged, this, &MpvVideoItem::tracksChanged);
     connect(&m_controller, &PlayerController::videoOutputChanged, this, &MpvVideoItem::refreshNativeWindow);
     connect(&m_controller, &PlayerController::playbackRestarted, this, &MpvVideoItem::playbackRestarted);
@@ -296,14 +300,33 @@ void MpvVideoItem::setLiveStream(bool value)
     emit liveStreamChanged();
 }
 
-QString MpvVideoItem::suggestedVideoOutput() const
+QString MpvVideoItem::videoOutputMemory() const
 {
-    return m_controller.suggestedVideoOutput();
+    return m_controller.videoOutputMemory();
 }
 
-void MpvVideoItem::respondToVideoOutputSuggestion(bool tryAlternative)
+void MpvVideoItem::setVideoOutputMemory(const QString& memory)
 {
-    m_controller.respondToVideoOutputSuggestion(tryAlternative);
+    if (m_controller.videoOutputMemory() == memory) {
+        return;
+    }
+    m_controller.setVideoOutputMemory(memory);
+    emit videoOutputMemoryChanged();
+}
+
+QString MpvVideoItem::videoOutputNoticeKind() const
+{
+    return m_controller.videoOutputNoticeKind();
+}
+
+QString MpvVideoItem::videoOutputNoticeBackend() const
+{
+    return m_controller.videoOutputNoticeBackend();
+}
+
+void MpvVideoItem::dismissVideoOutputNotice()
+{
+    m_controller.dismissVideoOutputNotice();
 }
 
 bool MpvVideoItem::preferVulkanVideoOutput() const

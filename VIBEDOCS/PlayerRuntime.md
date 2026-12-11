@@ -145,8 +145,9 @@ restores `display-resample` and interpolation for ordinary video.
 
 Reference: <https://mpv.io/manual/master/#video-synchronization>
 
-On Windows, Settings offers **Video output backend** with **Automatic** (the
-libmpv default) and **Prefer Vulkan**. The preference is saved and applied
+On Windows, Settings offers **Video output backend** with **Automatic**
+(hardware-aware adapter choice plus measured D3D11/Vulkan selection, described
+below) and **Prefer Vulkan**. The preference is saved and applied
 when a new embedded video instance starts. The latter sets mpv's
 `gpu-api=vulkan,d3d11,opengl` priority list. If a Vulkan context cannot be
 initialized, mpv probes D3D11 and then OpenGL during the same load, preserving
@@ -162,14 +163,93 @@ Vulkan driver discovery disabled resumed the same clip through D3D11.
 
 Reference: [mpv GPU API priority list](https://mpv.io/manual/stable/#options-gpu-api).
 
-In Automatic mode on Windows, `PlaybackFrameDropMonitor` checks libmpv's
-video-output drop counter. Six or more drops per second over three consecutive
-samples qualify. Loading, pausing, buffering and seeking reset the measurement.
-For seekable video, the player can suggest Vulkan when the active context is
-D3D11, or D3D11 when the active context is Vulkan. The prompt appears at most
-once per playback. Accepting uses mpv's file-local GPU API priority list, with
-the previous API next in the list. mpv reinitializes video and seeks in place.
-The next file starts in Automatic mode and retains the saved preference.
+### D3D11 adapter on hybrid graphics
+
+Without `d3d11-adapter`, mpv creates its D3D11 device on DXGI's default
+adapter (`EnumAdapters1` index 0), and zero-copy D3D11VA decodes on that same
+device. On hybrid-graphics laptops that adapter is the integrated GPU driving
+the panel, while mpv's Vulkan path (libplacebo prefers discrete GPUs) runs on
+the discrete GPU. This explains the 2026-12-11 field measurement of a 4K60
+HEVC clip with the pinned libmpv on the Intel UHD + NVIDIA test laptop:
+
+| ~9 s of the same clip | Output drops |
+| --- | ---: |
+| `gpu-next` + D3D11 + D3D11VA, display-resample + interpolation | 446 |
+| same D3D11 path, `video-sync=audio`, no interpolation | 390 |
+| `gpu-next` + Vulkan + NVDEC, display-resample + interpolation | 0 |
+
+Disabling interpolation barely helped, so the bottleneck was the adapter, not
+the timing mode. Before `mpv_initialize`, embedded video on Windows now asks
+DXGI 1.6 for the first hardware adapter from
+`EnumAdapterByGpuPreference(DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE)` and passes
+its description as `d3d11-adapter`; mpv documents that D3D11VA follows the
+selected adapter. The pure rules live in `D3D11AdapterPreference.h` and are
+covered by `selectsHighPerformanceD3D11Adapter`. No option is set when:
+
+- the default adapter already is the high-performance one (single GPU, MUX or
+  dGPU-direct mode, or "High performance" chosen in Windows Settings);
+- the user chose **Power saving** for this executable in Windows Settings >
+  Display > Graphics (`HKCU\Software\Microsoft\DirectX\UserGpuPreferences`);
+- DXGI 1.6 is unavailable (before Windows 10 1803), or only a software adapter
+  is reported;
+- mpv's case-insensitive prefix match would first hit a different adapter
+  (identical or prefix-sharing descriptions).
+
+The adapter list, the high-performance adapter, the Windows preference and the
+final decision are logged on every embedded start. Only libmpv's device is
+affected; the Qt Quick interface keeps its own D3D11 adapter. Presenting from
+the discrete GPU to an iGPU-driven panel uses Windows' cross-adapter copy, as
+in the Vulkan run. The option is ignored by Vulkan and applies when
+**Prefer Vulkan** or the in-place switch falls back to D3D11.
+
+References: [mpv `--d3d11-adapter`](https://mpv.io/manual/stable/#options-d3d11-adapter),
+[IDXGIFactory6::EnumAdapterByGpuPreference](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_6/nf-dxgi1_6-idxgifactory6-enumadapterbygpupreference).
+
+### Automatic GPU API selection
+
+In Automatic mode on Windows the player chooses between D3D11 and Vulkan by
+measuring this machine instead of asking the user. The rules live in
+`AutomaticVideoOutputSelector.h` and are covered by
+`automaticVideoOutputKeepsTheSmootherApi`.
+
+1. **Start.** `configureD3D11Adapter` returns a hardware signature: a SHA-256
+   prefix over every hardware adapter's vendor/device/subsystem/revision,
+   user-mode driver version and description, the Windows per-app GPU
+   preference and the chosen `d3d11-adapter`. If the saved memory
+   (`playback/automaticVideoOutput`, format `v1;<signature>;<api>`) matches,
+   the learned API is applied as the global `gpu-api` priority list before
+   `mpv_initialize`. A new GPU, driver update, eGPU or preference change gives
+   a different signature, so the machine is measured again.
+2. **Detect.** Once per second of steady playback (not loading, paused,
+   buffering, seeking or mid-switch) the controller feeds libmpv's
+   `frame-drop-count` to the selector. `PlaybackFrameDropMonitor` still
+   decides "sustained": six or more drops per second in three consecutive
+   samples. The average of those three samples is the baseline rate.
+3. **Trial.** For seekable media the controller sets
+   `file-local-options/gpu-api` to the other API first (D3D11 <-> Vulkan); mpv
+   reinitializes video in place and restores the global value when the file
+   ends. A 5-second notice ("switched to Vulkan") is shown without taking
+   focus. After `MPV_EVENT_PLAYBACK_RESTART` (or 5 s without it) the active
+   `current-gpu-context` is checked; if mpv fell back to the old API the trial
+   ends and nothing changes.
+4. **Decide.** The trial is measured over 8 s of steady playback. If the drop
+   rate is at most half the baseline, the new API is kept and learned. If it
+   is not lower than the baseline after 3 s, or not halved after 8 s, the file
+   returns to the original API ("restored" notice) and the original API is
+   learned. At most one trial runs per file.
+5. **Remember.** `PlayerController::videoOutputLearned` reaches QML through
+   `MpvVideoItem`, which stores it in `AppViewModel.videoOutputMemory`. Within
+   the same libmpv handle later files receive the learned API as a bracketed
+   per-file option (`gpu-api=[vulkan,d3d11,opengl]`), because changing the
+   global option while a file-local value is active would be undone when mpv
+   restores that file's backup.
+
+**Prefer Vulkan** disables steps 2-5; the user's explicit choice is not
+second-guessed. Headless and audio-only playback are unaffected. Learning is
+per machine, not per file: a later file that drops on the learned API starts
+a new trial and may move the memory back.
+
+Reference: [mpv property list (`frame-drop-count`, `current-gpu-context`)](https://mpv.io/manual/stable/#property-list).
 
 No other module should include `mpv/client.h`.
 

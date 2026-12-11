@@ -1,5 +1,6 @@
 #include "player/PlayerController.h"
 
+#include "player/D3D11AdapterPreference.h"
 #include "network/TlsCertificateStore.h"
 #include "utils/AppLogger.h"
 
@@ -7,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -19,6 +21,16 @@
 #include <initializer_list>
 #include <utility>
 #include <optional>
+#include <vector>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <dxgi1_6.h>
+#include <wrl/client.h>
+#endif
 
 namespace {
 constexpr uint64_t propertyTimePos = 1;
@@ -55,13 +67,6 @@ QString currentGpuContext(mpv_handle* handle)
     return name;
 }
 
-QString alternativeVideoOutput(const QString& currentContext)
-{
-    if (currentContext == QStringLiteral("d3d11")) return QStringLiteral("Vulkan");
-    if (currentContext == QStringLiteral("winvk")) return QStringLiteral("D3D11");
-    return {};
-}
-
 void configureSmoothVideoPlayback(mpv_handle* handle, bool liveStream)
 {
     const std::initializer_list<std::pair<const char*, const char*>> options {
@@ -90,6 +95,159 @@ void configureSmoothVideoPlayback(mpv_handle* handle, bool liveStream)
             : QStringLiteral("Configured smooth video playback profile"));
     }
 }
+
+#ifdef Q_OS_WIN
+std::uint64_t packedLuid(const LUID& luid)
+{
+    return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(luid.HighPart)) << 32) | luid.LowPart;
+}
+
+std::optional<GraphicsAdapterInfo> describeAdapter(IDXGIAdapter1* adapter)
+{
+    DXGI_ADAPTER_DESC1 desc {};
+    if (!adapter || FAILED(adapter->GetDesc1(&desc))) return std::nullopt;
+    return GraphicsAdapterInfo {
+        QString::fromWCharArray(desc.Description).trimmed(),
+        packedLuid(desc.AdapterLuid),
+        (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0,
+    };
+}
+
+// Reads the per-application choice from Windows Settings > Display > Graphics.
+WindowsGpuPreference userGpuPreferenceForThisExecutable()
+{
+    std::wstring path(32768, L'\0');
+    const auto length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+    if (length == 0 || length >= path.size()) return WindowsGpuPreference::Unspecified;
+    path.resize(length);
+
+    constexpr auto subKey = L"Software\\Microsoft\\DirectX\\UserGpuPreferences";
+    DWORD bytes = 0;
+    if (RegGetValueW(HKEY_CURRENT_USER, subKey, path.c_str(), RRF_RT_REG_SZ, nullptr, nullptr, &bytes) != ERROR_SUCCESS
+        || bytes < sizeof(wchar_t)) {
+        return WindowsGpuPreference::Unspecified;
+    }
+    std::wstring value(bytes / sizeof(wchar_t), L'\0');
+    if (RegGetValueW(HKEY_CURRENT_USER, subKey, path.c_str(), RRF_RT_REG_SZ, nullptr, value.data(), &bytes)
+        != ERROR_SUCCESS) {
+        return WindowsGpuPreference::Unspecified;
+    }
+    value.resize(wcsnlen(value.c_str(), value.size()));
+    return parseWindowsGpuPreference(QString::fromStdWString(value));
+}
+
+QString adapterSignaturePart(IDXGIAdapter1* adapter)
+{
+    DXGI_ADAPTER_DESC1 desc {};
+    if (!adapter || FAILED(adapter->GetDesc1(&desc)) || (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) return {};
+    LARGE_INTEGER driverVersion {};
+    // Documented way to read the user-mode driver version of a DXGI adapter.
+    if (FAILED(adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &driverVersion))) driverVersion.QuadPart = 0;
+    return QStringLiteral("%1:%2:%3:%4:%5:%6")
+        .arg(desc.VendorId, 4, 16, QLatin1Char('0'))
+        .arg(desc.DeviceId, 4, 16, QLatin1Char('0'))
+        .arg(desc.SubSysId, 8, 16, QLatin1Char('0'))
+        .arg(desc.Revision)
+        .arg(static_cast<qulonglong>(driverVersion.QuadPart), 16, 16, QLatin1Char('0'))
+        .arg(QString::fromWCharArray(desc.Description).trimmed());
+}
+
+// mpv creates its D3D11 device (and therefore its D3D11VA decoder) on DXGI's
+// default adapter unless `d3d11-adapter` is set. On hybrid-graphics laptops
+// that is the integrated GPU, which cannot sustain 4K60 HEVC decoding plus
+// gpu-next rendering. Point mpv at the high-performance adapter instead.
+//
+// Returns a stable signature of this machine's graphics configuration
+// (hardware adapters, driver versions, Windows GPU preference and the chosen
+// D3D11 adapter) used to remember the better GPU API per machine.
+QString configureD3D11Adapter(mpv_handle* handle)
+{
+    using Microsoft::WRL::ComPtr;
+    using CreateFactory = HRESULT(WINAPI*)(REFIID, void**);
+
+    HMODULE dxgiModule = LoadLibraryW(L"dxgi.dll");
+    if (!dxgiModule) return {};
+    std::optional<QString> adapterName;
+    QStringList listing;
+    QStringList signatureParts;
+    QString highPerformanceName;
+    const auto userPreference = userGpuPreferenceForThisExecutable();
+    {
+        const auto createFactory = reinterpret_cast<CreateFactory>(
+            reinterpret_cast<void*>(GetProcAddress(dxgiModule, "CreateDXGIFactory1")));
+        ComPtr<IDXGIFactory1> factory;
+        if (createFactory && SUCCEEDED(createFactory(IID_PPV_ARGS(&factory)))) {
+            // Same enumeration that mpv uses for its default and name matching.
+            std::vector<GraphicsAdapterInfo> enumerationOrder;
+            for (UINT index = 0;; ++index) {
+                ComPtr<IDXGIAdapter1> adapter;
+                if (FAILED(factory->EnumAdapters1(index, &adapter))) break;
+                if (auto part = adapterSignaturePart(adapter.Get()); !part.isEmpty()) {
+                    signatureParts.push_back(part);
+                }
+                if (auto info = describeAdapter(adapter.Get())) {
+                    listing.push_back(QStringLiteral("[%1] %2").arg(index).arg(info->description));
+                    enumerationOrder.push_back(std::move(*info));
+                }
+            }
+
+            std::optional<GraphicsAdapterInfo> highPerformance;
+            ComPtr<IDXGIFactory6> factory6; // Windows 10 1803 and newer.
+            if (SUCCEEDED(factory.As(&factory6))) {
+                for (UINT index = 0;; ++index) {
+                    ComPtr<IDXGIAdapter1> adapter;
+                    if (FAILED(factory6->EnumAdapterByGpuPreference(
+                            index, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&adapter)))) {
+                        break;
+                    }
+                    auto info = describeAdapter(adapter.Get());
+                    if (info && !info->software && !info->description.isEmpty()) {
+                        highPerformance = std::move(info);
+                        break;
+                    }
+                }
+            }
+            if (highPerformance) highPerformanceName = highPerformance->description;
+            adapterName = d3d11AdapterOverride(enumerationOrder, highPerformance, userPreference);
+        }
+    }
+    FreeLibrary(dxgiModule);
+
+    AppLogger::info(QStringLiteral("player"),
+                    QStringLiteral("DXGI adapters: %1; high-performance: %2; Windows GPU preference: %3")
+                        .arg(listing.isEmpty() ? QStringLiteral("none") : listing.join(QStringLiteral(", ")),
+                             highPerformanceName.isEmpty() ? QStringLiteral("unavailable") : highPerformanceName,
+                             userPreference == WindowsGpuPreference::PowerSaving ? QStringLiteral("power saving")
+                             : userPreference == WindowsGpuPreference::HighPerformance
+                                 ? QStringLiteral("high performance")
+                                 : QStringLiteral("unspecified")));
+    QString signature;
+    if (!signatureParts.isEmpty()) {
+        signatureParts.push_back(QStringLiteral("preference:%1").arg(static_cast<int>(userPreference)));
+        signatureParts.push_back(QStringLiteral("d3d11-adapter:%1").arg(adapterName.value_or(QString())));
+        signature = QString::fromLatin1(QCryptographicHash::hash(signatureParts.join(u'\n').toUtf8(),
+                                                                 QCryptographicHash::Sha256)
+                                            .toHex()
+                                            .left(16));
+    }
+    if (!adapterName) {
+        AppLogger::info(QStringLiteral("player"), QStringLiteral("D3D11 video output keeps the default adapter"));
+        return signature;
+    }
+
+    const auto encoded = adapterName->toUtf8();
+    const auto result = mpv_set_option_string(handle, "d3d11-adapter", encoded.constData());
+    if (result < 0) {
+        AppLogger::warning(QStringLiteral("player"),
+                           QStringLiteral("Unable to select D3D11 adapter %1: %2")
+                               .arg(*adapterName, QString::fromUtf8(mpv_error_string(result))));
+        return signature;
+    }
+    AppLogger::info(QStringLiteral("player"),
+                    QStringLiteral("D3D11 video output and D3D11VA decoding use adapter %1").arg(*adapterName));
+    return signature;
+}
+#endif
 
 QString endFileReasonName(mpv_end_file_reason reason)
 {
@@ -298,6 +456,9 @@ bool PlayerController::initializeInternal(qintptr windowId, bool headless, bool 
     m_windowId = windowId;
     m_headless = headless;
     m_automaticVideoOutput = true;
+    m_hardwareSignature.clear();
+    m_learnedVideoOutputApi.clear();
+    resetVideoOutputSelection();
     // Qt application startup can change the C locale. libmpv requires C
     // numeric parsing even when the UI uses the user's regional settings.
     std::setlocale(LC_NUMERIC, "C");
@@ -319,6 +480,33 @@ bool PlayerController::initializeInternal(qintptr windowId, bool headless, bool 
         }
     } else {
         configureSmoothVideoPlayback(m_mpv, m_liveStream);
+#ifdef Q_OS_WIN
+        // Applies to the default D3D11 path and to the D3D11 fallback of the
+        // Vulkan preference / in-place GPU API switch; Vulkan ignores it.
+        m_hardwareSignature = configureD3D11Adapter(m_mpv);
+#endif
+        if (!preferVulkanVideoOutput) {
+            // Automatic mode: start with the API previously measured as better
+            // on this exact graphics configuration, if any.
+            m_learnedVideoOutputApi = learnedVideoOutputApi(m_videoOutputMemory, m_hardwareSignature);
+            const auto priorities = gpuApiPriorityList(m_learnedVideoOutputApi);
+            if (!priorities.isEmpty()) {
+                const auto result = mpv_set_option_string(m_mpv, "gpu-api", priorities.constData());
+                if (result < 0) {
+                    AppLogger::warning(QStringLiteral("player"),
+                                       QStringLiteral("Unable to apply learned GPU API %1: %2")
+                                           .arg(m_learnedVideoOutputApi, QString::fromUtf8(mpv_error_string(result))));
+                    m_learnedVideoOutputApi.clear();
+                } else {
+                    AppLogger::info(QStringLiteral("player"),
+                                    QStringLiteral("Automatic video output starts with learned %1 for this machine")
+                                        .arg(videoOutputDisplayName(m_learnedVideoOutputApi)));
+                }
+            } else if (!m_hardwareSignature.isEmpty()) {
+                AppLogger::info(QStringLiteral("player"),
+                                QStringLiteral("Automatic video output has no learned API for this machine yet"));
+            }
+        }
         if (preferVulkanVideoOutput) {
             const auto result = mpv_set_option_string(m_mpv, "gpu-api", "vulkan,d3d11,opengl");
             if (result < 0) {
@@ -560,7 +748,7 @@ void PlayerController::playUrl(const QString& url,
         return;
     }
     m_stopRequested = false;
-    resetVideoOutputSuggestion();
+    resetVideoOutputSelection();
     m_preferredSubtitleStreamIndex = std::max(-1, preferredSubtitleStreamIndex);
     m_preferredSubtitleSelectionApplied = m_preferredSubtitleStreamIndex < 0;
     m_preferredSubtitleFileLoaded = false;
@@ -628,6 +816,12 @@ void PlayerController::playUrl(const QString& url,
     if (!m_liveStream && !localEncryptedPlayback
         && (mediaUrl.scheme() == QStringLiteral("http") || mediaUrl.scheme() == QStringLiteral("https"))) {
         fileOptions.append(QByteArrayLiteral("network-timeout=15"));
+    }
+    if (!m_headless && m_automaticVideoOutput && !m_learnedVideoOutputApi.isEmpty()) {
+        // The API learned during this session applies from the next file on;
+        // the global option was only set when libmpv was initialized. mpv
+        // reads a bracketed value as one item of the per-file option list.
+        fileOptions.append(QByteArrayLiteral("gpu-api=[") + gpuApiPriorityList(m_learnedVideoOutputApi) + ']');
     }
     if (std::isfinite(startSeconds) && startSeconds > 0.0) {
         fileOptions.append(QByteArrayLiteral("start=") + QByteArray::number(startSeconds, 'f', 3));
@@ -979,7 +1173,7 @@ void PlayerController::processEvents()
             if (!replacementInProgress) {
                 m_networkStatsActive = false;
                 m_activePlaylistEntryId = -1;
-                resetVideoOutputSuggestion();
+                resetVideoOutputSelection();
             }
             m_position = 0.0;
             if (!replacementInProgress) {
@@ -1019,12 +1213,8 @@ void PlayerController::processEvents()
                 emit playbackStateChanged();
             }
             if (event->event_id == MPV_EVENT_PLAYBACK_RESTART) {
-                if (!m_videoOutputAttempt.isEmpty()) {
-                    AppLogger::info(QStringLiteral("player"),
-                                    QStringLiteral("Tried %1 for this video; active GPU context: %2")
-                                        .arg(m_videoOutputAttempt, currentGpuContext(m_mpv)));
-                    m_videoOutputAttempt.clear();
-                }
+                if (m_trialSwitchPending) finishVideoOutputSwitch();
+                m_videoOutputSelector.interrupt();
                 emit playbackRestarted();
             }
             if (requiresVideoOutputRefresh) {
@@ -1079,75 +1269,172 @@ void PlayerController::samplePlaybackMetrics()
     sampleVideoOutputDrops(elapsedMs);
 }
 
-QString PlayerController::suggestedVideoOutput() const
+QString PlayerController::videoOutputMemory() const
 {
-    return m_suggestedVideoOutput;
+    return m_videoOutputMemory;
 }
 
-void PlayerController::respondToVideoOutputSuggestion(bool tryAlternative)
+void PlayerController::setVideoOutputMemory(const QString& memory)
 {
-    const auto target = m_suggestedVideoOutput;
-    setSuggestedVideoOutput({});
-    if (!tryAlternative || !m_mpv || target.isEmpty() || !m_networkStatsActive
-        || alternativeVideoOutput(currentGpuContext(m_mpv)) != target) {
-        return;
-    }
+    // Read when the handle initializes; later updates only refresh the copy
+    // that is reported back after the next successful trial.
+    m_videoOutputMemory = memory;
+}
 
-    const auto* priorities = target == QStringLiteral("Vulkan")
-        ? "vulkan,d3d11,opengl" : "d3d11,vulkan,opengl";
-    const auto status = mpv_set_property_string(m_mpv, "file-local-options/gpu-api", priorities);
+QString PlayerController::videoOutputNoticeKind() const
+{
+    return m_videoOutputNoticeKind;
+}
+
+QString PlayerController::videoOutputNoticeBackend() const
+{
+    return m_videoOutputNoticeBackend;
+}
+
+void PlayerController::dismissVideoOutputNotice()
+{
+    setVideoOutputNotice({}, {});
+}
+
+void PlayerController::setVideoOutputNotice(QString kind, QString backend)
+{
+    if (m_videoOutputNoticeKind == kind && m_videoOutputNoticeBackend == backend) return;
+    m_videoOutputNoticeKind = std::move(kind);
+    m_videoOutputNoticeBackend = std::move(backend);
+    emit videoOutputNoticeChanged();
+}
+
+bool PlayerController::switchVideoOutputForCurrentFile(const QString& api)
+{
+    const auto priorities = gpuApiPriorityList(api);
+    if (!m_mpv || priorities.isEmpty()) return false;
+    // File-local: mpv reinitializes video output, keeps the position and
+    // restores the global value when this file ends or is replaced.
+    const auto status = mpv_set_property_string(m_mpv, "file-local-options/gpu-api", priorities.constData());
     if (status < 0) {
         AppLogger::warning(QStringLiteral("player"),
-                           QStringLiteral("Unable to try %1 for this video: %2")
-                               .arg(target, QString::fromUtf8(mpv_error_string(status))));
-        return;
+                           QStringLiteral("Unable to switch this video to %1: %2")
+                               .arg(videoOutputDisplayName(api), QString::fromUtf8(mpv_error_string(status))));
+        return false;
     }
-    m_videoOutputAttempt = target;
+    return true;
+}
+
+void PlayerController::learnVideoOutput(const QString& api)
+{
+    const auto memory = encodeVideoOutputMemory(m_hardwareSignature, api);
+    if (memory.isEmpty()) return;
+    m_learnedVideoOutputApi = api;
+    if (memory == m_videoOutputMemory) return;
+    m_videoOutputMemory = memory;
+    AppLogger::info(QStringLiteral("player"),
+                    QStringLiteral("Automatic video output learned %1 for this machine").arg(videoOutputDisplayName(api)));
+    emit videoOutputLearned(memory);
 }
 
 void PlayerController::sampleVideoOutputDrops(qint64 elapsedMs)
 {
 #ifdef Q_OS_WIN
-    if (!m_mpv || m_headless || !m_windowId || !m_automaticVideoOutput || m_videoOutputSuggestionOffered) {
+    if (!m_mpv || m_headless || !m_windowId || !m_automaticVideoOutput || m_videoOutputSelector.settled()) {
         return;
     }
-    if (m_paused || m_loading || m_buffering || m_seeking || m_position <= 0.0) {
-        m_frameDropMonitor.reset();
+    if (m_trialSwitchPending && m_trialSwitchElapsed.isValid() && m_trialSwitchElapsed.elapsed() >= 5000) {
+        // Normally completed by MPV_EVENT_PLAYBACK_RESTART after the in-place
+        // reinitialization; do not let a missing event stall the trial.
+        finishVideoOutputSwitch();
+        m_videoOutputSelector.interrupt();
+        return;
+    }
+    if (m_paused || m_loading || m_buffering || m_seeking || m_trialSwitchPending || m_position <= 0.0) {
+        m_videoOutputSelector.interrupt();
         return;
     }
 
     int64_t droppedFrames = -1;
     if (mpv_get_property(m_mpv, "frame-drop-count", MPV_FORMAT_INT64, &droppedFrames) < 0) {
-        m_frameDropMonitor.reset();
+        m_videoOutputSelector.interrupt();
         return;
     }
-    if (!m_frameDropMonitor.sample(droppedFrames, elapsedMs)) return;
 
-    const auto alternative = alternativeVideoOutput(currentGpuContext(m_mpv));
-    int seekable = 0;
-    m_videoOutputSuggestionOffered = true;
-    if (!alternative.isEmpty()
-        && mpv_get_property(m_mpv, "seekable", MPV_FORMAT_FLAG, &seekable) >= 0 && seekable) {
-        setSuggestedVideoOutput(alternative);
+    switch (m_videoOutputSelector.sample(droppedFrames, elapsedMs)) {
+    case AutomaticVideoOutputSelector::Decision::None:
+        return;
+    case AutomaticVideoOutputSelector::Decision::TryAlternative: {
+        const auto currentApi = videoOutputApiForContext(currentGpuContext(m_mpv));
+        const auto alternative = currentApi == QStringLiteral("d3d11") ? QStringLiteral("vulkan")
+            : currentApi == QStringLiteral("vulkan")                   ? QStringLiteral("d3d11")
+                                                                       : QString();
+        int seekable = 0;
+        const auto canSwitch = !alternative.isEmpty()
+            && mpv_get_property(m_mpv, "seekable", MPV_FORMAT_FLAG, &seekable) >= 0 && seekable;
+        AppLogger::info(QStringLiteral("player"),
+                        QStringLiteral("Sustained frame drops on %1 (%2/s)")
+                            .arg(currentApi.isEmpty() ? QStringLiteral("unknown API") : videoOutputDisplayName(currentApi))
+                            .arg(m_videoOutputSelector.baselineDropsPerSecond(), 0, 'f', 1));
+        if (!canSwitch || !switchVideoOutputForCurrentFile(alternative)) {
+            m_videoOutputSelector.settle();
+            return;
+        }
+        m_trialOriginalApi = currentApi;
+        m_trialTargetApi = alternative;
+        m_trialSwitchPending = true;
+        m_trialSwitchElapsed.start();
+        AppLogger::info(QStringLiteral("player"),
+                        QStringLiteral("Automatic video output is trying %1 for this video")
+                            .arg(videoOutputDisplayName(alternative)));
+        setVideoOutputNotice(QStringLiteral("switched"), videoOutputDisplayName(alternative));
+        return;
+    }
+    case AutomaticVideoOutputSelector::Decision::KeepAlternative:
+        AppLogger::info(QStringLiteral("player"),
+                        QStringLiteral("%1 reduced frame drops from %2/s to %3/s")
+                            .arg(videoOutputDisplayName(m_trialTargetApi))
+                            .arg(m_videoOutputSelector.baselineDropsPerSecond(), 0, 'f', 1)
+                            .arg(m_videoOutputSelector.trialDropsPerSecond(), 0, 'f', 1));
+        learnVideoOutput(m_trialTargetApi);
+        return;
+    case AutomaticVideoOutputSelector::Decision::ReturnToOriginal:
+        AppLogger::info(QStringLiteral("player"),
+                        QStringLiteral("%1 did not reduce frame drops (%2/s before, %3/s during trial)")
+                            .arg(videoOutputDisplayName(m_trialTargetApi))
+                            .arg(m_videoOutputSelector.baselineDropsPerSecond(), 0, 'f', 1)
+                            .arg(m_videoOutputSelector.trialDropsPerSecond(), 0, 'f', 1));
+        if (switchVideoOutputForCurrentFile(m_trialOriginalApi)) {
+            setVideoOutputNotice(QStringLiteral("restored"), videoOutputDisplayName(m_trialOriginalApi));
+        }
+        learnVideoOutput(m_trialOriginalApi);
+        return;
     }
 #else
     Q_UNUSED(elapsedMs)
 #endif
 }
 
-void PlayerController::setSuggestedVideoOutput(QString backend)
+void PlayerController::finishVideoOutputSwitch()
 {
-    if (m_suggestedVideoOutput == backend) return;
-    m_suggestedVideoOutput = std::move(backend);
-    emit suggestedVideoOutputChanged();
+    m_trialSwitchPending = false;
+    const auto activeApi = videoOutputApiForContext(currentGpuContext(m_mpv));
+    AppLogger::info(QStringLiteral("player"),
+                    QStringLiteral("Automatic video output trial of %1; active API: %2")
+                        .arg(videoOutputDisplayName(m_trialTargetApi),
+                             activeApi.isEmpty() ? QStringLiteral("unknown") : activeApi));
+    if (activeApi != m_trialTargetApi) {
+        // mpv fell back along the priority list (for example no Vulkan
+        // driver), so the previous API stays in use for this machine.
+        m_videoOutputSelector.settle();
+        learnVideoOutput(m_trialOriginalApi);
+        setVideoOutputNotice({}, {});
+    }
 }
 
-void PlayerController::resetVideoOutputSuggestion()
+void PlayerController::resetVideoOutputSelection()
 {
-    m_frameDropMonitor.reset();
-    m_videoOutputSuggestionOffered = false;
-    m_videoOutputAttempt.clear();
-    setSuggestedVideoOutput({});
+    m_videoOutputSelector.reset();
+    m_trialOriginalApi.clear();
+    m_trialTargetApi.clear();
+    m_trialSwitchPending = false;
+    m_trialSwitchElapsed.invalidate();
+    setVideoOutputNotice({}, {});
 }
 
 void PlayerController::handlePropertyChange(const char* name, int format, void* data)
@@ -1183,7 +1470,7 @@ void PlayerController::handlePropertyChange(const char* name, int format, void* 
         }
     } else if (propertyName == QStringLiteral("pause") && format == MPV_FORMAT_FLAG) {
         m_paused = *static_cast<int*>(data) != 0;
-        if (m_paused) m_frameDropMonitor.reset();
+        if (m_paused) m_videoOutputSelector.interrupt();
         emit playbackStateChanged();
     } else if (propertyName == QStringLiteral("volume") && format == MPV_FORMAT_DOUBLE) {
         const auto value = *static_cast<double*>(data);
@@ -1205,7 +1492,7 @@ void PlayerController::handlePropertyChange(const char* name, int format, void* 
         const auto buffering = *static_cast<int*>(data) != 0;
         if (buffering && !m_buffering) {
             m_bufferingWithoutInput.start();
-            m_frameDropMonitor.reset();
+            m_videoOutputSelector.interrupt();
         }
         m_buffering = buffering;
         if (!m_buffering) {
@@ -1222,7 +1509,7 @@ void PlayerController::handlePropertyChange(const char* name, int format, void* 
         emit playbackStateChanged();
     } else if (propertyName == QStringLiteral("seeking") && format == MPV_FORMAT_FLAG) {
         m_seeking = *static_cast<int*>(data) != 0;
-        if (m_seeking) m_frameDropMonitor.reset();
+        if (m_seeking) m_videoOutputSelector.interrupt();
         emit playbackStateChanged();
     } else if (propertyName == QStringLiteral("idle-active") && format == MPV_FORMAT_FLAG) {
         const auto idle = *static_cast<int*>(data) != 0;
@@ -1668,7 +1955,7 @@ void PlayerController::updatePlaybackMetrics(double frameRate, qint64 networkSpe
 
 void PlayerController::resetPlaybackState()
 {
-    resetVideoOutputSuggestion();
+    resetVideoOutputSelection();
     const auto stateChanged = !m_paused || m_loading || m_buffering || m_seeking || m_position != 0.0 || m_duration != 0.0 || m_bufferingProgress != 0;
     m_paused = true;
     m_loading = false;

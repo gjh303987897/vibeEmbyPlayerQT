@@ -12001,9 +12001,9 @@ ApplicationWindow {
                 playerIptvChannelWindow.syncChannelListGeometry()
                 playerIptvChannelWindow.raise()
             }
-            if (videoOutputPrompt.visible) {
-                videoOutputPrompt.syncPosition()
-                videoOutputPrompt.raise()
+            if (videoOutputNotice.visible) {
+                videoOutputNotice.syncPosition()
+                videoOutputNotice.raise()
             }
         }
 
@@ -12221,7 +12221,11 @@ ApplicationWindow {
             localEncryptedPlayback: appViewModel.localEncryptedPlayback
             liveStream: appViewModel.iptvPlaybackActive
             preferVulkanVideoOutput: appViewModel.preferVulkanVideoOutput
+            videoOutputMemory: appViewModel.videoOutputMemory
             source: appViewModel.currentPlaybackUrl
+            onVideoOutputLearned: function(memory) {
+                appViewModel.videoOutputMemory = memory
+            }
             onErrorOccurred: function(message) {
                 appViewModel.reportPlaybackError(message)
                 console.warn(message)
@@ -12970,21 +12974,22 @@ ApplicationWindow {
         }
 
         PlayerOverlayWindow {
-            id: videoOutputPrompt
-            objectName: "videoOutputPrompt"
+            id: videoOutputNotice
+            objectName: "videoOutputNotice"
             color: "transparent"
-            flags: Qt.FramelessWindowHint | Qt.Tool
+            // Informational only: the switch already happened automatically,
+            // so the notice must not take keyboard focus from the player.
+            flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
             transientParent: root
             visible: appViewModel.currentView === "player" && root.visible
                 && root.visibility !== Window.Minimized && !playerPage.exitConfirmVisible
-                && mpvVideo.suggestedVideoOutput.length > 0
+                && mpvVideo.videoOutputNoticeKind.length > 0
             width: Math.max(1, Math.min(420, playerPage.width - 32))
-            height: videoOutputActions.implicitHeight + 32
+            height: videoOutputNoticeText.implicitHeight + 28
 
             function syncPosition() {
                 if (!visible) return
-                var origin = playerPage.mapToGlobal((playerPage.width - width) / 2,
-                                                    (playerPage.height - height) / 2)
+                var origin = playerPage.mapToGlobal((playerPage.width - width) / 2, 72)
                 x = Math.round(origin.x)
                 y = Math.round(origin.y)
             }
@@ -12993,23 +12998,38 @@ ApplicationWindow {
                 if (visible) {
                     syncPosition()
                     raise()
-                    keepVideoOutputButton.forceActiveFocus()
+                    videoOutputNoticeTimer.restart()
+                } else {
+                    videoOutputNoticeTimer.stop()
                 }
             }
             onWidthChanged: syncPosition()
             onHeightChanged: syncPosition()
-            onClosing: mpvVideo.respondToVideoOutputSuggestion(false)
+            onClosing: mpvVideo.dismissVideoOutputNotice()
+
+            Timer {
+                id: videoOutputNoticeTimer
+                interval: 5000
+                onTriggered: mpvVideo.dismissVideoOutputNotice()
+            }
+
+            Connections {
+                target: mpvVideo
+                function onVideoOutputNoticeChanged() {
+                    if (videoOutputNotice.visible) videoOutputNoticeTimer.restart()
+                }
+            }
 
             Connections {
                 target: root
-                function onXChanged() { videoOutputPrompt.syncPosition() }
-                function onYChanged() { videoOutputPrompt.syncPosition() }
+                function onXChanged() { videoOutputNotice.syncPosition() }
+                function onYChanged() { videoOutputNotice.syncPosition() }
             }
 
             Connections {
                 target: playerPage
-                function onWidthChanged() { videoOutputPrompt.syncPosition() }
-                function onHeightChanged() { videoOutputPrompt.syncPosition() }
+                function onWidthChanged() { videoOutputNotice.syncPosition() }
+                function onHeightChanged() { videoOutputNotice.syncPosition() }
             }
 
             Rectangle {
@@ -13017,37 +13037,21 @@ ApplicationWindow {
                 radius: 12
                 color: theme.bg
                 border.color: theme.border
-                Keys.onEscapePressed: mpvVideo.respondToVideoOutputSuggestion(false)
 
-                ColumnLayout {
-                    id: videoOutputActions
+                BodyText {
+                    id: videoOutputNoticeText
                     anchors.fill: parent
-                    anchors.margins: 16
-                    spacing: 14
+                    anchors.margins: 14
+                    wrapMode: Text.WordWrap
+                    verticalAlignment: Text.AlignVCenter
+                    text: (mpvVideo.videoOutputNoticeKind === "restored"
+                           ? t("player.videoOutputRestored")
+                           : t("player.videoOutputSwitched")).arg(mpvVideo.videoOutputNoticeBackend)
+                }
 
-                    BodyText {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        text: t("player.videoOutputSuggestion").arg(mpvVideo.suggestedVideoOutput)
-                    }
-
-                    RowLayout {
-                        Layout.alignment: Qt.AlignRight
-                        spacing: 8
-
-                        ModernButton {
-                            id: keepVideoOutputButton
-                            objectName: "keepVideoOutputButton"
-                            text: t("player.keepVideoOutput")
-                            onClicked: mpvVideo.respondToVideoOutputSuggestion(false)
-                        }
-
-                        ModernButton {
-                            objectName: "tryVideoOutputButton"
-                            text: t("player.tryVideoOutput").arg(mpvVideo.suggestedVideoOutput)
-                            onClicked: mpvVideo.respondToVideoOutputSuggestion(true)
-                        }
-                    }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: mpvVideo.dismissVideoOutputNotice()
                 }
             }
         }

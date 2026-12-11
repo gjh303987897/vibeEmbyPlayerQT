@@ -1162,11 +1162,10 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("settings.jellyfinHomeLayout"), QStringLiteral("Jellyfin home layout") },
         { QStringLiteral("settings.playerLayout"), QStringLiteral("Player layout") },
         { QStringLiteral("settings.videoOutputBackend"), QStringLiteral("Video output backend") },
-        { QStringLiteral("option.videoOutputAuto"), QStringLiteral("Automatic") },
+        { QStringLiteral("option.videoOutputAuto"), QStringLiteral("Automatic (measured on this PC)") },
         { QStringLiteral("option.videoOutputVulkan"), QStringLiteral("Prefer Vulkan") },
-        { QStringLiteral("player.videoOutputSuggestion"), QStringLiteral("Video frames keep dropping. Try %1 for this video and continue from the current position?") },
-        { QStringLiteral("player.tryVideoOutput"), QStringLiteral("Try %1") },
-        { QStringLiteral("player.keepVideoOutput"), QStringLiteral("Keep current") },
+        { QStringLiteral("player.videoOutputSwitched"), QStringLiteral("Frames kept dropping, so playback switched to %1 and continued from the current position.") },
+        { QStringLiteral("player.videoOutputRestored"), QStringLiteral("The other renderer was not smoother. Playback is back on %1.") },
         { QStringLiteral("settings.serviceCardSize"), QStringLiteral("Service card size") },
         { QStringLiteral("settings.pageTransitions"), QStringLiteral("Page transition animations") },
         { QStringLiteral("settings.interfaceFont"), QStringLiteral("Interface font") },
@@ -1748,11 +1747,10 @@ const QHash<QString, QString>& chineseTexts()
         { QStringLiteral("settings.jellyfinHomeLayout"), QStringLiteral("Jellyfin 首页样式") },
         { QStringLiteral("settings.playerLayout"), QStringLiteral("播放器样式") },
         { QStringLiteral("settings.videoOutputBackend"), QStringLiteral("视频输出后端") },
-        { QStringLiteral("option.videoOutputAuto"), QStringLiteral("自动选择") },
+        { QStringLiteral("option.videoOutputAuto"), QStringLiteral("自动（按本机实测选择）") },
         { QStringLiteral("option.videoOutputVulkan"), QStringLiteral("优先使用 Vulkan") },
-        { QStringLiteral("player.videoOutputSuggestion"), QStringLiteral("检测到画面持续掉帧。要为本视频尝试 %1，并从当前位置继续播放吗？") },
-        { QStringLiteral("player.tryVideoOutput"), QStringLiteral("尝试 %1") },
-        { QStringLiteral("player.keepVideoOutput"), QStringLiteral("保持当前") },
+        { QStringLiteral("player.videoOutputSwitched"), QStringLiteral("检测到画面持续掉帧，已自动切换到 %1 并从当前位置继续播放。") },
+        { QStringLiteral("player.videoOutputRestored"), QStringLiteral("另一种渲染方式并没有更流畅，已切回 %1。") },
         { QStringLiteral("settings.serviceCardSize"), QStringLiteral("服务卡片大小") },
         { QStringLiteral("settings.pageTransitions"), QStringLiteral("页面切换动画") },
         { QStringLiteral("settings.interfaceFont"), QStringLiteral("界面字体") },
@@ -3983,6 +3981,20 @@ void AppViewModel::setPreferVulkanVideoOutput(bool enabled)
     }
     m_repository.setPreferVulkanVideoOutput(enabled);
     emit preferVulkanVideoOutputChanged();
+}
+
+QString AppViewModel::videoOutputMemory() const
+{
+    return m_repository.videoOutputMemory();
+}
+
+void AppViewModel::setVideoOutputMemory(const QString& memory)
+{
+    if (videoOutputMemory() == memory) {
+        return;
+    }
+    m_repository.setVideoOutputMemory(memory);
+    emit videoOutputMemoryChanged();
 }
 
 int AppViewModel::serviceCardSizePercent() const

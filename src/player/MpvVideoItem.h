@@ -26,7 +26,9 @@ class MpvVideoItem : public QQuickItem {
     Q_PROPERTY(bool localEncryptedPlayback READ localEncryptedPlayback WRITE setLocalEncryptedPlayback NOTIFY localEncryptedPlaybackChanged)
     Q_PROPERTY(bool liveStream READ liveStream WRITE setLiveStream NOTIFY liveStreamChanged)
     Q_PROPERTY(bool preferVulkanVideoOutput READ preferVulkanVideoOutput WRITE setPreferVulkanVideoOutput NOTIFY preferVulkanVideoOutputChanged)
-    Q_PROPERTY(QString suggestedVideoOutput READ suggestedVideoOutput NOTIFY suggestedVideoOutputChanged)
+    Q_PROPERTY(QString videoOutputMemory READ videoOutputMemory WRITE setVideoOutputMemory NOTIFY videoOutputMemoryChanged)
+    Q_PROPERTY(QString videoOutputNoticeKind READ videoOutputNoticeKind NOTIFY videoOutputNoticeChanged)
+    Q_PROPERTY(QString videoOutputNoticeBackend READ videoOutputNoticeBackend NOTIFY videoOutputNoticeChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY playbackStateChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY playbackStateChanged)
     Q_PROPERTY(bool buffering READ buffering NOTIFY playbackStateChanged)
@@ -76,7 +78,10 @@ public:
     void setLiveStream(bool value);
     bool preferVulkanVideoOutput() const;
     void setPreferVulkanVideoOutput(bool enabled);
-    QString suggestedVideoOutput() const;
+    QString videoOutputMemory() const;
+    void setVideoOutputMemory(const QString& memory);
+    QString videoOutputNoticeKind() const;
+    QString videoOutputNoticeBackend() const;
     void setLocalEncryptedPlayback(bool value);
     bool paused() const;
     bool loading() const;
@@ -109,7 +114,7 @@ public:
     Q_INVOKABLE void resume();
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void stop();
-    Q_INVOKABLE void respondToVideoOutputSuggestion(bool tryAlternative);
+    Q_INVOKABLE void dismissVideoOutputNotice();
     Q_INVOKABLE void seekRelative(double seconds);
     Q_INVOKABLE void seekAbsolute(double seconds);
     Q_INVOKABLE void setVolume(int volume);
@@ -127,7 +132,11 @@ signals:
     void localEncryptedPlaybackChanged();
     void liveStreamChanged();
     void preferVulkanVideoOutputChanged();
-    void suggestedVideoOutputChanged();
+    void videoOutputMemoryChanged();
+    void videoOutputNoticeChanged();
+    // Automatic selection measured a better GPU API for this machine; the
+    // owner should persist `memory` and feed it back through videoOutputMemory.
+    void videoOutputLearned(const QString& memory);
     void errorOccurred(const QString& message);
     void playbackStateChanged();
     void volumeChanged();

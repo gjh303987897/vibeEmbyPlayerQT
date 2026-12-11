@@ -672,6 +672,21 @@ private slots:
         QVERIFY(!vm.preferVulkanVideoOutput());
     }
 
+    void learnedVideoOutputPersists()
+    {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const auto path = temporary.filePath(QStringLiteral("video-output-memory.db"));
+        AppViewModel vm(nullptr, path);
+        QVERIFY(vm.videoOutputMemory().isEmpty());
+        QSignalSpy changed(&vm, &AppViewModel::videoOutputMemoryChanged);
+        vm.setVideoOutputMemory(QStringLiteral("v1;abc123;vulkan"));
+        vm.setVideoOutputMemory(QStringLiteral("v1;abc123;vulkan"));
+        QCOMPARE(changed.count(), 1);
+        AppViewModel reopened(nullptr, path);
+        QCOMPARE(reopened.videoOutputMemory(), QStringLiteral("v1;abc123;vulkan"));
+    }
+
     void httpsMediaServerPlaybackRoute()
     {
         QFETCH(QString, type);

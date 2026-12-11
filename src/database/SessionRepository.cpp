@@ -1956,6 +1956,16 @@ void SessionRepository::setPreferVulkanVideoOutput(bool enabled)
     m_settings.setValue(QStringLiteral("playback/preferVulkanVideoOutput"), enabled);
 }
 
+QString SessionRepository::videoOutputMemory() const
+{
+    return m_settings.value(QStringLiteral("playback/automaticVideoOutput")).toString();
+}
+
+void SessionRepository::setVideoOutputMemory(const QString& memory)
+{
+    m_settings.setValue(QStringLiteral("playback/automaticVideoOutput"), memory);
+}
+
 int SessionRepository::serviceCardSizePercent() const
 {
     const auto configured = m_settings.value(QStringLiteral("appearance/serviceCardSizePercent"), 100).toInt();

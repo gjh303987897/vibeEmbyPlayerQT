@@ -1,9 +1,13 @@
 #include "app/ThemeSnapshotController.h"
 #include "app/FileDialogController.h"
 #include "player/MpvVideoItem.h"
+#include "player/AutomaticVideoOutputSelector.h"
+#include "player/D3D11AdapterPreference.h"
 #include "player/PlaybackFrameDropMonitor.h"
 #include "NativeFileDialogTestHelpers.h"
 #include <QQmlComponent>
+#include <optional>
+#include <vector>
 #include <QQmlEngine>
 #include <QQmlContext>
 #include <QJSValue>
@@ -52,6 +56,124 @@ private slots:
         QVERIFY(!monitor.sample(10, 1000));
         QVERIFY(!monitor.sample(20, 1000));
         QVERIFY(monitor.sample(30, 1000));
+    }
+
+    void automaticVideoOutputKeepsTheSmootherApi()
+    {
+        using Decision = AutomaticVideoOutputSelector::Decision;
+        // Feeds one-second samples of a cumulative counter.
+        const auto feed = [](AutomaticVideoOutputSelector& selector, std::int64_t& count, int seconds, int perSecond) {
+            auto last = Decision::None;
+            for (int second = 0; second < seconds && last == Decision::None; ++second) {
+                count += perSecond;
+                last = selector.sample(count, 1000);
+            }
+            return last;
+        };
+
+        // D3D11 on the iGPU: ~50 drops/s -> try Vulkan, Vulkan drops 0 -> keep.
+        AutomaticVideoOutputSelector selector;
+        std::int64_t count = 0;
+        QCOMPARE(selector.sample(count, 1000), Decision::None);
+        QCOMPARE(feed(selector, count, 10, 50), Decision::TryAlternative);
+        QVERIFY(selector.trialActive());
+        QCOMPARE(selector.baselineDropsPerSecond(), 50.0);
+        // The new video output restarts the counter; pauses do not count.
+        count = 0;
+        QCOMPARE(selector.sample(count, 1000), Decision::None);
+        selector.interrupt();
+        QCOMPARE(selector.sample(count, 1000), Decision::None);
+        QCOMPARE(feed(selector, count, 20, 0), Decision::KeepAlternative);
+        QVERIFY(selector.settled());
+        QCOMPARE(feed(selector, count, 10, 60), Decision::None);
+
+        // Alternative is just as bad: rejected early, after 3 s of trial.
+        selector.reset();
+        count = 0;
+        selector.sample(count, 1000);
+        QCOMPARE(feed(selector, count, 10, 40), Decision::TryAlternative);
+        count = 0;
+        selector.sample(count, 1000);
+        QCOMPARE(feed(selector, count, 3, 45), Decision::ReturnToOriginal);
+        QVERIFY(selector.settled());
+
+        // Somewhat better but not by half: back to the original after the trial.
+        selector.reset();
+        count = 0;
+        selector.sample(count, 1000);
+        QCOMPARE(feed(selector, count, 10, 40), Decision::TryAlternative);
+        count = 0;
+        selector.sample(count, 1000);
+        QCOMPARE(feed(selector, count, 7, 30), Decision::None);
+        QCOMPARE(feed(selector, count, 1, 30), Decision::ReturnToOriginal);
+
+        // Occasional drops never trigger a switch.
+        selector.reset();
+        count = 0;
+        selector.sample(count, 1000);
+        QCOMPARE(feed(selector, count, 60, 2), Decision::None);
+        QVERIFY(!selector.trialActive());
+
+        // Interruptions break the streak of bad samples.
+        selector.reset();
+        count = 0;
+        selector.sample(count, 1000);
+        QCOMPARE(feed(selector, count, 2, 50), Decision::None);
+        selector.interrupt();
+        selector.sample(count, 1000);
+        QCOMPARE(feed(selector, count, 2, 50), Decision::None);
+        QCOMPARE(feed(selector, count, 1, 50), Decision::TryAlternative);
+
+        // Memory is bound to the hardware signature.
+        const auto memory = encodeVideoOutputMemory(QStringLiteral("abc123"), QStringLiteral("vulkan"));
+        QCOMPARE(memory, QStringLiteral("v1;abc123;vulkan"));
+        QCOMPARE(learnedVideoOutputApi(memory, u"abc123"), QStringLiteral("vulkan"));
+        QVERIFY(learnedVideoOutputApi(memory, u"other").isEmpty());
+        QVERIFY(learnedVideoOutputApi(memory, u"").isEmpty());
+        QVERIFY(learnedVideoOutputApi(u"v1;abc123;opengl", u"abc123").isEmpty());
+        QVERIFY(learnedVideoOutputApi(u"garbage", u"abc123").isEmpty());
+        QVERIFY(encodeVideoOutputMemory({}, QStringLiteral("vulkan")).isEmpty());
+        QVERIFY(encodeVideoOutputMemory(QStringLiteral("abc123"), QStringLiteral("opengl")).isEmpty());
+        QCOMPARE(gpuApiPriorityList(u"vulkan"), QByteArrayLiteral("vulkan,d3d11,opengl"));
+        QCOMPARE(gpuApiPriorityList(u"d3d11"), QByteArrayLiteral("d3d11,vulkan,opengl"));
+        QVERIFY(gpuApiPriorityList(u"").isEmpty());
+        QCOMPARE(videoOutputApiForContext(u"winvk"), QStringLiteral("vulkan"));
+        QCOMPARE(videoOutputApiForContext(u"d3d11"), QStringLiteral("d3d11"));
+        QVERIFY(videoOutputApiForContext(u"angle").isEmpty());
+    }
+
+    void selectsHighPerformanceD3D11Adapter()
+    {
+        const GraphicsAdapterInfo intel { QStringLiteral("Intel(R) UHD Graphics"), 0x10, false };
+        const GraphicsAdapterInfo nvidia { QStringLiteral("NVIDIA GeForce RTX 4060 Laptop GPU"), 0x20, false };
+        const GraphicsAdapterInfo warp { QStringLiteral("Microsoft Basic Render Driver"), 0x30, true };
+        const std::vector hybrid { intel, nvidia, warp };
+        constexpr auto unspecified = WindowsGpuPreference::Unspecified;
+
+        // Hybrid laptop: mpv's default is the iGPU, so the dGPU is requested.
+        QCOMPARE(d3d11AdapterOverride(hybrid, nvidia, unspecified).value_or(QString()), nvidia.description);
+        // The user explicitly chose "Power saving" in Windows Settings.
+        QVERIFY(!d3d11AdapterOverride(hybrid, nvidia, WindowsGpuPreference::PowerSaving));
+        // Default adapter is already the high-performance one.
+        const std::vector dgpuFirst { nvidia, intel };
+        QVERIFY(!d3d11AdapterOverride(dgpuFirst, nvidia, unspecified));
+        QVERIFY(!d3d11AdapterOverride(std::vector { intel }, intel, unspecified));
+        // No usable high-performance answer (old Windows, software adapter).
+        QVERIFY(!d3d11AdapterOverride(hybrid, std::nullopt, unspecified));
+        QVERIFY(!d3d11AdapterOverride(hybrid, warp, unspecified));
+        QVERIFY(!d3d11AdapterOverride({}, nvidia, unspecified));
+        // mpv's prefix match would hit an earlier adapter with the same name.
+        const GraphicsAdapterInfo twin { nvidia.description, 0x40, false };
+        QVERIFY(!d3d11AdapterOverride(std::vector { intel, twin, nvidia }, nvidia, unspecified));
+        const GraphicsAdapterInfo longer { nvidia.description + QStringLiteral(" (Rev 2)"), 0x50, false };
+        QVERIFY(!d3d11AdapterOverride(std::vector { intel, longer, nvidia }, nvidia, unspecified));
+
+        QCOMPARE(parseWindowsGpuPreference(u"GpuPreference=1;"), WindowsGpuPreference::PowerSaving);
+        QCOMPARE(parseWindowsGpuPreference(u"SwapEffectUpgradeEnable=1;GpuPreference=2;"),
+                 WindowsGpuPreference::HighPerformance);
+        QCOMPARE(parseWindowsGpuPreference(u"GpuPreference=0;"), WindowsGpuPreference::Unspecified);
+        QCOMPARE(parseWindowsGpuPreference(u"SwapEffectUpgradeEnable=1;"), WindowsGpuPreference::Unspecified);
+        QCOMPARE(parseWindowsGpuPreference(u""), WindowsGpuPreference::Unspecified);
     }
 
     void nativeHostPaintsOpaqueWhileLoading()

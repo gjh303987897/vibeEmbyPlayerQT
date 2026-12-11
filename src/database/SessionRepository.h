@@ -138,6 +138,8 @@ public:
     void setPlayerLayout(const QString& layout);
     bool preferVulkanVideoOutput() const;
     void setPreferVulkanVideoOutput(bool enabled);
+    QString videoOutputMemory() const;
+    void setVideoOutputMemory(const QString& memory);
     int serviceCardSizePercent() const;
     void setServiceCardSizePercent(int percent);
     bool pageTransitionsEnabled() const;

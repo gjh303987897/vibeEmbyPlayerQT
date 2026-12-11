@@ -1,6 +1,6 @@
 #pragma once
 
-#include "player/PlaybackFrameDropMonitor.h"
+#include "player/AutomaticVideoOutputSelector.h"
 
 #include <QAbstractListModel>
 #include <QElapsedTimer>
@@ -115,8 +115,16 @@ public:
     double cacheDurationSeconds() const;
     double currentFrameRate() const;
     qint64 networkSpeedBytesPerSecond() const;
-    QString suggestedVideoOutput() const;
-    void respondToVideoOutputSuggestion(bool tryAlternative);
+    // Automatic GPU API selection (Windows embedded video only).
+    // The memory is "v1;<hardware signature>;<api>" (see
+    // AutomaticVideoOutputSelector.h); set it before initialize().
+    QString videoOutputMemory() const;
+    void setVideoOutputMemory(const QString& memory);
+    // Non-empty while a short "switched/restored to <backend>" notice should
+    // be shown: kind is "switched" or "restored", backend is a display name.
+    QString videoOutputNoticeKind() const;
+    QString videoOutputNoticeBackend() const;
+    void dismissVideoOutputNotice();
     TrackListModel* subtitleTracks();
     TrackListModel* audioTracks();
 
@@ -150,7 +158,9 @@ signals:
     void audioCoverChanged();
     void cacheStatsChanged();
     void playbackMetricsChanged();
-    void suggestedVideoOutputChanged();
+    void videoOutputNoticeChanged();
+    // Emitted when automatic selection learned a better API for this machine.
+    void videoOutputLearned(const QString& memory);
     void tracksChanged();
     void videoOutputChanged();
     void playbackRestarted();
@@ -162,8 +172,11 @@ private:
     void processEvents();
     void samplePlaybackMetrics();
     void sampleVideoOutputDrops(qint64 elapsedMs);
-    void setSuggestedVideoOutput(QString backend);
-    void resetVideoOutputSuggestion();
+    bool switchVideoOutputForCurrentFile(const QString& api);
+    void learnVideoOutput(const QString& api);
+    void setVideoOutputNotice(QString kind, QString backend);
+    void finishVideoOutputSwitch();
+    void resetVideoOutputSelection();
     void handlePropertyChange(const char* name, int format, void* data);
     void updateTracks();
     void updateVideoInfo(QString resolution, QString codec, QString frameRate, QString bitrate);
@@ -230,10 +243,16 @@ private:
     quint64 m_audioCoverRequestCounter { 2000 };
     quint64 m_audioCoverRequest { 0 };
     double m_cacheDurationSeconds { -1.0 };
-    PlaybackFrameDropMonitor m_frameDropMonitor;
-    QString m_suggestedVideoOutput;
-    QString m_videoOutputAttempt;
-    bool m_videoOutputSuggestionOffered { false };
+    AutomaticVideoOutputSelector m_videoOutputSelector;
+    QString m_hardwareSignature;
+    QString m_videoOutputMemory;
+    QString m_learnedVideoOutputApi;
+    QString m_trialOriginalApi;
+    QString m_trialTargetApi;
+    bool m_trialSwitchPending { false };
+    QElapsedTimer m_trialSwitchElapsed;
+    QString m_videoOutputNoticeKind;
+    QString m_videoOutputNoticeBackend;
     double m_currentFrameRate { -1.0 };
     qint64 m_networkSpeedBytesPerSecond { -1 };
     QTimer m_eventTimer;
