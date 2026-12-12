@@ -118,6 +118,38 @@ and the existing details/navigation commands.
   rotation animator instead of `BusyIndicator`, avoiding a first-use control
   effect cost when a service is opened.
 
+## Poster-driven home background
+
+The trendy Emby and Jellyfin home pages share `PosterAtmosphere` in
+`qml/Main.qml`. The carousel exposes the current delegate's artwork. When the
+image becomes ready, `grabToImage` requests a 96 × 48 sample of that image
+alone. The overlay, text and controls are outside the sampled item. The
+sample reuses the loaded artwork and requires no additional server request.
+
+`AppViewModel::featuredColors` reduces the sample to 48 × 24 pixels and
+averages the left, center and right thirds independently. Alpha and channel
+range weight each pixel. The saturation and brightness limits keep very
+dark or washed-out artwork usable. QML retains three colors and blends
+them into the page background behind the continue and library rails.
+The hero's bottom stop matches the first stop of the lower gradient.
+In light mode, `posterTint` keeps each sampled hue and sets HSL lightness
+to 73%. Saturation scales with the sample's HSV saturation, capped at 86%.
+The light gradient retains 82% of the center tint at the hero edge, then
+76% and 46% of the three-zone tint at 22% and 62% of the lower area.
+It fades to the theme background at the bottom. The continue count,
+empty state and metadata use `mediaMuted` for contrast on tinted surfaces.
+
+The image fades in over 420 ms and the colors interpolate over 480 ms.
+Both follow the page transitions preference. A grab result is accepted
+only when its delegate, source and ready state still match. Empty or failed
+images return to the theme background. A model replacement or reset returns
+the carousel and its indicator to the first item after delegate teardown.
+
+For visual verification, switch among contrasting posters, quickly select
+several dots, scroll to the library, navigate away and back, and replace
+the recommended list with an empty list. Check the active dot, image and
+background together in both themes. Include a missing image and an empty URL.
+
 ## Card Presentation
 
 The featured area targets 58% of the home height. It collapses to 218 logical

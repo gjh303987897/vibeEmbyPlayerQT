@@ -8706,6 +8706,39 @@ QString AppViewModel::formatSeasonEpisode(const QString& season, const QString& 
     return parts.join(QLatin1Char(' '));
 }
 
+QVariantList AppViewModel::featuredColors(const QImage& thumbnail) const
+{
+    if (thumbnail.isNull()) {
+        return {};
+    }
+
+    // Keep local hues. Averaging the whole poster tends to cancel complementary
+    // colours, especially when a bright subject sits against a cool background.
+    const auto image = thumbnail.scaled(48, 24, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    QVariantList colors;
+    for (int start : {0, 16, 32}) {
+        double red = 0, green = 0, blue = 0, total = 0;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = start; x < start + 16; ++x) {
+                const auto pixel = image.pixelColor(x, y);
+                const auto [low, high] = std::minmax({pixel.redF(), pixel.greenF(), pixel.blueF()});
+                const double weight = pixel.alphaF() * (0.12 + high - low);
+                red += pixel.redF() * weight;
+                green += pixel.greenF() * weight;
+                blue += pixel.blueF() * weight;
+                total += weight;
+            }
+        }
+        if (total == 0) {
+            return {};
+        }
+        const auto average = QColor::fromRgbF(red / total, green / total, blue / total);
+        const auto saturation = std::min(0.82f, average.hsvSaturationF() * 1.55f);
+        colors.append(QColor::fromHsvF(average.hsvHueF(), saturation, 0.52f + average.valueF() * 0.36f));
+    }
+    return colors;
+}
+
 QString AppViewModel::formatContinueProgress(double percentage) const
 {
     const auto value = qBound(0, qRound(percentage), 100);

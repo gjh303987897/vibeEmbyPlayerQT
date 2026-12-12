@@ -42,6 +42,7 @@
 #include <QDateTime>
 #include <QFont>
 #include <QHash>
+#include <QImage>
 #include <QList>
 #include <QSet>
 #include <QObject>
@@ -761,6 +762,7 @@ public:
     Q_INVOKABLE QString trText(const QString& key) const;
     Q_INVOKABLE QString formatSeasonEpisode(const QString& season, const QString& episode) const;
     Q_INVOKABLE QString formatContinueProgress(double percentage) const;
+    Q_INVOKABLE QVariantList featuredColors(const QImage& thumbnail) const;
     Q_INVOKABLE void logout();
     Q_INVOKABLE void backToServices();
     Q_INVOKABLE void backToHome();
