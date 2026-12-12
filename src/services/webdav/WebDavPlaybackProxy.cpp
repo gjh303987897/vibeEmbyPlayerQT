@@ -182,6 +182,7 @@ void WebDavPlaybackProxy::proxyRemoteRequest(QTcpSocket* socket,
     QNetworkRequest request(stream.remoteUrl);
     request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("vibePlayerQT/0.1"));
     request.setRawHeader("Accept", "*/*");
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     if (requestHeaders.contains("range")) {
         request.setRawHeader("Range", requestHeaders.value("range"));

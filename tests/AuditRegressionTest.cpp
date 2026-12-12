@@ -40,6 +40,7 @@
 #include <QSemaphore>
 #include <QSslSocket>
 #include <QSslCertificate>
+#include <QSslConfiguration>
 #include <QSslKey>
 #include <QSignalSpy>
 #include <QtConcurrentRun>
@@ -117,6 +118,7 @@ class TlsEndpoint final : public QTcpServer {
 public:
     QSslCertificate certificate;
     QSslKey key;
+    QList<QByteArray> allowedProtocols;
     QList<QByteArray> requests;
     QByteArray responseBody {"video-bytes"};
     QByteArray responseStatus {"206 Partial Content"};
@@ -129,6 +131,11 @@ protected:
         socket->setLocalCertificate(certificate);
         socket->setPrivateKey(key);
         socket->setPeerVerifyMode(QSslSocket::VerifyNone);
+        if (!allowedProtocols.isEmpty()) {
+            auto configuration = socket->sslConfiguration();
+            configuration.setAllowedNextProtocols(allowedProtocols);
+            socket->setSslConfiguration(configuration);
+        }
         connect(socket, &QSslSocket::disconnected, socket, &QObject::deleteLater);
         connect(socket, &QSslSocket::readyRead, this, [this, socket]() {
             auto bytes = socket->property("request").toByteArray() + socket->readAll();
@@ -195,6 +202,7 @@ private slots:
         QVERIFY2(QSslSocket::supportsSsl(), "A Qt TLS backend is required for this regression test");
         const auto fixtureDirectory = QFileInfo(QFINDTESTDATA("data/tls/valid.pem")).absolutePath();
         TlsEndpoint endpoint;
+        endpoint.allowedProtocols = {QSslConfiguration::ALPNProtocolHTTP2, QSslConfiguration::NextProtocolHttp1_1};
         endpoint.certificate = QSslCertificate(readFile(QDir(fixtureDirectory).filePath(certificateName + ".pem")));
         endpoint.key = QSslKey(readFile(QDir(fixtureDirectory).filePath("test-key.pem")), QSsl::Rsa);
         QVERIFY(!endpoint.certificate.isNull());
@@ -218,8 +226,8 @@ private slots:
         QCOMPARE(reply->readAll(), accepted ? QByteArray("video-bytes") : QByteArray());
         QCOMPARE(endpoint.requests.size(), accepted ? 1 : 0);
         if (accepted) {
+            QVERIFY(endpoint.requests.front().startsWith("GET /stream?api_key=test-token HTTP/1.1\r\n"));
             QVERIFY(endpoint.requests.front().contains("Range: bytes=0-10"));
-            QVERIFY(endpoint.requests.front().contains("api_key=test-token"));
             QVERIFY(!endpoint.requests.front().contains("Authorization: Basic"));
         }
         reply->deleteLater();

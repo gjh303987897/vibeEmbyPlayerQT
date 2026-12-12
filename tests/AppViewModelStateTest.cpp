@@ -493,7 +493,7 @@ private slots:
             ++overlayCount;
             QCOMPARE(overlay->property("font").value<QFont>().family(), family);
         }
-        QCOMPARE(overlayCount, 6);
+        QCOMPARE(overlayCount, 7);
 
         vm.setInterfaceFontFamily(QStringLiteral("Missing interface font for test"));
         QCOMPARE(vm.interfaceFontFamily(), family);

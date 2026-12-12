@@ -142,3 +142,32 @@ The UI was compiled through the Qt QML cache generator and rendered against a
 saved Emby session at 125% Windows display scaling. The home hero, scrolled
 library rail, and library item grid were inspected using DPI-aware window
 captures. Final verification must continue to include a full application build.
+
+## Windows memory measurements
+
+An isolated Qt 6.7.3 Debug process loaded the compiled `VibePlayer.Main` module
+with a temporary database. The fixture used 17 libraries, 17 titles, 36 episodes
+and 24 people. The control run used the same models with empty artwork URLs.
+Values are process private working set in MiB, measured with the window open.
+
+| Stage | Local JPEG artwork | Empty artwork URLs |
+| --- | ---: | ---: |
+| Services | 304 | 306 |
+| Home | 482 | 404 |
+| Details | 552 | 426 |
+| Details after five home/details round trips | 547 | 436 |
+| Player UI without decoding | 581 | 475 |
+| Back to details | 582 | 476 |
+| After releasing hidden window scene graphs | 566 | 460 |
+
+The first services screen had 2,455 Qt Quick items, 457 visible. The page stack
+already contained 352 items for settings and 218 for the M3U8 manager. Item
+counts describe the object tree. Measuring the memory saved by lazy loading
+requires a separate build with those pages deferred.
+
+Details retained 25 unique local images. The 126 MiB difference between runs
+includes rendering and cache effects. The image dimensions alone account for
+about 51 MiB at four bytes per pixel. The item count on details was 3,309
+both before and after the five round trips. The resource release step was a
+diagnostic operation. Playback, process commit and GPU memory require separate
+measurements.
