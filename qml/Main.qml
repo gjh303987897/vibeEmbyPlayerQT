@@ -5261,6 +5261,14 @@ ApplicationWindow {
                                     reuseItems: true
                                     pixelAligned: true
                                     onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Beginning)
+                                    onWidthChanged: Qt.callLater(alignPoster)
+
+                                    function alignPoster() {
+                                        if (currentIndex >= 0) {
+                                            forceLayout()
+                                            positionViewAtIndex(currentIndex, ListView.Beginning)
+                                        }
+                                    }
 
                                     delegate: Item {
                                         property alias artwork: heroArtwork
@@ -5300,13 +5308,16 @@ ApplicationWindow {
                                             gradient: Gradient {
                                                 GradientStop { position: 0.0; color: "#660c0d11" }
                                                 GradientStop { position: 0.48; color: "#040c0d11" }
-                                                GradientStop { position: 0.73; color: root.withAlpha(atmosphere.shadowTint, 0.30) }
-                                                GradientStop { position: 0.84; color: root.withAlpha(atmosphere.shadowTint, 0.64) }
-                                                GradientStop { position: 0.92; color: darkTheme
-                                                    ? root.withAlpha(atmosphere.shadowTint, 0.84)
-                                                    : root.withAlpha(atmosphere.edgeTint, 0.43) }
-                                                GradientStop { position: 1.0; color: atmosphere.edgeTint }
+                                                GradientStop { position: 0.74; color: root.withAlpha(atmosphere.shadowTint, 0.22) }
+                                                GradientStop { position: 1.0; color: root.withAlpha(atmosphere.shadowTint, 0.48) }
                                             }
+                                        }
+
+                                        Loader {
+                                            anchors.bottom: parent.bottom
+                                            width: parent.width
+                                            height: atmosphere.fadeHeight
+                                            sourceComponent: atmosphere.fadeComponent
                                         }
 
                                         ColumnLayout {
@@ -5525,7 +5536,16 @@ ApplicationWindow {
                                     }
                                 }
 
+                                Rectangle {
+                                    anchors.fill: featuredDots
+                                    anchors.margins: -8
+                                    radius: height / 2
+                                    color: "#750c0d11"
+                                    visible: featuredDots.visible && !darkTheme
+                                }
+
                                 Row {
+                                    id: featuredDots
                                     anchors.right: parent.right
                                     anchors.rightMargin: theme.mediaGutter
                                     anchors.bottom: parent.bottom
@@ -6380,7 +6400,39 @@ ApplicationWindow {
         property color centerTint: posterTint(1)
         property color rightTint: posterTint(2)
         readonly property color shadowTint: Qt.tint("#0c0d11", root.withAlpha(leftTint, 0.13))
-        readonly property color edgeTint: Qt.tint(theme.bg, root.withAlpha(centerTint, darkTheme ? 0.32 : 0.82))
+        // Reserve contrast for the synopsis above the action button.
+        readonly property real textFadeHeight: 134
+        readonly property real fadeHeight: softwareFade ? Math.min(textFadeHeight, heroHeight * 0.46) : heroHeight * 0.46
+        readonly property bool softwareFade: GraphicsInfo.api === GraphicsInfo.Software
+        readonly property color edgeOverlay: softwareFade
+            ? Qt.tint(theme.bg, root.withAlpha(centerTint, darkTheme ? 0.32 : 0.82))
+            : root.withAlpha(theme.bg, darkTheme ? 0.68 : 0.18)
+        readonly property Component fadeComponent: softwareFade ? gradientFade : shaderFade
+
+        Component {
+            id: shaderFade
+            ShaderEffect {
+                property real textFadeStart: Math.max(0, 1 - wash.textFadeHeight / Math.max(1, height))
+                property color leftTint: wash.leftTint
+                property color centerTint: wash.centerTint
+                property color rightTint: wash.rightTint
+                property color edgeOverlay: wash.edgeOverlay
+                fragmentShader: "qrc:/app/shaders/poster-fade.frag.qsb"
+            }
+        }
+
+        Component {
+            id: gradientFade
+            Rectangle {
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "transparent" }
+                    GradientStop { position: 0.2; color: root.withAlpha(wash.edgeOverlay, 0.10) }
+                    GradientStop { position: 0.5; color: root.withAlpha(wash.edgeOverlay, 0.50) }
+                    GradientStop { position: 0.8; color: root.withAlpha(wash.edgeOverlay, 0.90) }
+                    GradientStop { position: 1; color: wash.edgeOverlay }
+                }
+            }
+        }
 
         function posterTint(index) {
             if (!tones.length)
@@ -6439,12 +6491,19 @@ ApplicationWindow {
             height: wash.heroHeight
             color: "#be0c0d11"
         }
+        Loader {
+            active: !wash.artwork
+            y: wash.heroHeight - height
+            width: parent.width
+            height: wash.fadeHeight
+            sourceComponent: wash.fadeComponent
+        }
         Rectangle {
             y: wash.heroHeight
             width: parent.width
             height: Math.max(0, parent.height - y)
             gradient: Gradient {
-                GradientStop { position: 0; color: wash.edgeTint }
+                GradientStop { position: 0; color: wash.edgeOverlay }
                 GradientStop { position: 0.22; color: root.withAlpha(theme.bg, darkTheme ? 0.66 : 0.24) }
                 GradientStop { position: 0.62; color: root.withAlpha(theme.bg, darkTheme ? 0.81 : 0.54) }
                 GradientStop { position: 1; color: theme.bg }
@@ -7766,6 +7825,7 @@ ApplicationWindow {
 
     component PosterImage: Rectangle {
         id: posterFrame
+        readonly property bool useMask: GraphicsInfo.api !== GraphicsInfo.Software
         property string imageUrl: ""
         property string fallbackText: "?"
         // tvOS-style focus: a bright inner ring plus a slight lift in light.
@@ -7793,7 +7853,7 @@ ApplicationWindow {
             source: imageUrl
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            visible: false
+            visible: !posterFrame.useMask
         }
 
         Rectangle {
@@ -7803,12 +7863,13 @@ ApplicationWindow {
             antialiasing: true
             color: "#ffffff"
             visible: false
-            layer.enabled: true
+            layer.enabled: posterFrame.useMask
             layer.smooth: true
         }
 
         MultiEffect {
             anchors.fill: parent
+            visible: posterFrame.useMask
             source: posterImage
             autoPaddingEnabled: false
             maskEnabled: true

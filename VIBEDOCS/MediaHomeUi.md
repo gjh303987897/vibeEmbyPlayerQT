@@ -131,10 +131,23 @@ averages the left, center and right thirds independently. Alpha and channel
 range weight each pixel. The saturation and brightness limits keep very
 dark or washed-out artwork usable. QML retains three colors and blends
 them into the page background behind the continue and library rails.
-The hero's bottom stop matches the first stop of the lower gradient.
+`qml/poster-fade.frag` blends the bottom 46% of the artwork into the same
+left, center and right colors and theme overlay used by the lower gradient.
+The shader uses smoothstep easing and starts the fade later behind the
+synopsis, limiting it to the bottom 134 logical pixels on the left. It draws
+directly over the artwork without sampling a second texture. The carousel
+realigns its current delegate after width changes so both gradients use
+the same horizontal origin. An empty carousel uses the same fade over its
+placeholder.
+
+The Qt Quick software backend uses a five-stop vertical gradient that
+meets the lower gradient at the center tint. `PosterImage` draws the
+thumbnail directly with rectangular clipping on this backend because
+the rounded mask requires `MultiEffect`.
+
 In light mode, `posterTint` keeps each sampled hue and sets HSL lightness
 to 73%. Saturation scales with the sample's HSV saturation, capped at 86%.
-The light gradient retains 82% of the center tint at the hero edge, then
+The light gradient retains 82% of the tint at the hero edge, then
 76% and 46% of the three-zone tint at 22% and 62% of the lower area.
 It fades to the theme background at the bottom. The continue count,
 empty state and metadata use `mediaMuted` for contrast on tinted surfaces.
@@ -149,6 +162,9 @@ For visual verification, switch among contrasting posters, quickly select
 several dots, scroll to the library, navigate away and back, and replace
 the recommended list with an empty list. Check the active dot, image and
 background together in both themes. Include a missing image and an empty URL.
+Resize the window with the second poster selected, then check that the
+left and right edges stay aligned with the background. Repeat with
+`QT_QUICK_BACKEND=software` and check the thumbnails below the fade.
 
 ## Card Presentation
 

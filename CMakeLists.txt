@@ -313,7 +313,7 @@ function(vibe_add_ui_shaders target)
     qt_add_shaders(${target} "ui_shaders"
         PREFIX "/app/shaders"
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/qml"
-        FILES qml/service-card-sheen.frag
+        FILES qml/service-card-sheen.frag qml/poster-fade.frag
     )
 endfunction()
 
