@@ -59,9 +59,9 @@ SettingRow {
 - 设置页 → 外观 → 主题（`system` / `dark` / `light`）
 - WebDAV 文件页 → 显示模式切换（`default` / `video` / `audio`，内联组件
   `WebDavDisplayModeSwitch` 直接继承本控件，尺寸覆盖为 318 x 38）
+- `HomeLayoutSelector` 继承本控件，供 Emby、Jellyfin 首页和播放器布局共用。
+  `selectedLayout` 绑定到 `selectedValue`，`chosen` 转发至 `layoutChosen`。
+  两项仍使用 `trendy` 和 `traditional`，文字跟随语言设置和调用方提供的标签。
 
-## 后续可收敛
-
-`HomeLayoutSelector`（Emby / Jellyfin 首页布局、播放器布局两选一）是同一类控件的
-早期硬编码版本：两段各写一遍、无滑动动画、悬停无过渡。需要时可用它替换，
-把 `selectedLayout` / `layoutChosen` 映射到 `selectedValue` / `chosen`。
+选中块和设置导航共用 `theme.actionFill`，保证白色标签的对比度。
+键盘焦点由 `visualFocus` 控制描边，鼠标悬停不会改变已保存的选项。

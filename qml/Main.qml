@@ -92,46 +92,46 @@ ApplicationWindow {
         windowControlsHideTimer.stop()
         root.windowControlsRevealed = false
     }
+    // Infuse / Apple TV inspired palette: neutral (not blue-tinted) charcoal
+    // layers, hairline separators and Apple system accent colors. White text
+    // sits on `primary` in many places, so the accent keeps >= 3:1 contrast.
     property var dark: ({
         dark: true,
-        // 现代化深色色阶 - 更深的背景层次
-        bg: "#05070C",           // 最深背景 - 3% lightness
-        surface: "#0A0D12",      // 表面层 - 5% lightness  
-        elevated: "#0F131C",     // 提升层 - 7% lightness
-        elevatedHover: "#161D2B", // 悬停层 - 10% lightness
-        input: "#121820",
-        // 优化的文本对比度
-        text: "#F4F7FB",         // 主文本 - 96% lightness
-        muted: "#9AA7B5",        // 弱化文本 - 68% lightness
-        subtle: "#6F7B89",       // 极弱文本 - 52% lightness
-        border: "#303945",
-        // 现代化品牌色 - 高饱和度
-        primary: "#38BDF8",      // 天蓝色
-        primaryHover: "#56C9FB",
-        danger: "#F87171",       // 珊瑚红
-        success: "#72D88F",      // 翠绿
-        warning: "#FBBF24",      // 琥珀黄
-        errorBg: "#3A2026",
-        errorText: "#FFDCE3",
-        shadow: "#CC000000"      // 80% 黑色阴影
+        bg: "#0A0A0C",           // window background
+        surface: "#141417",      // panels, dialogs
+        elevated: "#1C1C20",     // cards, controls
+        elevatedHover: "#2A2A30",
+        input: "#18181C",
+        text: "#F5F5F7",
+        muted: "#A1A1A8",
+        subtle: "#6E6E76",
+        border: "#2C2C32",       // hairline
+        primary: "#0A84FF",      // Apple systemBlue (dark)
+        primaryHover: "#409CFF",
+        danger: "#FF453A",
+        success: "#30D158",
+        warning: "#FFD60A",
+        errorBg: "#3A1D1F",
+        errorText: "#FFD9D6",
+        shadow: "#CC000000"
     })
     property var light: ({
         dark: false,
-        bg: "#F5F7FB",
+        bg: "#F2F2F7",
         surface: "#FFFFFF",
         elevated: "#FFFFFF",
-        elevatedHover: "#F1F5FB",
+        elevatedHover: "#E9E9EE",
         input: "#FFFFFF",
-        text: "#0F1419",
-        muted: "#5D6978",
-        subtle: "#8792A1",
-        border: "#E0E8F0",
-        primary: "#0EA5E9",
-        primaryHover: "#0284C7",
-        danger: "#EF4444",
-        success: "#10B981",
-        warning: "#F59E0B",
-        errorBg: "#FFF1F0",
+        text: "#1D1D1F",
+        muted: "#6E6E73",
+        subtle: "#8E8E93",
+        border: "#DCDCE1",
+        primary: "#007AFF",      // Apple systemBlue (light)
+        primaryHover: "#0062CC",
+        danger: "#FF3B30",
+        success: "#34C759",
+        warning: "#FF9500",
+        errorBg: "#FFF0EF",
         errorText: "#A8071A",
         shadow: "#22000000"
     })
@@ -141,6 +141,10 @@ ApplicationWindow {
     // an in-flight dissolve.
     QtObject {
         id: themePalette
+        readonly property int controlRadius: 10
+        readonly property int panelRadius: 18
+        readonly property int headingSize: 24
+        readonly property color actionFill: darkTheme ? "#0966CF" : "#0062CC"
         property color bg: dark.bg
         property color surface: dark.surface
         property color elevated: dark.elevated
@@ -1289,7 +1293,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 text: model.serviceType === "IPTV"
                                     ? model.serviceType
-                                    : model.serviceType + " 路 " + (model.host.length > 0 ? model.host : model.baseUrl)
+                                    : model.serviceType + " · " + (model.host.length > 0 ? model.host : model.baseUrl)
                                 elide: Text.ElideRight
                             }
                         }
@@ -5284,7 +5288,7 @@ ApplicationWindow {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.top: parent.top
-                                height: Math.max(390, Math.min(520, homePage.height * 0.63))
+                                height: Math.max(420, Math.min(600, homePage.height * 0.70))
                                 color: theme.surface
                                 clip: true
 
@@ -5317,17 +5321,19 @@ ApplicationWindow {
                                             anchors.fill: parent
                                             gradient: Gradient {
                                                 orientation: Gradient.Horizontal
-                                                GradientStop { position: 0.0; color: "#e60a0d12" }
-                                                GradientStop { position: 0.46; color: "#6b0a0d12" }
-                                                GradientStop { position: 1.0; color: "#260a0d12" }
+                                                GradientStop { position: 0.0; color: "#eb0a0a0c" }
+                                                GradientStop { position: 0.46; color: "#730a0a0c" }
+                                                GradientStop { position: 1.0; color: "#1a0a0a0c" }
                                             }
                                         }
 
                                         Rectangle {
                                             anchors.fill: parent
                                             gradient: Gradient {
-                                                GradientStop { position: 0.0; color: "#3d0a0d12" }
-                                                GradientStop { position: 0.55; color: "#120a0d12" }
+                                                GradientStop { position: 0.0; color: "#590a0a0c" }
+                                                GradientStop { position: 0.55; color: "#0d0a0a0c" }
+                                                // Keep the white captions on a dark scrim even in light mode.
+                                                GradientStop { position: 0.87; color: "#c00a0a0c" }
                                                 GradientStop { position: 1.0; color: theme.bg }
                                             }
                                         }
@@ -5344,8 +5350,9 @@ ApplicationWindow {
                                                 Layout.fillWidth: true
                                                 text: model.seriesName.length > 0 ? model.seriesName : model.name
                                                 color: "#ffffff"
-                                                font.pixelSize: 36
+                                                font.pixelSize: Math.round(Math.max(34, Math.min(48, homeHero.width * 0.036)))
                                                 font.bold: true
+                                                font.letterSpacing: -0.6
                                                 wrapMode: Text.WordWrap
                                                 maximumLineCount: 2
                                                 elide: Text.ElideRight
@@ -5387,9 +5394,9 @@ ApplicationWindow {
                                                     leftPadding: 7
                                                     rightPadding: 7
                                                     background: Rectangle {
-                                                        radius: 4
+                                                        radius: 5
                                                         color: "#33000000"
-                                                        border.color: "#99ffffff"
+                                                        border.color: "#80ffffff"
                                                     }
                                                 }
                                                 Label {
@@ -5420,11 +5427,10 @@ ApplicationWindow {
                                                 elide: Text.ElideRight
                                             }
 
-                                            ModernButton {
-                                                Layout.preferredWidth: 142
-                                                text: "▶  " + t(homePage.showingRecommendations
+                                            HeroPlayButton {
+                                                Layout.topMargin: 6
+                                                text: t(homePage.showingRecommendations
                                                     ? "action.play" : "action.continue")
-                                                font.bold: true
                                                 onClicked: {
                                                     if (homePage.showingRecommendations) {
                                                         appViewModel.openRecommendedItem(index)
@@ -5469,7 +5475,7 @@ ApplicationWindow {
                                             Rectangle {
                                                 Layout.preferredWidth: 26
                                                 Layout.preferredHeight: 26
-                                                radius: 6
+                                                radius: 13
                                                 color: root.serviceAccentColor(appViewModel.serviceType)
 
                                                 Label {
@@ -5492,9 +5498,12 @@ ApplicationWindow {
                                         }
 
                                         background: Rectangle {
-                                            radius: 8
-                                            color: serverHomeButton.hovered ? "#4dffffff" : "#2effffff"
-                                            border.color: "#55ffffff"
+                                            radius: height / 2
+                                            color: serverHomeButton.down ? "#52ffffff"
+                                                : serverHomeButton.hovered ? "#3dffffff" : "#26ffffff"
+                                            border.width: 1
+                                            border.color: "#26ffffff"
+                                            Behavior on color { ColorAnimation { duration: 120 } }
                                         }
 
                                         ToolTip.visible: hovered
@@ -5564,10 +5573,10 @@ ApplicationWindow {
                                         model: Math.min(8, homePage.featuredCount)
 
                                         Rectangle {
-                                            width: index === homePage.featuredIndex ? 22 : 7
-                                            height: 7
-                                            radius: 4
-                                            color: index === homePage.featuredIndex ? "#ffffff" : "#7affffff"
+                                            width: index === homePage.featuredIndex ? 22 : 6
+                                            height: 6
+                                            radius: 3
+                                            color: index === homePage.featuredIndex ? "#ffffff" : "#5cffffff"
 
                                             Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
@@ -5624,8 +5633,9 @@ ApplicationWindow {
                                             Layout.fillWidth: true
                                             text: t("section.continueWatching")
                                             color: theme.text
-                                            font.pixelSize: 21
+                                            font.pixelSize: 22
                                             font.bold: true
+                                            font.letterSpacing: -0.3
                                         }
 
                                         Label {
@@ -5750,7 +5760,7 @@ ApplicationWindow {
                                                 Layout.fillWidth: true
                                                 text: t("section.libraries")
                                                 color: theme.text
-                                                font.pixelSize: 21
+                                                font.pixelSize: 22
                                                 font.bold: true
                                             }
 
@@ -5901,7 +5911,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     text: t("search.results")
                                     color: theme.text
-                                    font.pixelSize: 21
+                                    font.pixelSize: 22
                                     font.bold: true
                                     elide: Text.ElideRight
                                 }
@@ -6126,33 +6136,34 @@ ApplicationWindow {
         id: modernDialog
         modal: true
         anchors.centerIn: parent
-        padding: 18
+        padding: 22
+        topPadding: modernDialog.title.length > 0 ? 6 : 22
         background: Rectangle {
             color: theme.surface
-            radius: 10
-            border.color: theme.border
-        }
-        header: Rectangle {
-            visible: modernDialog.title.length > 0
-            implicitHeight: modernDialog.title.length > 0 ? 54 : 0
-            color: theme.surface
-            radius: 10
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                height: 1
-                color: theme.border
+            radius: 16
+            border.width: 1
+            border.color: root.withAlpha(theme.text, darkTheme ? 0.08 : 0.06)
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowBlur: 1.0
+                shadowOpacity: darkTheme ? 0.55 : 0.18
+                shadowVerticalOffset: 14
+                shadowColor: "#000000"
             }
+        }
+        header: Item {
+            visible: modernDialog.title.length > 0
+            implicitHeight: modernDialog.title.length > 0 ? 58 : 0
 
             Label {
                 anchors.fill: parent
-                anchors.leftMargin: 18
-                anchors.rightMargin: 18
+                anchors.leftMargin: 22
+                anchors.rightMargin: 22
+                anchors.topMargin: 6
                 text: modernDialog.title
                 color: theme.text
-                font.pixelSize: 17
+                font.pixelSize: 18
                 font.bold: true
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
@@ -6163,44 +6174,41 @@ ApplicationWindow {
             standardButtons: modernDialog.standardButtons
             alignment: Qt.AlignRight
             spacing: 10
-            padding: 14
-            background: Rectangle {
-                color: theme.surface
-                radius: 10
-
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    height: 1
-                    color: theme.border
-                }
-            }
+            padding: 18
+            topPadding: 4
+            background: Item {}
             delegate: Button {
                 id: dialogButton
+                // The affirmative action is the filled accent button, as in
+                // Apple's alerts; secondary actions are translucent plates.
+                readonly property bool affirmative: dialogButton.DialogButtonBox.buttonRole === DialogButtonBox.AcceptRole
+                    || dialogButton.DialogButtonBox.buttonRole === DialogButtonBox.YesRole
+                    || dialogButton.DialogButtonBox.buttonRole === DialogButtonBox.ApplyRole
                 implicitHeight: 36
-                leftPadding: 14
-                rightPadding: 14
+                leftPadding: 18
+                rightPadding: 18
                 font.pixelSize: 13
                 font.bold: true
+                hoverEnabled: true
+                scale: down ? 0.97 : 1
+                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                 contentItem: Label {
                     text: dialogButton.text
-                    color: dialogButton.enabled ? (dialogButton.down ? "#ffffff" : theme.text) : theme.subtle
+                    color: !dialogButton.enabled ? theme.subtle
+                        : dialogButton.affirmative ? "#ffffff" : theme.text
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
                     font: dialogButton.font
                 }
                 background: Rectangle {
-                    radius: 8
-                    color: bindingOptimizer.stateColor(
-                        dialogButton.down,
-                        dialogButton.hovered,
-                        theme.primary,
-                        theme.elevatedHover,
-                        theme.elevated
-                    )
-                    border.color: dialogButton.hovered ? theme.primary : theme.border
+                    radius: 10
+                    color: dialogButton.affirmative
+                        ? (dialogButton.down ? Qt.darker(theme.primary, 1.15)
+                            : dialogButton.hovered ? theme.primaryHover : theme.primary)
+                        : root.withAlpha(theme.text, dialogButton.down ? (darkTheme ? 0.22 : 0.14)
+                            : dialogButton.hovered ? (darkTheme ? 0.16 : 0.09) : (darkTheme ? 0.10 : 0.055))
+                    Behavior on color { ColorAnimation { duration: 110 } }
                 }
             }
         }
@@ -6212,30 +6220,39 @@ ApplicationWindow {
     component ModernButton: Button {
         id: modernButton
         property bool danger: false
+        // Filled accent call-to-action (Play, Save, Connect...).
+        property bool accent: false
         implicitHeight: 36
-        leftPadding: 14
-        rightPadding: 14
+        leftPadding: 16
+        rightPadding: 16
         font.pixelSize: 13
         font.bold: true
+        hoverEnabled: true
+        scale: down ? 0.97 : 1
+        Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
         contentItem: Label {
             text: modernButton.text
-            color: modernButton.enabled ? (modernButton.down || modernButton.danger ? "#ffffff" : theme.text) : theme.subtle
+            color: !modernButton.enabled ? theme.subtle
+                : modernButton.danger || modernButton.accent ? "#ffffff" : theme.text
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
             font: modernButton.font
         }
         background: Rectangle {
-            radius: 8
-            color: modernButton.danger ? theme.danger
-                : bindingOptimizer.stateColor(
-                    modernButton.down,
-                    modernButton.hovered,
-                    theme.primary,
-                    theme.elevatedHover,
-                    theme.elevated
-                )
-            border.color: modernButton.danger ? theme.danger : modernButton.hovered ? theme.primary : theme.border
+            radius: theme.controlRadius
+            color: modernButton.danger
+                ? (modernButton.down ? Qt.darker(theme.danger, 1.15)
+                    : modernButton.hovered ? Qt.lighter(theme.danger, 1.08) : theme.danger)
+                : modernButton.accent
+                    ? (modernButton.down ? Qt.darker(theme.actionFill, 1.15)
+                        : modernButton.hovered ? Qt.lighter(theme.actionFill, 1.06) : theme.actionFill)
+                    : root.withAlpha(theme.text, modernButton.down ? (darkTheme ? 0.22 : 0.14)
+                        : modernButton.hovered ? (darkTheme ? 0.16 : 0.09) : (darkTheme ? 0.10 : 0.055))
+            opacity: modernButton.enabled ? 1 : 0.6
+            border.width: modernButton.visualFocus ? 2 : 0
+            border.color: theme.primary
+            Behavior on color { ColorAnimation { duration: 110 } }
         }
     }
 
@@ -6420,11 +6437,73 @@ ApplicationWindow {
             }
         }
 
+        scale: down ? 0.97 : 1
+        Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
         background: Rectangle {
-            radius: 8
-            color: heroToolbarButton.down ? "#5cffffff"
-                : heroToolbarButton.hovered ? "#4dffffff" : "#2effffff"
-            border.color: "#55ffffff"
+            radius: height / 2
+            color: heroToolbarButton.down ? "#dc141417"
+                : heroToolbarButton.hovered ? "#bc303035" : "#98141417"
+            border.width: heroToolbarButton.visualFocus ? 2 : 1
+            border.color: heroToolbarButton.visualFocus ? "white" : "#30ffffff"
+            Behavior on color { ColorAnimation { duration: 120 } }
+        }
+    }
+
+    // Apple TV-style primary action on artwork: solid white pill, dark label.
+    component HeroPlayButton: Button {
+        id: heroPlayButton
+        implicitHeight: 44
+        leftPadding: 22
+        rightPadding: 24
+        hoverEnabled: true
+        font.pixelSize: 15
+        font.bold: true
+        scale: down ? 0.97 : hovered ? 1.03 : 1
+        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+        contentItem: RowLayout {
+            spacing: 10
+
+            Canvas {
+                Layout.preferredWidth: 12
+                Layout.preferredHeight: 14
+                Layout.alignment: Qt.AlignVCenter
+                onPaint: {
+                    var ctx = getContext("2d")
+                    ctx.reset()
+                    ctx.fillStyle = "#111114"
+                    ctx.beginPath()
+                    ctx.moveTo(1, 0.5)
+                    ctx.lineTo(width - 0.5, height / 2)
+                    ctx.lineTo(1, height - 0.5)
+                    ctx.closePath()
+                    ctx.fill()
+                }
+            }
+
+            Label {
+                text: heroPlayButton.text
+                color: "#111114"
+                font: heroPlayButton.font
+                elide: Text.ElideRight
+                Layout.alignment: Qt.AlignVCenter
+            }
+        }
+
+        background: Rectangle {
+            radius: height / 2
+            border.width: heroPlayButton.visualFocus ? 2 : 0
+            border.color: theme.primary
+            color: heroPlayButton.down ? "#d9d9de" : heroPlayButton.hovered ? "#ffffff" : "#f2f2f5"
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowBlur: 0.8
+                shadowOpacity: heroPlayButton.hovered ? 0.45 : 0.3
+                shadowVerticalOffset: 6
+                shadowColor: "#000000"
+            }
         }
     }
 
@@ -6612,7 +6691,8 @@ ApplicationWindow {
                 width: playerTransportButton.primaryAction ? 32 : 28
                 height: width
                 kind: playerTransportButton.iconKind
-                iconColor: playerTransportButton.primaryAction ? "#ffffff" : "#e8edf4"
+                // Primary play/pause is a dark glyph on a white disc (tvOS).
+                iconColor: playerTransportButton.primaryAction ? "#111114" : "#f5f5f7"
             }
 
             Label {
@@ -6622,7 +6702,7 @@ ApplicationWindow {
                 anchors.bottomMargin: 1
                 visible: playerTransportButton.badgeText.length > 0
                 text: playerTransportButton.badgeText
-                color: "#c7d0dd"
+                color: "#d9ffffff"
                 font.pixelSize: 8
                 font.bold: true
             }
@@ -6631,14 +6711,13 @@ ApplicationWindow {
         background: Rectangle {
             radius: width / 2
             color: playerTransportButton.primaryAction
-                ? (playerTransportButton.hovered ? "#6aa0ff" : "#4f8cff")
-                : playerTransportButton.down ? "#38ffffff"
-                : playerTransportButton.hovered ? "#2cffffff" : "#16ffffff"
-            border.width: playerTransportButton.activeFocus ? 2 : 1
-            border.color: playerTransportButton.primaryAction
-                ? "#90b8ff"
-                : playerTransportButton.activeFocus || playerTransportButton.hovered
-                    ? "#7da7d8" : "#35ffffff"
+                ? (playerTransportButton.down ? "#d9d9de"
+                    : playerTransportButton.hovered ? "#ffffff" : "#ebebef")
+                : playerTransportButton.down ? "#3dffffff"
+                : playerTransportButton.hovered ? "#26ffffff" : "transparent"
+            border.width: playerTransportButton.visualFocus ? 2 : 0
+            border.color: "#b3ffffff"
+            Behavior on color { ColorAnimation { duration: 110 } }
         }
 
         ToolTip.visible: hovered
@@ -6677,14 +6756,14 @@ ApplicationWindow {
                     anchors.fill: parent
                     visible: playerChromeButton.iconKind.length > 0
                     kind: playerChromeButton.iconKind
-                    iconColor: playerChromeButton.danger ? "#ffdce3" : "#e8edf4"
+                    iconColor: playerChromeButton.danger ? "#ffd9d6" : "#f5f5f7"
                 }
 
                 Label {
                     anchors.centerIn: parent
                     visible: playerChromeButton.iconKind.length === 0
                     text: playerChromeButton.iconText
-                    color: playerChromeButton.danger ? "#ffdce3" : "#e8edf4"
+                    color: playerChromeButton.danger ? "#ffd9d6" : "#f5f5f7"
                     font.pixelSize: playerChromeButton.iconText.length > 2 ? 9 : 12
                     font.bold: true
                     horizontalAlignment: Text.AlignHCenter
@@ -6695,7 +6774,7 @@ ApplicationWindow {
             Label {
                 visible: !playerChromeButton.compact && playerChromeButton.text.length > 0
                 text: playerChromeButton.text
-                color: playerChromeButton.danger ? "#ffe8ec" : "#edf2f8"
+                color: playerChromeButton.danger ? "#ffe5e3" : "#f5f5f7"
                 font.pixelSize: 12
                 font.bold: true
                 elide: Text.ElideRight
@@ -6703,18 +6782,17 @@ ApplicationWindow {
             }
         }
 
+        // Frosted glass pill on top of video, no outlines (Apple TV player).
         background: Rectangle {
-            radius: 7
+            radius: height / 2
             color: playerChromeButton.danger
-                ? playerChromeButton.down ? "#a13b4c"
-                    : playerChromeButton.hovered ? "#7d3040" : "#47242d"
-                : playerChromeButton.down ? "#3b79d8"
-                    : playerChromeButton.hovered ? "#354657" : "#18ffffff"
-            border.width: playerChromeButton.activeFocus ? 2 : 1
-            border.color: playerChromeButton.danger
-                ? playerChromeButton.hovered ? "#e27183" : "#8f4856"
-                : playerChromeButton.activeFocus || playerChromeButton.hovered
-                    ? "#6f9ed4" : "#34ffffff"
+                ? playerChromeButton.down ? "#99ff453a"
+                    : playerChromeButton.hovered ? "#73ff453a" : "#40ff453a"
+                : playerChromeButton.down ? "#47ffffff"
+                    : playerChromeButton.hovered ? "#33ffffff" : "#1fffffff"
+            border.width: playerChromeButton.visualFocus ? 2 : 0
+            border.color: "#b3ffffff"
+            Behavior on color { ColorAnimation { duration: 110 } }
         }
 
         ToolTip.visible: hovered
@@ -7043,10 +7121,15 @@ ApplicationWindow {
         selectedTextColor: "#ffffff"
         selectionColor: theme.primary
         font.pixelSize: 14
+        leftPadding: 12
+        rightPadding: 12
         background: Rectangle {
-            radius: 8
-            color: theme.input
-            border.color: field.activeFocus ? theme.primary : theme.border
+            radius: 10
+            color: darkTheme ? root.withAlpha(theme.text, field.activeFocus ? 0.10 : 0.07) : theme.input
+            border.width: field.activeFocus ? 2 : 1
+            border.color: field.activeFocus ? theme.primary
+                : darkTheme ? "transparent" : theme.border
+            Behavior on border.color { ColorAnimation { duration: 110 } }
         }
     }
 
@@ -7198,22 +7281,39 @@ ApplicationWindow {
             rightPadding: 36
             elide: Text.ElideRight
         }
-        indicator: Label {
-            x: combo.width - width - 12
+        // Apple-style up/down chevron pair instead of the ASCII "^" / "v".
+        indicator: Canvas {
+            id: comboChevron
+            x: combo.width - width - 14
             y: combo.topPadding + (combo.availableHeight - height) / 2
-            width: 18
-            height: 18
-            text: combo.popup.visible ? "^" : "v"
-            color: combo.enabled ? theme.muted : theme.subtle
-            font.pixelSize: 15
-            font.bold: true
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
+            width: 10
+            height: 6
+            rotation: combo.popup.visible ? 180 : 0
+            property color strokeColor: combo.enabled ? theme.muted : theme.subtle
+            onStrokeColorChanged: requestPaint()
+            Behavior on rotation { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            onPaint: {
+                var ctx = getContext("2d")
+                ctx.reset()
+                ctx.lineWidth = 1.8
+                ctx.lineCap = "round"
+                ctx.lineJoin = "round"
+                ctx.strokeStyle = strokeColor
+                ctx.beginPath()
+                ctx.moveTo(1, 1)
+                ctx.lineTo(width / 2, height - 1)
+                ctx.lineTo(width - 1, 1)
+                ctx.stroke()
+            }
         }
         background: Rectangle {
-            radius: 8
-            color: theme.input
-            border.color: combo.activeFocus || combo.popup.visible ? theme.primary : theme.border
+            radius: 10
+            color: darkTheme
+                ? root.withAlpha(theme.text, combo.hovered || combo.popup.visible ? 0.12 : 0.07)
+                : (combo.hovered ? theme.elevatedHover : theme.input)
+            border.width: combo.visualFocus ? 2 : (darkTheme ? 0 : 1)
+            border.color: combo.visualFocus ? theme.primary : theme.border
+            Behavior on color { ColorAnimation { duration: 110 } }
         }
         delegate: ItemDelegate {
             id: comboItem
@@ -7230,29 +7330,29 @@ ApplicationWindow {
                 Label {
                     Layout.fillWidth: true
                     text: combo.textAt(comboItem.index)
-                    color: comboItem.current ? "#ffffff" : theme.text
+                    color: comboItem.hovered || comboItem.down ? "#ffffff" : theme.text
                     font.pixelSize: 14
                     font.bold: comboItem.current
                     elide: Text.ElideRight
                     verticalAlignment: Text.AlignVCenter
                 }
 
-                Rectangle {
+                // Checkmark marks the current value; the accent row follows
+                // the pointer like a macOS / tvOS menu.
+                Label {
+                    text: "\u2713"
                     visible: comboItem.current
-                    Layout.preferredWidth: 8
-                    Layout.preferredHeight: 8
-                    radius: 4
-                    color: "#ffffff"
+                    color: comboItem.hovered || comboItem.down ? "#ffffff" : theme.primary
+                    font.pixelSize: 14
+                    font.bold: true
                 }
             }
 
             background: Rectangle {
                 radius: 8
-                color: comboItem.down ? theme.primary
-                    : comboItem.current ? theme.primary
-                    : comboItem.hovered ? theme.elevatedHover
+                color: comboItem.down ? Qt.darker(theme.primary, 1.12)
+                    : comboItem.hovered ? theme.primary
                     : "transparent"
-                border.color: comboItem.hovered && !comboItem.current ? theme.border : "transparent"
             }
         }
         popup: Popup {
@@ -7272,9 +7372,70 @@ ApplicationWindow {
             }
 
             background: Rectangle {
-                radius: 10
+                radius: 12
                 color: theme.elevated
-                border.color: combo.popup.visible ? theme.primary : theme.border
+                border.width: 1
+                border.color: root.withAlpha(theme.text, darkTheme ? 0.10 : 0.08)
+                layer.enabled: true
+                layer.effect: MultiEffect {
+                    shadowEnabled: true
+                    shadowBlur: 0.9
+                    shadowOpacity: darkTheme ? 0.5 : 0.16
+                    shadowVerticalOffset: 8
+                    shadowColor: "#000000"
+                }
+            }
+        }
+    }
+
+    // Apple-style slider: thin capsule track, filled portion, and a knob
+    // that grows in on hover / drag. `onMedia` switches to white-on-video
+    // colors for the player; otherwise the accent color follows the theme.
+    component ModernSlider: Slider {
+        id: modernSlider
+        property bool onMedia: false
+        readonly property bool engaged: hovered || pressed || visualFocus
+        implicitHeight: 24
+        hoverEnabled: true
+        padding: 0
+
+        background: Rectangle {
+            x: modernSlider.leftPadding
+            y: modernSlider.topPadding + (modernSlider.availableHeight - height) / 2
+            width: modernSlider.availableWidth
+            height: modernSlider.onMedia && modernSlider.engaged ? 6 : 4
+            radius: height / 2
+            color: modernSlider.onMedia ? "#40ffffff" : root.withAlpha(theme.text, darkTheme ? 0.16 : 0.12)
+
+            Behavior on height { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+            Rectangle {
+                width: modernSlider.visualPosition * parent.width
+                height: parent.height
+                radius: parent.radius
+                color: modernSlider.onMedia ? "#ffffff" : theme.primary
+            }
+        }
+
+        handle: Rectangle {
+            readonly property real size: modernSlider.onMedia ? 14 : 16
+            x: modernSlider.leftPadding + modernSlider.visualPosition * (modernSlider.availableWidth - size)
+            y: modernSlider.topPadding + (modernSlider.availableHeight - size) / 2
+            width: size
+            height: size
+            radius: size / 2
+            color: "#ffffff"
+            border.width: darkTheme || modernSlider.onMedia ? 0 : 1
+            border.color: root.withAlpha("#000000", 0.08)
+            scale: !modernSlider.onMedia || modernSlider.engaged ? (modernSlider.pressed ? 1.15 : 1) : 0
+            Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowBlur: 0.5
+                shadowOpacity: 0.35
+                shadowVerticalOffset: 1
+                shadowColor: "#000000"
             }
         }
     }
@@ -7293,11 +7454,13 @@ ApplicationWindow {
         indicator: Rectangle {
             implicitWidth: 18
             implicitHeight: 18
-            radius: 5
+            radius: 6
             x: 0
             y: parent.height / 2 - height / 2
             color: check.checked ? theme.primary : theme.input
-            border.color: check.checked ? theme.primary : theme.border
+            border.width: check.checked ? 0 : 1.5
+            border.color: check.hovered ? theme.muted : theme.border
+            Behavior on color { ColorAnimation { duration: 110 } }
             Label {
                 anchors.centerIn: parent
                 text: "✓"
@@ -7328,14 +7491,16 @@ ApplicationWindow {
             Layout.fillWidth: true
             text: title
             color: theme.text
-            font.pixelSize: 22
+            font.pixelSize: theme.headingSize
             font.bold: true
+            font.letterSpacing: -0.3
             elide: Text.ElideRight
         }
 
         MutedText {
             Layout.fillWidth: true
             text: subtitle
+            visible: text.length > 0
             elide: Text.ElideRight
         }
     }
@@ -7564,12 +7729,24 @@ ApplicationWindow {
         id: posterFrame
         property string imageUrl: ""
         property string fallbackText: "?"
-        radius: 8
+        // tvOS-style focus: a bright inner ring plus a slight lift in light.
+        property bool highlighted: false
+        radius: 10
         antialiasing: true
-        color: posterImage.status === Image.Ready ? "transparent" : theme.input
+        color: "transparent"
         border.color: theme.border
         border.width: 0
         clip: true
+
+        Rectangle {
+            anchors.fill: parent
+            radius: posterFrame.radius
+            visible: posterImage.status !== Image.Ready
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: theme.elevatedHover }
+                GradientStop { position: 1.0; color: theme.elevated }
+            }
+        }
 
         Image {
             id: posterImage
@@ -7612,6 +7789,24 @@ ApplicationWindow {
             color: theme.subtle
             font.pixelSize: 38
             font.bold: true
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: posterFrame.radius
+            color: "#ffffff"
+            opacity: posterFrame.highlighted ? (darkTheme ? 0.07 : 0.04) : 0
+            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: posterFrame.radius
+            color: "transparent"
+            border.width: 2
+            border.color: darkTheme ? "#e6ffffff" : theme.primary
+            opacity: posterFrame.highlighted ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         }
     }
 
@@ -8259,9 +8454,9 @@ ApplicationWindow {
 
         implicitWidth: statusContent.implicitWidth + 18
         implicitHeight: 26
-        radius: 9
+        radius: height / 2
         color: root.withAlpha(accentColor, darkTheme ? 0.14 : 0.09)
-        border.color: root.withAlpha(accentColor, 0.38)
+        border.width: 0
 
         RowLayout {
             id: statusContent
@@ -8280,7 +8475,7 @@ ApplicationWindow {
             Label {
                 Layout.fillWidth: true
                 text: statusChip.text
-                color: statusChip.accentColor
+                color: theme.text
                 font.pixelSize: 11
                 font.bold: true
                 elide: Text.ElideRight
@@ -8320,8 +8515,8 @@ ApplicationWindow {
         // reference proportions at any column count.  Title sits top-left, the brand emblem glows in
         // the tinted top-right corner, and the two status marks live in the bottom corners.
         readonly property bool emphasized: cardMouse.containsMouse || dropArea.containsDrag
-        readonly property color tileColor: darkTheme ? "#191c20" : theme.elevated
-        readonly property real tileRadius: Math.round(Math.min(34, Math.max(16, width * 0.125)))
+        readonly property color tileColor: theme.elevated
+        readonly property real tileRadius: Math.round(Math.min(24, Math.max(14, width * 0.075)))
         readonly property real contentMargin: Math.round(Math.min(26, Math.max(12, width * 0.07)))
         readonly property real emblemSize: Math.round(Math.min(62, Math.max(26, width * 0.155)))
         readonly property real emblemTop: Math.round(height * 0.09)
@@ -8348,7 +8543,7 @@ ApplicationWindow {
         border.width: dropArea.containsDrag ? 2 : 1
         scale: cardMouse.drag.active ? 0.97
             : loading ? 1.004
-            : (emphasized && !editing ? 1.04 : 1.0)
+            : (emphasized && !editing ? 1.025 : 1.0)
         opacity: cardMouse.drag.active ? 0.94 : 1.0
         z: cardMouse.drag.active ? 10 : 0
         Drag.active: cardMouse.drag.active && editing
@@ -8360,7 +8555,7 @@ ApplicationWindow {
         layer.effect: MultiEffect {
             shadowEnabled: true
             shadowBlur: card.emphasized ? 1.0 : 0.7
-            shadowOpacity: card.emphasized ? 0.35 : 0.20
+            shadowOpacity: card.emphasized ? 0.26 : (darkTheme ? 0.14 : 0.07)
             shadowVerticalOffset: card.emphasized ? 8 : 4
             shadowHorizontalOffset: 0
             shadowColor: "#000000"
@@ -8374,7 +8569,7 @@ ApplicationWindow {
         transformOrigin: hoverColumn === 0 ? Item.TopLeft
             : hoverColumn === hoverColumnCount - 1 ? Item.TopRight : Item.Top
 
-        Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
+        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
         function beginDrag() {
             dragStartX = x
@@ -8572,7 +8767,7 @@ ApplicationWindow {
                 orientation: Gradient.Vertical
                 GradientStop { position: 0.0; color: "#00000000" }
                 GradientStop { position: 0.5; color: darkTheme ? "#14000000" : "#00000000" }
-                GradientStop { position: 1.0; color: darkTheme ? "#66000000" : "#1A000000" }
+                GradientStop { position: 1.0; color: darkTheme ? "#33000000" : "#08000000" }
             }
         }
 
@@ -8638,8 +8833,8 @@ ApplicationWindow {
                 MutedText {
                     Layout.fillWidth: true
                     text: card.metaText
-                    color: card.emphasized ? theme.muted : theme.subtle
-                    font.pixelSize: 11
+                    color: card.emphasized ? theme.text : theme.muted
+                    font.pixelSize: card.width >= 260 ? 12 : 11
                     elide: Text.ElideMiddle
 
                     Behavior on color { ColorAnimation { duration: 150 } }
@@ -8929,9 +9124,10 @@ ApplicationWindow {
         property string subtitle: ""
         property string imageUrl: ""
 
-        radius: 8
+        radius: theme.panelRadius
         color: traditionalLibraryMouse.containsMouse ? theme.elevatedHover : theme.elevated
-        border.color: theme.border
+        border.color: traditionalLibraryMouse.containsMouse ? theme.primary : theme.border
+        Behavior on border.color { ColorAnimation { duration: 140 } }
 
         MouseArea {
             id: traditionalLibraryMouse
@@ -8948,6 +9144,7 @@ ApplicationWindow {
             PosterImage {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 126
+                highlighted: traditionalLibraryMouse.containsMouse
                 imageUrl: traditionalLibraryCard.imageUrl
                 fallbackText: traditionalLibraryCard.name.length > 0
                     ? traditionalLibraryCard.name[0] : "?"
@@ -8980,11 +9177,12 @@ ApplicationWindow {
         property string imageUrl: ""
         property real progress: 0
 
-        radius: 8
+        radius: theme.panelRadius
         color: traditionalContinueMouse.containsMouse ? theme.elevatedHover : theme.elevated
-        border.color: theme.border
+        border.color: traditionalContinueMouse.containsMouse ? theme.primary : theme.border
+        Behavior on border.color { ColorAnimation { duration: 140 } }
         clip: true
-        scale: traditionalContinueMouse.containsMouse ? 0.985 : 1
+        scale: traditionalContinueMouse.pressed ? 0.985 : 1
 
         Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
@@ -8998,6 +9196,8 @@ ApplicationWindow {
         PosterImage {
             id: traditionalContinuePoster
             anchors.fill: parent
+            highlighted: traditionalContinueMouse.containsMouse
+            radius: traditionalContinueCard.radius
             imageUrl: traditionalContinueCard.imageUrl
             fallbackText: traditionalContinueCard.title.length > 0
                 ? traditionalContinueCard.title[0] : "?"
@@ -9007,7 +9207,8 @@ ApplicationWindow {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            height: Math.min(parent.height * 0.54, 164)
+            height: Math.min(parent.height * 0.64, 174)
+            radius: traditionalContinueCard.radius
             gradient: Gradient {
                 GradientStop { position: 0; color: "#00000000" }
                 GradientStop { position: 0.34; color: "#a3000000" }
@@ -9082,12 +9283,15 @@ ApplicationWindow {
         property string imageUrl: ""
         property int itemCount: 0
 
-        radius: 8
+        radius: 12
         color: "transparent"
         border.width: 0
-        scale: mouse.containsMouse ? 0.985 : 1
+        // Lift toward the viewer like tvOS; the rail leaves room below.
+        transformOrigin: Item.Top
+        scale: mouse.containsMouse ? 1.02 : 1
+        z: mouse.containsMouse ? 1 : 0
 
-        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
         MouseArea {
             id: mouse
@@ -9105,7 +9309,7 @@ ApplicationWindow {
             radius: 12
             imageUrl: libraryCard.imageUrl
             fallbackText: libraryCard.name.length > 0 ? libraryCard.name[0] : "?"
-            border.color: mouse.containsMouse ? theme.primary : theme.border
+            highlighted: mouse.containsMouse
         }
 
         Rectangle {
@@ -9113,11 +9317,11 @@ ApplicationWindow {
             anchors.top: libraryCover.top
             anchors.margins: 9
             visible: libraryCard.itemCount > 0
-            width: itemCountLabel.implicitWidth + 14
-            height: 25
-            radius: 8
-            color: "#b30b0e13"
-            border.color: "#4dffffff"
+            width: Math.max(height, itemCountLabel.implicitWidth + 16)
+            height: 24
+            radius: height / 2
+            color: "#99000000"
+            border.width: 0
 
             Label {
                 id: itemCountLabel
@@ -9158,10 +9362,17 @@ ApplicationWindow {
         property string imageUrl: ""
         property real progress: 0
 
-        radius: 8
+        radius: 10
         color: "transparent"
         border.width: 0
         clip: false
+        // The whole card lifts from its top edge: grid cells leave 14 px of
+        // room, so the scaled poster and title never touch the next row.
+        transformOrigin: Item.Top
+        scale: posterMouse.containsMouse ? 1.04 : 1
+        z: posterMouse.containsMouse ? 1 : 0
+
+        Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
         MouseArea {
             id: posterMouse
@@ -9176,25 +9387,22 @@ ApplicationWindow {
             anchors.right: parent.right
             anchors.top: parent.top
             height: Math.max(0, parent.height - 52)
-            radius: 8
+            radius: 10
             imageUrl: mediaPoster.imageUrl
             fallbackText: mediaPoster.title.length > 0 ? mediaPoster.title[0] : "?"
-            border.color: posterMouse.containsMouse ? theme.primary : theme.border
-            scale: posterMouse.containsMouse ? 0.985 : 1
-
-            Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            highlighted: posterMouse.containsMouse
         }
 
         Rectangle {
             anchors.left: mediaPosterImage.left
             anchors.right: mediaPosterImage.right
             anchors.bottom: mediaPosterImage.bottom
-            anchors.leftMargin: 6
-            anchors.rightMargin: 6
-            anchors.bottomMargin: 6
-            height: 5
+            anchors.leftMargin: 8
+            anchors.rightMargin: 8
+            anchors.bottomMargin: 8
+            height: 4
             radius: 2
-            color: "#66ffffff"
+            color: "#59ffffff"
             visible: mediaPoster.progress > 0
 
             Rectangle {
@@ -9203,7 +9411,7 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom
                 radius: 2
                 width: parent.width * Math.min(100, mediaPoster.progress) / 100
-                color: theme.primary
+                color: "#ffffff"
             }
         }
 
@@ -9244,13 +9452,15 @@ ApplicationWindow {
         property string backdropUrl: ""
         property real progress: 0
 
-        radius: 8
+        radius: 12
         color: "transparent"
         border.width: 0
         clip: false
-        scale: cardMouse.containsMouse ? 0.985 : 1.0
+        transformOrigin: Item.Top
+        scale: cardMouse.containsMouse ? 1.02 : 1.0
+        z: cardMouse.containsMouse ? 1 : 0
 
-        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
         MouseArea {
             id: cardMouse
@@ -9269,7 +9479,7 @@ ApplicationWindow {
             imageUrl: continueCard.backdropUrl.length > 0
                 ? continueCard.backdropUrl : continueCard.imageUrl
             fallbackText: continueCard.title.length > 0 ? continueCard.title[0] : "?"
-            border.color: cardMouse.containsMouse ? theme.primary : theme.border
+            highlighted: cardMouse.containsMouse
         }
 
         Rectangle {
@@ -9315,8 +9525,8 @@ ApplicationWindow {
         Label {
             anchors.right: continueImage.right
             anchors.bottom: continueImage.bottom
-            anchors.rightMargin: 9
-            anchors.bottomMargin: 10
+            anchors.rightMargin: 10
+            anchors.bottomMargin: 16
             text: continueCard.progressText
             color: "#ffffff"
             font.pixelSize: 11
@@ -9329,12 +9539,12 @@ ApplicationWindow {
             anchors.left: continueImage.left
             anchors.right: continueImage.right
             anchors.bottom: continueImage.bottom
-            anchors.leftMargin: 7
-            anchors.rightMargin: 7
-            anchors.bottomMargin: 5
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
+            anchors.bottomMargin: 8
             height: 4
             radius: 2
-            color: "#66ffffff"
+            color: "#59ffffff"
 
             Rectangle {
                 anchors.left: parent.left
@@ -9342,7 +9552,7 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom
                 radius: 2
                 width: parent.width * Math.min(100, continueCard.progress) / 100
-                color: theme.primary
+                color: "#ffffff"
             }
         }
     }
@@ -9353,10 +9563,19 @@ ApplicationWindow {
         property string roleName: ""
         property string imageUrl: ""
 
-        radius: 10
-        color: theme.elevated
-        border.color: theme.border
+        radius: 12
+        color: personMouse.containsMouse ? root.withAlpha(theme.text, darkTheme ? 0.06 : 0.04) : "transparent"
+        border.width: 0
         clip: true
+
+        Behavior on color { ColorAnimation { duration: 140 } }
+
+        MouseArea {
+            id: personMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.NoButton
+        }
 
         ColumnLayout {
             anchors.fill: parent
@@ -9366,8 +9585,10 @@ ApplicationWindow {
             PosterImage {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 142
+                radius: 12
                 imageUrl: personCard.imageUrl
                 fallbackText: personCard.name.length > 0 ? personCard.name[0] : "?"
+                highlighted: personMouse.containsMouse
             }
 
             Label {
@@ -9396,9 +9617,14 @@ ApplicationWindow {
         property string title: ""
         property bool selected: false
 
-        radius: 8
-        color: selected ? theme.primary : seasonMouse.containsMouse ? theme.elevatedHover : theme.elevated
-        border.color: selected ? theme.primary : theme.border
+        // Selected = solid "inverted" pill (white on dark, black on light),
+        // like the season switcher in the Apple TV app.
+        radius: height / 2
+        color: selected ? theme.text
+            : root.withAlpha(theme.text, seasonMouse.containsMouse ? (darkTheme ? 0.16 : 0.09) : (darkTheme ? 0.08 : 0.05))
+        border.width: 0
+
+        Behavior on color { ColorAnimation { duration: 140 } }
 
         MouseArea {
             id: seasonMouse
@@ -9413,7 +9639,7 @@ ApplicationWindow {
             anchors.leftMargin: 14
             anchors.rightMargin: 14
             text: seasonPill.title
-            color: seasonPill.selected ? "#ffffff" : theme.text
+            color: seasonPill.selected ? theme.bg : theme.text
             font.pixelSize: 13
             font.bold: true
             horizontalAlignment: Text.AlignHCenter
@@ -9432,10 +9658,12 @@ ApplicationWindow {
         property string imageUrl: ""
         property real progress: 0
 
-        radius: 10
-        color: episodeMouse.containsMouse ? theme.elevatedHover : theme.elevated
-        border.color: theme.border
+        radius: 12
+        color: episodeMouse.containsMouse ? root.withAlpha(theme.text, darkTheme ? 0.09 : 0.05) : "transparent"
+        border.width: 0
         clip: true
+
+        Behavior on color { ColorAnimation { duration: 140 } }
 
         MouseArea {
             id: episodeMouse
@@ -9452,23 +9680,28 @@ ApplicationWindow {
             PosterImage {
                 Layout.preferredWidth: 112
                 Layout.fillHeight: true
+                radius: 8
                 imageUrl: episodeCard.imageUrl
                 fallbackText: episodeCard.title.length > 0 ? episodeCard.title[0] : "?"
+                highlighted: episodeMouse.containsMouse
 
                 Rectangle {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    height: 4
-                    color: theme.border
+                    anchors.margins: 6
+                    height: 3
+                    radius: 1.5
+                    color: "#59ffffff"
                     visible: episodeCard.progress > 0
 
                     Rectangle {
                         anchors.left: parent.left
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
+                        radius: 1.5
                         width: parent.width * Math.min(100, episodeCard.progress) / 100
-                        color: theme.primary
+                        color: "#ffffff"
                     }
                 }
             }
@@ -9489,7 +9722,7 @@ ApplicationWindow {
 
                 MutedText {
                     Layout.fillWidth: true
-                    text: episodeCard.runtime.length > 0 ? episodeCard.subtitle + " 路 " + episodeCard.runtime : episodeCard.subtitle
+                    text: episodeCard.runtime.length > 0 ? episodeCard.subtitle + " · " + episodeCard.runtime : episodeCard.subtitle
                     elide: Text.ElideRight
                 }
 
@@ -10774,7 +11007,7 @@ ApplicationWindow {
 
         implicitWidth: 330
         implicitHeight: 228
-        scale: episodeMouse.containsMouse ? 1.018 : 1.0
+        scale: episodeMouse.pressed ? 0.985 : episodeMouse.containsMouse ? 1.018 : 1.0
         Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
         MouseArea {
@@ -10799,6 +11032,7 @@ ApplicationWindow {
                 PosterImage {
                     anchors.fill: parent
                     radius: episodeThumbnailFrame.radius
+                    highlighted: episodeMouse.containsMouse && !detailEpisodeCard.selected
                     imageUrl: detailEpisodeCard.imageUrl
                     fallbackText: detailEpisodeCard.title.length > 0 ? detailEpisodeCard.title[0] : "?"
                 }
@@ -10840,7 +11074,8 @@ ApplicationWindow {
                     anchors.fill: parent
                     radius: parent.radius
                     color: "transparent"
-                    border.color: detailEpisodeCard.selected ? theme.primary : theme.border
+                    border.color: detailEpisodeCard.selected ? theme.primary
+                        : episodeMouse.containsMouse ? "transparent" : theme.border
                     border.width: detailEpisodeCard.selected ? 2 : 1
                     z: 3
                 }
@@ -10928,11 +11163,11 @@ ApplicationWindow {
         readonly property real heroHeight: Math.max(540, Math.min(700, height * 0.78))
         readonly property color pageBackground: theme.bg
         readonly property color heroPrimaryText: theme.text
-        readonly property color heroSecondaryText: darkTheme ? "#d9dde3" : theme.muted
-        readonly property color primaryActionSurface: darkTheme ? "#f5f3ef" : theme.primary
+        readonly property color heroSecondaryText: darkTheme ? "#D9D9DE" : theme.muted
+        readonly property color primaryActionSurface: darkTheme ? "#F5F5F7" : theme.actionFill
         readonly property color primaryActionHover: darkTheme ? "#ffffff" : theme.primaryHover
-        readonly property color primaryActionPressed: darkTheme ? "#d9d7d2" : Qt.darker(theme.primary, 1.12)
-        readonly property color primaryActionForeground: darkTheme ? "#202126" : "#ffffff"
+        readonly property color primaryActionPressed: darkTheme ? "#D9D9DE" : Qt.darker(theme.primary, 1.12)
+        readonly property color primaryActionForeground: darkTheme ? "#111114" : "#ffffff"
         property string activeBackdropUrl: ""
         property string pendingBackdropUrl: ""
         property int activeBackdropLayer: 0
@@ -11251,11 +11486,11 @@ ApplicationWindow {
                             orientation: Gradient.Horizontal
                             GradientStop {
                                 position: 0.0
-                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.34 : 0.24)
+                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.72 : 0.78)
                             }
                             GradientStop {
                                 position: 0.42
-                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.09 : 0.06)
+                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.32 : 0.38)
                             }
                             GradientStop { position: 1.0; color: root.withAlpha(detailPage.pageBackground, 0.0) }
                         }
@@ -11270,11 +11505,11 @@ ApplicationWindow {
                             GradientStop { position: 0.0; color: root.withAlpha(detailPage.pageBackground, 0.0) }
                             GradientStop {
                                 position: 0.34
-                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.15 : 0.12)
+                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.38 : 0.48)
                             }
                             GradientStop {
                                 position: 0.72
-                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.72 : 0.78)
+                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.87 : 0.94)
                             }
                             GradientStop { position: 1.0; color: detailPage.pageBackground }
                         }
@@ -11284,7 +11519,10 @@ ApplicationWindow {
                         anchors.fill: parent
                         visible: detailPage.activeBackdropUrl.length === 0
                             && detailPage.pendingBackdropUrl.length === 0
-                        color: theme.elevated
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: theme.elevated }
+                            GradientStop { position: 1; color: theme.bg }
+                        }
                     }
 
                     ThumbnailLoadingIcon {
@@ -11380,6 +11618,9 @@ ApplicationWindow {
                                 Layout.maximumWidth: 430
                                 Layout.preferredHeight: 58
                                 hoverEnabled: true
+                                opacity: enabled ? 1 : 0.55
+                                scale: down ? 0.98 : hovered ? 1.015 : 1
+                                Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                                 onClicked: appViewModel.playSelectedItem()
 
                                 contentItem: RowLayout {
@@ -11415,6 +11656,8 @@ ApplicationWindow {
 
                                 background: Rectangle {
                                     radius: height / 2
+                                    border.width: detailPlayButton.visualFocus ? 2 : 0
+                                    border.color: detailPage.primaryActionForeground
                                     color: detailPlayButton.down ? detailPage.primaryActionPressed
                                         : detailPlayButton.hovered ? detailPage.primaryActionHover
                                         : detailPage.primaryActionSurface
@@ -11434,7 +11677,7 @@ ApplicationWindow {
 
                                 Label {
                                     text: "\u2605"
-                                    color: theme.danger
+                                    color: theme.warning
                                     font.pixelSize: 20
                                 }
 
@@ -11541,7 +11784,7 @@ ApplicationWindow {
                             width: 38
                             height: 38
                             radius: width / 2
-                            color: currentEpisode ? (darkTheme ? "#f4f2ed" : theme.primary)
+                            color: currentEpisode ? detailPage.primaryActionSurface
                                 : episodeNumberMouse.containsMouse ? theme.elevatedHover
                                 : theme.elevated
                             border.color: currentEpisode ? (darkTheme ? "#ffffff" : theme.primary) : theme.border
@@ -11554,7 +11797,7 @@ ApplicationWindow {
                                 anchors.centerIn: parent
                                 text: model.indexNumber > 0 ? model.indexNumber : index + 1
                                 color: parent.currentEpisode
-                                    ? (darkTheme ? "#17191d" : "#ffffff")
+                                    ? detailPage.primaryActionForeground
                                     : theme.text
                                 font.pixelSize: 15
                                 font.bold: parent.currentEpisode
@@ -11752,7 +11995,8 @@ ApplicationWindow {
         property int topChromeMargin: 0
         property int bottomChromeHeight: traditionalLayout ? traditionalChromeHeight : 196
         property int bottomChromeMargin: 24
-        property color chromePanelColor: "#990a0d12"
+        readonly property color chromePanelColor: "#c2141417"
+        readonly property color chromeBorderColor: "#26ffffff"
         property bool seekLoadingActive: false
         property bool progressSeekActive: false
         property bool progressSeekDragging: false
@@ -12341,7 +12585,7 @@ ApplicationWindow {
                             ? (webDavAudioBackButton.down ? root.withAlpha(webDavAudioBackButton.accentColor, 0.28)
                                 : webDavAudioBackButton.hovered ? root.withAlpha(webDavAudioBackButton.accentColor, 0.14)
                                 : root.withAlpha(webDavAudioBackButton.surfaceColor, 0.74))
-                            : webDavAudioBackButton.down ? "#e8f2ff"
+                            : webDavAudioBackButton.down ? "#ffffff"
                             : webDavAudioBackButton.hovered ? theme.elevatedHover
                             : theme.elevated
                         border.width: webDavAudioBackButton.activeFocus ? 2 : 1
@@ -12495,7 +12739,7 @@ ApplicationWindow {
 
                         MutedText { text: playerPage.formatTime(playerPage.displayedPlaybackPosition) }
 
-                        Slider {
+                        ModernSlider {
                             id: audioProgressSlider
                             Layout.fillWidth: true
                             from: 0
@@ -12564,7 +12808,7 @@ ApplicationWindow {
 
                         BodyText { text: t("player.volume"); color: theme.muted }
 
-                        Slider {
+                        ModernSlider {
                             Layout.fillWidth: true
                             from: 0
                             to: 100
@@ -12844,8 +13088,8 @@ ApplicationWindow {
                     width: Math.min(parent.width - 48, 380)
                     height: 136
                     radius: 12
-                    color: "#c20a0d12"
-                    border.color: "#617b8da1"
+                    color: "#c20d0d0d"
+                    border.color: "#618b8b8b"
                     opacity: playerLoadingWindow.visible ? 1 : 0
                     scale: playerLoadingWindow.visible ? 1 : 0.97
 
@@ -12873,7 +13117,7 @@ ApplicationWindow {
                                 Layout.preferredHeight: 46
                                 iconSize: 46
                                 running: playerLoadingWindow.visible
-                                accentColor: "#6aa0ff"
+                                accentColor: "#ffffff"
                                 backgroundVisible: false
                             }
 
@@ -12894,7 +13138,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     text: appViewModel.selectedItemName.length > 0
                                         ? appViewModel.selectedItemName : t("player.networkHint")
-                                    color: "#b8c5d4"
+                                    color: "#c3c3c3"
                                     font.pixelSize: 12
                                     elide: Text.ElideMiddle
                                 }
@@ -12908,7 +13152,7 @@ ApplicationWindow {
                             Label {
                                 Layout.fillWidth: true
                                 text: t("player.networkHint")
-                                color: "#91a0b2"
+                                color: "#9e9e9e"
                                 font.pixelSize: 11
                                 elide: Text.ElideRight
                             }
@@ -12917,7 +13161,7 @@ ApplicationWindow {
                                 visible: mpvVideo.buffering
                                 text: t("player.networkSpeed") + "  "
                                       + playerPage.networkSpeedText(mpvVideo.networkSpeedBytesPerSecond)
-                                color: "#9fc5ff"
+                                color: "#ffffff"
                                 font.pixelSize: 11
                                 font.bold: true
                             }
@@ -12925,7 +13169,7 @@ ApplicationWindow {
                             Label {
                                 visible: playbackLoadingCard.determinateProgress
                                 text: Math.round(mpvVideo.bufferingProgress) + "%"
-                                color: "#dce8f8"
+                                color: "#ffffff"
                                 font.pixelSize: 11
                                 font.bold: true
                             }
@@ -12945,7 +13189,7 @@ ApplicationWindow {
                                 width: playbackLoadingTrack.width * playbackLoadingCard.normalizedProgress
                                 height: parent.height
                                 radius: parent.radius
-                                color: "#6aa0ff"
+                                color: "#ffffff"
                             }
 
                             Rectangle {
@@ -12955,7 +13199,7 @@ ApplicationWindow {
                                 width: Math.max(48, playbackLoadingTrack.width * 0.24)
                                 height: parent.height
                                 radius: parent.radius
-                                color: "#7ba9ff"
+                                color: "#ffffff"
 
                                 NumberAnimation on x {
                                     running: playerLoadingWindow.visible
@@ -13111,8 +13355,8 @@ ApplicationWindow {
                 anchors.fill: parent
                 focus: true
                 radius: 10
-                color: "#e60b0f16"
-                border.color: "#667c8796"
+                color: "#e60f0f0f"
+                border.color: "#66868686"
 
                 Keys.onPressed: function(event) {
                     if (event.key === Qt.Key_Escape) {
@@ -13163,8 +13407,8 @@ ApplicationWindow {
                             }
                             background: Rectangle {
                                 radius: 8
-                                color: closeInfoButton.down ? "#4f8cff" : closeInfoButton.hovered ? "#354253" : "#22313d"
-                                border.color: closeInfoButton.hovered ? "#6aa0ff" : "#405061"
+                                color: closeInfoButton.down ? "#4cffffff" : closeInfoButton.hovered ? "#404040" : "#2f2f2f"
+                                border.color: closeInfoButton.hovered ? "#8cffffff" : "#4e4e4e"
                             }
                             onClicked: {
                                 playerPage.videoInfoVisible = false
@@ -13176,7 +13420,7 @@ ApplicationWindow {
                     Rectangle {
                         Layout.fillWidth: true
                         height: 1
-                        color: "#334b5563"
+                        color: "#33545454"
                     }
 
                     GridLayout {
@@ -13187,7 +13431,7 @@ ApplicationWindow {
 
                         MutedText {
                             text: t("player.resolution")
-                            color: "#aeb8c6"
+                            color: "#b7b7b7"
                         }
                         BodyText {
                             Layout.fillWidth: true
@@ -13199,7 +13443,7 @@ ApplicationWindow {
 
                         MutedText {
                             text: t("player.codec")
-                            color: "#aeb8c6"
+                            color: "#b7b7b7"
                         }
                         BodyText {
                             Layout.fillWidth: true
@@ -13211,7 +13455,7 @@ ApplicationWindow {
 
                         MutedText {
                             text: t("player.sourceFrameRate")
-                            color: "#aeb8c6"
+                            color: "#b7b7b7"
                         }
                         BodyText {
                             Layout.fillWidth: true
@@ -13223,7 +13467,7 @@ ApplicationWindow {
 
                         MutedText {
                             text: t("player.frameRate")
-                            color: "#aeb8c6"
+                            color: "#b7b7b7"
                         }
                         BodyText {
                             Layout.fillWidth: true
@@ -13235,7 +13479,7 @@ ApplicationWindow {
 
                         MutedText {
                             text: t("player.networkSpeed")
-                            color: "#aeb8c6"
+                            color: "#b7b7b7"
                         }
                         BodyText {
                             Layout.fillWidth: true
@@ -13247,7 +13491,7 @@ ApplicationWindow {
 
                         MutedText {
                             text: t("player.bitrate")
-                            color: "#aeb8c6"
+                            color: "#b7b7b7"
                         }
                         BodyText {
                             Layout.fillWidth: true
@@ -13259,7 +13503,7 @@ ApplicationWindow {
 
                         MutedText {
                             text: t("player.cacheDuration")
-                            color: "#aeb8c6"
+                            color: "#b7b7b7"
                         }
                         BodyText {
                             Layout.fillWidth: true
@@ -13273,7 +13517,7 @@ ApplicationWindow {
                     MutedText {
                         Layout.fillWidth: true
                         text: t("player.infoHint")
-                        color: "#8794a5"
+                        color: "#929292"
                         elide: Text.ElideRight
                     }
                 }
@@ -13450,8 +13694,8 @@ ApplicationWindow {
                     property real revealProgress: 0
                     focus: true
                     radius: 12
-                    color: "#d10a0f16"
-                    border.color: "#508194aa"
+                    color: "#d10e0e0e"
+                    border.color: "#50929292"
                     clip: true
                     opacity: Math.min(1, revealProgress * 1.5)
 
@@ -13491,8 +13735,8 @@ ApplicationWindow {
                             Layout.preferredWidth: 40
                             Layout.preferredHeight: 40
                             radius: 9
-                            color: "#244f8cff"
-                            border.color: "#5c78aaff"
+                            color: "#24ffffff"
+                            border.color: "#8cffffff"
 
                             Label {
                                 anchors.centerIn: parent
@@ -13500,7 +13744,7 @@ ApplicationWindow {
                                     ? playerPage.speedLabel(mpvVideo.speed)
                                     : playerPage.trackMenuMode === "iptv" ? "HD"
                                     : playerPage.trackMenuMode === "subtitle" ? "CC" : "A"
-                                color: "#eaf2ff"
+                                color: "#ffffff"
                                 font.pixelSize: playerPage.trackMenuMode === "speed" ? 11 : 13
                                 font.bold: true
                             }
@@ -13522,7 +13766,7 @@ ApplicationWindow {
                             MutedText {
                                 Layout.fillWidth: true
                                 text: playerPage.trackMenuHint()
-                                color: "#aeb8c6"
+                                color: "#b7b7b7"
                                 elide: Text.ElideRight
                             }
                         }
@@ -13544,7 +13788,7 @@ ApplicationWindow {
 
                             contentItem: Label {
                                 text: closeTrackMenuButton.text
-                                color: closeTrackMenuButton.hovered ? "#ffffff" : "#c7d2df"
+                                color: closeTrackMenuButton.hovered ? "#ffffff" : "#d1d1d1"
                                 font.pixelSize: 22
                                 font.weight: Font.Light
                                 horizontalAlignment: Text.AlignHCenter
@@ -13552,9 +13796,9 @@ ApplicationWindow {
                             }
                             background: Rectangle {
                                 radius: 9
-                                color: closeTrackMenuButton.down ? "#b0395f8f"
-                                    : closeTrackMenuButton.hovered ? "#8a2d4054" : "#14ffffff"
-                                border.color: closeTrackMenuButton.hovered ? "#6f9ed4" : "#2cffffff"
+                                color: closeTrackMenuButton.down ? "#b05a5a5a"
+                                    : closeTrackMenuButton.hovered ? "#8a3d3d3d" : "#14ffffff"
+                                border.color: closeTrackMenuButton.hovered ? "#8cffffff" : "#2cffffff"
                             }
                             onClicked: playerPage.closeTrackMenu()
                         }
@@ -13583,8 +13827,8 @@ ApplicationWindow {
                                 Layout.preferredWidth: 24
                                 Layout.preferredHeight: 24
                                 radius: 7
-                                color: loadSubtitleButton.hovered ? "#c0365f96" : "#9e294b75"
-                                border.color: "#668fca"
+                                color: loadSubtitleButton.hovered ? "#3affffff" : "#9e474747"
+                                border.color: "#8cffffff"
 
                                 Label {
                                     anchors.centerIn: parent
@@ -13598,7 +13842,7 @@ ApplicationWindow {
                             Label {
                                 Layout.fillWidth: true
                                 text: loadSubtitleButton.text
-                                color: "#edf4ff"
+                                color: "#ffffff"
                                 font.pixelSize: 13
                                 font.bold: true
                                 elide: Text.ElideRight
@@ -13606,7 +13850,7 @@ ApplicationWindow {
 
                             Label {
                                 text: "..."
-                                color: "#8fa6c1"
+                                color: "#a3a3a3"
                                 font.pixelSize: 13
                                 font.bold: true
                             }
@@ -13614,9 +13858,9 @@ ApplicationWindow {
 
                         background: Rectangle {
                             radius: 9
-                            color: loadSubtitleButton.down ? "#b52d5687"
-                                : loadSubtitleButton.hovered ? "#8f263b54" : "#64182531"
-                            border.color: loadSubtitleButton.hovered ? "#5f88b8" : "#344a60"
+                            color: loadSubtitleButton.down ? "#b5515151"
+                                : loadSubtitleButton.hovered ? "#8f383838" : "#64232323"
+                            border.color: loadSubtitleButton.hovered ? "#838383" : "#474747"
                         }
 
                         onClicked: {
@@ -13662,7 +13906,7 @@ ApplicationWindow {
                                     Label {
                                         Layout.fillWidth: true
                                         text: playerPage.speedLabel(speedMenuItem.speedValue)
-                                        color: speedMenuItem.selectedSpeed ? "#ffffff" : "#edf3fa"
+                                        color: speedMenuItem.selectedSpeed ? "#ffffff" : "#ffffff"
                                         font.pixelSize: 17
                                         font.bold: true
                                         horizontalAlignment: Text.AlignHCenter
@@ -13671,7 +13915,7 @@ ApplicationWindow {
                                     Label {
                                         Layout.fillWidth: true
                                         text: speedMenuItem.selectedSpeed ? t("player.current") : " "
-                                        color: speedMenuItem.selectedSpeed ? "#dbe9ff" : "transparent"
+                                        color: speedMenuItem.selectedSpeed ? "#ffffff" : "transparent"
                                         font.pixelSize: 10
                                         font.bold: true
                                         horizontalAlignment: Text.AlignHCenter
@@ -13681,12 +13925,12 @@ ApplicationWindow {
                                 background: Rectangle {
                                     radius: 9
                                     color: speedMenuItem.selectedSpeed
-                                        ? speedMenuItem.down ? "#d6356ec4" : speedMenuItem.hovered ? "#dd5b96ee" : "#cd4f86dc"
-                                        : speedMenuItem.down ? "#a0304a68"
-                                        : speedMenuItem.hovered ? "#7827394b" : "#16ffffff"
+                                        ? speedMenuItem.down ? "#40ffffff" : speedMenuItem.hovered ? "#42ffffff" : "#3effffff"
+                                        : speedMenuItem.down ? "#a0474747"
+                                        : speedMenuItem.hovered ? "#78363636" : "#16ffffff"
                                     border.width: speedMenuItem.activeFocus ? 2 : 1
-                                    border.color: speedMenuItem.selectedSpeed ? "#8bb8ff"
-                                        : speedMenuItem.activeFocus || speedMenuItem.hovered ? "#6287ae" : "#2effffff"
+                                    border.color: speedMenuItem.selectedSpeed ? "#8cffffff"
+                                        : speedMenuItem.activeFocus || speedMenuItem.hovered ? "#828282" : "#2effffff"
                                 }
 
                                 onClicked: {
@@ -13724,14 +13968,14 @@ ApplicationWindow {
                                     Label {
                                         Layout.fillWidth: true
                                         text: iptvStreamItem.modelData.label
-                                        color: "#edf4ff"
+                                        color: "#ffffff"
                                         font.bold: true
                                         elide: Text.ElideRight
                                     }
                                     Label {
                                         Layout.fillWidth: true
                                         text: iptvStreamItem.modelData.detail
-                                        color: iptvStreamItem.modelData.failed ? "#e69b9b" : "#aeb8c6"
+                                        color: iptvStreamItem.modelData.failed ? "#e69b9b" : "#b7b7b7"
                                         font.pixelSize: 11
                                         elide: Text.ElideRight
                                     }
@@ -13739,16 +13983,16 @@ ApplicationWindow {
                                 Label {
                                     visible: iptvStreamItem.modelData.current
                                     text: t("player.current")
-                                    color: "#cfe1ff"
+                                    color: "#ffffff"
                                     font.pixelSize: 11
                                 }
                             }
                             background: Rectangle {
                                 radius: 9
-                                color: iptvStreamItem.modelData.current ? "#ad243f61"
-                                    : iptvStreamItem.down ? "#a030465e" : iptvStreamItem.hovered ? "#78223446" : "#12ffffff"
+                                color: iptvStreamItem.modelData.current ? "#ad3c3c3c"
+                                    : iptvStreamItem.down ? "#a0434343" : iptvStreamItem.hovered ? "#78313131" : "#12ffffff"
                                 border.width: iptvStreamItem.activeFocus ? 2 : 1
-                                border.color: iptvStreamItem.modelData.current ? "#638fca" : "#2affffff"
+                                border.color: iptvStreamItem.modelData.current ? "#8cffffff" : "#2affffff"
                             }
                             onClicked: {
                                 playerPage.selectIptvStream(modelData.id)
@@ -13787,22 +14031,22 @@ ApplicationWindow {
                                     Layout.preferredWidth: 20
                                     Layout.preferredHeight: 20
                                     radius: 10
-                                    color: "#78121a23"
-                                    border.color: subtitleOffItem.hovered ? "#7595b8" : "#4d6175"
+                                    color: "#78191919"
+                                    border.color: subtitleOffItem.hovered ? "#919191" : "#5e5e5e"
 
                                     Rectangle {
                                         anchors.centerIn: parent
                                         width: 8
                                         height: 2
                                         radius: 1
-                                        color: "#9fb0c3"
+                                        color: "#aeaeae"
                                     }
                                 }
 
                                 Label {
                                     Layout.fillWidth: true
                                     text: t("player.subtitleOff")
-                                    color: "#f4f7fb"
+                                    color: "#ffffff"
                                     font.pixelSize: 14
                                     elide: Text.ElideRight
                                     verticalAlignment: Text.AlignVCenter
@@ -13812,13 +14056,13 @@ ApplicationWindow {
                                     Layout.preferredWidth: 42
                                     Layout.preferredHeight: 22
                                     radius: 6
-                                    color: "#7818242f"
-                                    border.color: "#344a5e"
+                                    color: "#78222222"
+                                    border.color: "#474747"
 
                                     Label {
                                         anchors.centerIn: parent
                                         text: "OFF"
-                                        color: "#9eafc2"
+                                        color: "#adadad"
                                         font.pixelSize: 10
                                         font.bold: true
                                     }
@@ -13827,10 +14071,10 @@ ApplicationWindow {
 
                             background: Rectangle {
                                 radius: 9
-                                color: subtitleOffItem.down ? "#a030465e"
-                                    : subtitleOffItem.hovered ? "#78223446"
+                                color: subtitleOffItem.down ? "#a0434343"
+                                    : subtitleOffItem.hovered ? "#78313131"
                                     : "#12ffffff"
-                                border.color: subtitleOffItem.hovered ? "#557495" : "#2affffff"
+                                border.color: subtitleOffItem.hovered ? "#707070" : "#2affffff"
                             }
 
                             onClicked: {
@@ -13862,9 +14106,9 @@ ApplicationWindow {
                                     Layout.preferredWidth: 20
                                     Layout.preferredHeight: 20
                                     radius: 10
-                                    color: trackMenuItem.selectedTrack ? "#d14f86dc" : "#78121a23"
-                                    border.color: trackMenuItem.selectedTrack ? "#9bc1ff"
-                                        : trackMenuItem.hovered ? "#7595b8" : "#4d6175"
+                                    color: trackMenuItem.selectedTrack ? "#3fffffff" : "#78191919"
+                                    border.color: trackMenuItem.selectedTrack ? "#8cffffff"
+                                        : trackMenuItem.hovered ? "#919191" : "#5e5e5e"
 
                                     Rectangle {
                                         anchors.centerIn: parent
@@ -13879,7 +14123,7 @@ ApplicationWindow {
                                 Label {
                                     Layout.fillWidth: true
                                     text: trackMenuItem.trackTitle
-                                    color: "#f4f7fb"
+                                    color: "#ffffff"
                                     font.pixelSize: 14
                                     font.bold: trackMenuItem.selectedTrack
                                     elide: Text.ElideRight
@@ -13889,7 +14133,7 @@ ApplicationWindow {
                                 Label {
                                     visible: model.codec && model.codec.length > 0
                                     text: model.codec ? model.codec.toUpperCase() : ""
-                                    color: trackMenuItem.selectedTrack ? "#cfe1ff" : "#93a4b8"
+                                    color: trackMenuItem.selectedTrack ? "#ffffff" : "#a2a2a2"
                                     font.pixelSize: 10
                                     font.bold: true
                                     verticalAlignment: Text.AlignVCenter
@@ -13899,12 +14143,12 @@ ApplicationWindow {
                             background: Rectangle {
                                 radius: 9
                                 color: trackMenuItem.selectedTrack
-                                    ? trackMenuItem.down ? "#c42e5484" : trackMenuItem.hovered ? "#bd2d4c72" : "#ad243f61"
-                                    : trackMenuItem.down ? "#a030465e"
-                                    : trackMenuItem.hovered ? "#78223446" : "#12ffffff"
+                                    ? trackMenuItem.down ? "#c44f4f4f" : trackMenuItem.hovered ? "#bd484848" : "#ad3c3c3c"
+                                    : trackMenuItem.down ? "#a0434343"
+                                    : trackMenuItem.hovered ? "#78313131" : "#12ffffff"
                                 border.width: trackMenuItem.activeFocus ? 2 : 1
-                                border.color: trackMenuItem.selectedTrack ? "#638fca"
-                                    : trackMenuItem.activeFocus || trackMenuItem.hovered ? "#557495"
+                                border.color: trackMenuItem.selectedTrack ? "#8cffffff"
+                                    : trackMenuItem.activeFocus || trackMenuItem.hovered ? "#707070"
                                     : "#2affffff"
                             }
 
@@ -14007,8 +14251,8 @@ ApplicationWindow {
                 anchors.fill: parent
                 focus: true
                 radius: 10
-                color: "#f20b0f16"
-                border.color: "#667c8796"
+                color: "#f20f0f0f"
+                border.color: "#66868686"
                 clip: true
 
                 Keys.onPressed: function(event) {
@@ -14049,7 +14293,7 @@ ApplicationWindow {
                             MutedText {
                                 Layout.fillWidth: true
                                 text: appViewModel.iptvChannels.count + " " + t("iptv.channels")
-                                color: "#aeb8c6"
+                                color: "#b7b7b7"
                                 elide: Text.ElideRight
                             }
                         }
@@ -14071,8 +14315,8 @@ ApplicationWindow {
                             }
                             background: Rectangle {
                                 radius: 8
-                                color: closeIptvChannelsButton.down ? "#4f8cff" : closeIptvChannelsButton.hovered ? "#354253" : "#22313d"
-                                border.color: closeIptvChannelsButton.hovered ? "#6aa0ff" : "#405061"
+                                color: closeIptvChannelsButton.down ? "#4cffffff" : closeIptvChannelsButton.hovered ? "#404040" : "#2f2f2f"
+                                border.color: closeIptvChannelsButton.hovered ? "#8cffffff" : "#4e4e4e"
                             }
                             onClicked: playerPage.closeIptvChannelList()
                         }
@@ -14110,7 +14354,7 @@ ApplicationWindow {
                     Rectangle {
                         Layout.fillWidth: true
                         height: 1
-                        color: "#334b5563"
+                        color: "#33545454"
                     }
 
                     Item {
@@ -14144,8 +14388,8 @@ ApplicationWindow {
                                         Layout.preferredWidth: 38
                                         Layout.preferredHeight: 38
                                         radius: 19
-                                        color: iptvChannelItem.selectedChannel ? "#253857" : "#19232d"
-                                        border.color: iptvChannelItem.selectedChannel ? "#78aaff" : "#3b4857"
+                                        color: iptvChannelItem.selectedChannel ? "#363636" : "#222222"
+                                        border.color: iptvChannelItem.selectedChannel ? "#8cffffff" : "#464646"
                                         clip: true
 
                                         Image {
@@ -14162,14 +14406,14 @@ ApplicationWindow {
                                             anchors.centerIn: parent
                                             iconSize: 18
                                             running: iptvChannelItem.hasLogo && playerChannelLogoImage.status === Image.Loading
-                                            accentColor: "#78aaff"
+                                            accentColor: "#ffffff"
                                         }
 
                                         Label {
                                             anchors.centerIn: parent
                                             visible: !iptvChannelItem.hasLogo
                                             text: model.name && model.name.length > 0 ? model.name.charAt(0).toUpperCase() : "I"
-                                            color: "#f4f7fb"
+                                            color: "#ffffff"
                                             font.pixelSize: 15
                                             font.bold: true
                                         }
@@ -14182,7 +14426,7 @@ ApplicationWindow {
                                         Label {
                                             Layout.fillWidth: true
                                             text: model.name
-                                            color: "#f4f7fb"
+                                            color: "#ffffff"
                                             font.pixelSize: 14
                                             font.bold: iptvChannelItem.selectedChannel
                                             elide: Text.ElideRight
@@ -14196,7 +14440,7 @@ ApplicationWindow {
                                                     ? " · " + model.resolution : "")
                                                 + (model.streamCount > 1
                                                     ? " · " + t("iptv.streamCount").arg(model.streamCount) : "")
-                                            color: "#93a4b8"
+                                            color: "#a2a2a2"
                                             elide: Text.ElideRight
                                         }
                                     }
@@ -14204,7 +14448,7 @@ ApplicationWindow {
                                     Label {
                                         visible: iptvChannelItem.selectedChannel
                                         text: t("iptv.nowPlaying")
-                                        color: "#9fc5ff"
+                                        color: "#ffffff"
                                         font.pixelSize: 11
                                         font.bold: true
                                         verticalAlignment: Text.AlignVCenter
@@ -14213,13 +14457,13 @@ ApplicationWindow {
 
                                 background: Rectangle {
                                     radius: 8
-                                    color: iptvChannelItem.down ? "#34465a"
-                                        : iptvChannelItem.hovered ? "#263341"
-                                        : iptvChannelItem.selectedChannel ? "#253857"
-                                        : "#141b24"
-                                    border.color: iptvChannelItem.selectedChannel ? "#5d8ff2"
-                                        : iptvChannelItem.hovered ? "#4d6175"
-                                        : "#25313d"
+                                    color: iptvChannelItem.down ? "#444444"
+                                        : iptvChannelItem.hovered ? "#313131"
+                                        : iptvChannelItem.selectedChannel ? "#363636"
+                                        : "#1a1a1a"
+                                    border.color: iptvChannelItem.selectedChannel ? "#8cffffff"
+                                        : iptvChannelItem.hovered ? "#5e5e5e"
+                                        : "#2f2f2f"
                                 }
 
                                 onClicked: {
@@ -14237,7 +14481,7 @@ ApplicationWindow {
                             anchors.centerIn: parent
                             visible: appViewModel.iptvChannels.count === 0
                             text: t("iptv.noChannels")
-                            color: "#aeb8c6"
+                            color: "#b7b7b7"
                         }
                     }
                 }
@@ -14321,9 +14565,9 @@ ApplicationWindow {
                     id: playerTopControls
                     anchors.fill: parent
                     visible: !playerPage.traditionalLayout
-                    radius: 10
+                    radius: theme.panelRadius
                     color: playerPage.chromePanelColor
-                    border.color: "#44343b46"
+                    border.color: playerPage.chromeBorderColor
                     clip: true
 
                     HoverHandler {
@@ -14345,7 +14589,7 @@ ApplicationWindow {
                         BodyText {
                             Layout.fillWidth: true
                             text: playerPage.exitConfirmVisible ? t("dialog.exitPlaybackPrompt") : appViewModel.selectedItemName
-                            color: "#f4f7fb"
+                            color: "#ffffff"
                             elide: Text.ElideRight
                         }
 
@@ -14374,9 +14618,9 @@ ApplicationWindow {
                     id: traditionalPlayerControls
                     visible: playerPage.traditionalLayout
                     anchors.fill: parent
-                    radius: 5
-                    color: "#e31c2229"
-                    border.color: "#7a8290a0"
+                    radius: theme.controlRadius
+                    color: "#eb141417"
+                    border.color: playerPage.chromeBorderColor
 
                         HoverHandler {
                             onHoveredChanged: if (hovered) playerPage.revealControls()
@@ -14407,7 +14651,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     text: playerPage.exitConfirmVisible
                                         ? t("dialog.exitPlaybackPrompt") : appViewModel.selectedItemName
-                                    color: "#e9edf3"
+                                    color: "#ededed"
                                     font.pixelSize: 12
                                     elide: Text.ElideMiddle
                                     horizontalAlignment: Text.AlignHCenter
@@ -14417,7 +14661,7 @@ ApplicationWindow {
                                 MutedText {
                                     visible: !playerPage.exitConfirmVisible
                                     text: playerPage.playbackMetricsText()
-                                    color: "#bdc7d4"
+                                    color: "#c6c6c6"
                                     font.pixelSize: 10
                                     horizontalAlignment: Text.AlignRight
                                 }
@@ -14457,7 +14701,7 @@ ApplicationWindow {
 
                                 MutedText {
                                     text: playerPage.exitConfirmVisible ? "" : "1/1"
-                                    color: "#b3bdc9"
+                                    color: "#bcbcbc"
                                     font.pixelSize: 10
                                 }
 
@@ -14530,7 +14774,7 @@ ApplicationWindow {
                                     id: traditionalSpeedButton
                                     compact: true
                                     iconText: playerPage.speedLabel(mpvVideo.speed)
-                                    Accessible.name: t("player.currentSpeed").arg(playerPage.speedLabel(mpvVideo.speed))
+                                    Accessible.name: t("player.currentSpeed") + " " + playerPage.speedLabel(mpvVideo.speed)
                                     onClicked: {
                                         playerPage.openTrackMenu("speed", traditionalSpeedButton)
                                         playerPage.revealControls()
@@ -14566,12 +14810,13 @@ ApplicationWindow {
 
                                 MutedText {
                                     text: t("player.volume")
-                                    color: "#b3bdc9"
+                                    color: "#bcbcbc"
                                     font.pixelSize: 10
                                 }
 
-                                Slider {
+                                ModernSlider {
                                     id: traditionalVolumeSlider
+                                    onMedia: true
                                     Layout.preferredWidth: 62
                                     from: 0
                                     to: 100
@@ -14586,12 +14831,13 @@ ApplicationWindow {
 
                                 MutedText {
                                     text: playerPage.formatTime(playerPage.displayedPlaybackPosition)
-                                    color: "#d5dce6"
+                                    color: "#dbdbdb"
                                     font.pixelSize: 10
                                 }
 
-                                Slider {
+                                ModernSlider {
                                     id: traditionalProgressSlider
+                                    onMedia: true
                                     Layout.fillWidth: true
                                     implicitHeight: 16
                                     from: 0
@@ -14609,7 +14855,7 @@ ApplicationWindow {
 
                                 MutedText {
                                     text: "-" + playerPage.formatTime(Math.max(0, mpvVideo.duration - playerPage.displayedPlaybackPosition))
-                                    color: "#d5dce6"
+                                    color: "#dbdbdb"
                                     font.pixelSize: 10
                                 }
                             }
@@ -14682,9 +14928,9 @@ ApplicationWindow {
                 Rectangle {
                     id: playerBottomControls
                     anchors.fill: parent
-                    radius: 10
+                    radius: theme.panelRadius
                     color: playerPage.chromePanelColor
-                    border.color: "#44343b46"
+                    border.color: playerPage.chromeBorderColor
                     clip: true
 
                     HoverHandler {
@@ -14716,7 +14962,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         text: playerPage.exitConfirmVisible
                             ? t("dialog.exitPlaybackPrompt") : appViewModel.selectedItemName
-                        color: "#f4f7fb"
+                        color: "#ffffff"
                         elide: Text.ElideRight
                         horizontalAlignment: Text.AlignHCenter
                     }
@@ -14724,7 +14970,7 @@ ApplicationWindow {
                     MutedText {
                         visible: !playerPage.exitConfirmVisible
                         text: playerPage.playbackMetricsText()
-                        color: "#c7d0dd"
+                        color: "#cfcfcf"
                         font.pixelSize: 11
                         horizontalAlignment: Text.AlignRight
                     }
@@ -14761,11 +15007,12 @@ ApplicationWindow {
 
                     MutedText {
                         text: playerPage.formatTime(playerPage.displayedPlaybackPosition)
-                        color: "#c7d0dd"
+                        color: "#cfcfcf"
                     }
 
-                    Slider {
+                    ModernSlider {
                         id: progressSlider
+                        onMedia: true
                         Layout.fillWidth: true
                         from: 0
                         to: Math.max(1, mpvVideo.duration)
@@ -14782,7 +15029,7 @@ ApplicationWindow {
 
                     MutedText {
                         text: playerPage.formatTime(mpvVideo.duration)
-                        color: "#c7d0dd"
+                        color: "#cfcfcf"
                     }
                 }
 
@@ -14829,7 +15076,7 @@ ApplicationWindow {
                         id: speedButton
                         iconText: playerPage.speedLabel(mpvVideo.speed)
                         text: t("player.speed")
-                        Accessible.name: t("player.currentSpeed").arg(playerPage.speedLabel(mpvVideo.speed))
+                        Accessible.name: t("player.currentSpeed") + " " + playerPage.speedLabel(mpvVideo.speed)
                         onClicked: {
                             playerPage.openTrackMenu("speed", speedButton)
                             playerPage.revealControls()
@@ -14910,11 +15157,12 @@ ApplicationWindow {
 
                     BodyText {
                         text: t("player.volume")
-                        color: "#f4f7fb"
+                        color: "#ffffff"
                     }
 
-                    Slider {
+                    ModernSlider {
                         Layout.preferredWidth: 130
+                        onMedia: true
                         from: 0
                         to: 100
                         value: mpvVideo.volume
@@ -18918,6 +19166,10 @@ ApplicationWindow {
         property bool updateDialogShown: false
         // Selected settings category shown in the right-hand panel.
         property int currentCategory: 0
+        onCurrentCategoryChanged: {
+            settingsFlick.cancelFlick()
+            settingsFlick.contentY = settingsFlick.originY
+        }
 
         // One entry per left-nav item; `groups` lists the SettingsGroup ids
         // that make up the category's right-hand content, in display order.
@@ -19003,10 +19255,10 @@ ApplicationWindow {
 
             Rectangle {
                 Layout.fillHeight: true
-                Layout.preferredWidth: 190
+                Layout.preferredWidth: Math.max(184, Math.min(232, settingsPage.width * 0.20))
                 Layout.topMargin: 2
                 Layout.bottomMargin: 2
-                radius: 12
+                radius: theme.panelRadius
                 color: theme.surface
                 border.color: theme.border
 
@@ -19022,18 +19274,8 @@ ApplicationWindow {
                     y: target ? target.y + settingsNavColumn.y : 0
                     width: target ? target.width : 0
                     height: target ? target.height : 0
-                    radius: 8
-                    color: root.withAlpha(theme.primary, darkTheme ? 0.18 : 0.10)
-
-                    // Accent tick on the selected item's left edge.
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 3
-                        height: 18
-                        radius: 1.5
-                        color: theme.primary
-                    }
+                    radius: theme.controlRadius
+                    color: theme.actionFill
 
                     Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
                 }
@@ -19041,8 +19283,8 @@ ApplicationWindow {
                 ColumnLayout {
                     id: settingsNavColumn
                     anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 2
+                    anchors.margins: 10
+                    spacing: 4
                     // The row that currently owns the selection plate.
                     property Item selectedItem: null
 
@@ -19056,7 +19298,9 @@ ApplicationWindow {
                             readonly property bool selected: settingsPage.currentCategory === index
 
                             Layout.fillWidth: true
-                            implicitHeight: 40
+                            implicitHeight: 44
+                            leftPadding: 14
+                            rightPadding: 12
                             hoverEnabled: true
                             Accessible.name: modelData.title
                             onClicked: settingsPage.currentCategory = index
@@ -19065,8 +19309,8 @@ ApplicationWindow {
 
                             contentItem: Label {
                                 text: settingsNavButton.modelData.title
-                                color: settingsNavButton.selected ? theme.primary : theme.text
-                                font.pixelSize: 13
+                                color: settingsNavButton.selected ? "white" : theme.text
+                                font.pixelSize: 14
                                 font.bold: settingsNavButton.selected
                                 verticalAlignment: Text.AlignVCenter
                                 elide: Text.ElideRight
@@ -19076,9 +19320,11 @@ ApplicationWindow {
                                 // Hover only; the selection itself is the sliding plate below.
                                 // Opacity is animated rather than color so the fade cannot ramp
                                 // through black the way a "transparent" resting color would.
-                                radius: 8
-                                color: theme.elevatedHover
-                                opacity: settingsNavButton.hovered && !settingsNavButton.selected ? 1 : 0
+                                radius: theme.controlRadius
+                                color: settingsNavButton.selected ? "transparent" : theme.elevatedHover
+                                border.width: settingsNavButton.visualFocus ? 2 : 0
+                                border.color: settingsNavButton.selected ? "white" : theme.primary
+                                opacity: settingsNavButton.visualFocus || (settingsNavButton.hovered && !settingsNavButton.selected) ? 1 : 0
 
                                 Behavior on opacity { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
                             }
@@ -19089,27 +19335,27 @@ ApplicationWindow {
                 }
             }
 
-            // Right-hand content panel. Only the selected category's groups are
-            // instantiated, so hidden categories cost nothing.
+            // Keep scrollbars clear of the controls at the right edge.
             Flickable {
                 id: settingsFlick
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 contentWidth: width
-                contentHeight: settingsColumn.implicitHeight
+                contentHeight: settingsColumn.implicitHeight + 16
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                 clip: true
 
                 ColumnLayout {
                     id: settingsColumn
-                    width: settingsFlick.width
-                    spacing: 18
+                    width: Math.max(0, settingsFlick.width - 14)
+                    spacing: 12
 
-                    Label {
+                    SectionHeader {
                         Layout.fillWidth: true
-                        text: settingsPage.categories[settingsPage.currentCategory].title
-                        color: theme.text
-                        font.pixelSize: 20
-                        font.bold: true
+                        Layout.leftMargin: 14
+                        Layout.topMargin: 8
+                        title: settingsPage.categories[settingsPage.currentCategory].title
                     }
 
                     Repeater {
@@ -19238,7 +19484,7 @@ ApplicationWindow {
                         Layout.preferredWidth: 220
                         spacing: 8
 
-                        Slider {
+                        ModernSlider {
                             id: serviceCardSizeSlider
                             Layout.fillWidth: true
                             from: 50
@@ -19823,7 +20069,14 @@ ApplicationWindow {
             id: groupColumn
             anchors.fill: parent
             anchors.margins: 14
-            spacing: 14
+            spacing: 16
+
+            Rectangle {
+                visible: settingsGroup.showTitle
+                Layout.fillWidth: true
+                implicitHeight: 1
+                color: theme.border
+            }
 
             Label {
                 Layout.fillWidth: true
@@ -19845,6 +20098,7 @@ ApplicationWindow {
         BodyText {
             Layout.fillWidth: true
             text: label
+            wrapMode: Text.Wrap
         }
     }
 
@@ -19861,9 +20115,8 @@ ApplicationWindow {
 
         Layout.preferredWidth: 220
         Layout.preferredHeight: 40
-        radius: 8
-        color: theme.input
-        border.color: theme.border
+        radius: theme.controlRadius
+        color: root.withAlpha(theme.text, darkTheme ? 0.09 : 0.065)
 
         // Declared ahead of the segments so it paints under their labels: a segment is
         // transparent unless it is hovered, which is what lets the thumb show through.
@@ -19875,8 +20128,8 @@ ApplicationWindow {
             y: target ? target.y + segmentedRow.y : 0
             width: target ? target.width : 0
             height: target ? target.height : 0
-            radius: 6
-            color: theme.primary
+            radius: theme.controlRadius - 3
+            color: theme.actionFill
 
             Behavior on x { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
         }
@@ -19928,9 +20181,11 @@ ApplicationWindow {
                     }
 
                     background: Rectangle {
-                        radius: 6
-                        color: theme.elevatedHover
-                        opacity: segmentButton.hovered && !segmentButton.selected ? 1 : 0
+                        radius: theme.controlRadius - 3
+                        color: segmentButton.selected ? "transparent" : theme.elevatedHover
+                        border.width: segmentButton.visualFocus ? 2 : 0
+                        border.color: segmentButton.selected ? "white" : theme.primary
+                        opacity: segmentButton.visualFocus || (segmentButton.hovered && !segmentButton.selected) ? 1 : 0
 
                         Behavior on opacity { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
                     }
@@ -19939,73 +20194,17 @@ ApplicationWindow {
         }
     }
 
-    component HomeLayoutSelector: Rectangle {
-        id: homeLayoutSelector
+    component HomeLayoutSelector: OptionSegmentedControl {
         property string selectedLayout: "trendy"
         property string trendyLabel: t("option.homeTrendy")
         property string traditionalLabel: t("option.homeTraditional")
         signal layoutChosen(string value)
 
-        Layout.preferredWidth: 220
-        Layout.preferredHeight: 40
-        radius: 8
-        color: theme.input
-        border.color: theme.border
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.margins: 3
-            spacing: 3
-
-            Button {
-                id: trendyHomeLayoutButton
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                text: homeLayoutSelector.trendyLabel
-                onClicked: homeLayoutSelector.layoutChosen("trendy")
-
-                contentItem: Label {
-                    text: trendyHomeLayoutButton.text
-                    color: homeLayoutSelector.selectedLayout === "trendy"
-                        ? "#ffffff" : theme.text
-                    font.pixelSize: 13
-                    font.bold: homeLayoutSelector.selectedLayout === "trendy"
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-
-                background: Rectangle {
-                    radius: 6
-                    color: homeLayoutSelector.selectedLayout === "trendy"
-                        ? theme.primary
-                        : trendyHomeLayoutButton.hovered ? theme.elevatedHover : "transparent"
-                }
-            }
-
-            Button {
-                id: traditionalHomeLayoutButton
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                text: homeLayoutSelector.traditionalLabel
-                onClicked: homeLayoutSelector.layoutChosen("traditional")
-
-                contentItem: Label {
-                    text: traditionalHomeLayoutButton.text
-                    color: homeLayoutSelector.selectedLayout === "traditional"
-                        ? "#ffffff" : theme.text
-                    font.pixelSize: 13
-                    font.bold: homeLayoutSelector.selectedLayout === "traditional"
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-
-                background: Rectangle {
-                    radius: 6
-                    color: homeLayoutSelector.selectedLayout === "traditional"
-                        ? theme.primary
-                        : traditionalHomeLayoutButton.hovered ? theme.elevatedHover : "transparent"
-                }
-            }
-        }
+        options: [
+            { label: trendyLabel, value: "trendy" },
+            { label: traditionalLabel, value: "traditional" }
+        ]
+        selectedValue: selectedLayout
+        onChosen: function(value) { layoutChosen(value) }
     }
 }
