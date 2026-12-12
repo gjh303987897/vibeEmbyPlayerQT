@@ -3322,8 +3322,10 @@ ApplicationWindow {
                     property real privacyBadgeWidth: 76
 
                     Label {
-                        Layout.maximumWidth: Math.max(0, pageTitleRow.width
-                            - (privacyModeBadge.visible ? pageTitleRow.privacyBadgeWidth + pageTitleRow.spacing : 0))
+                        // Let the row reserve space for the badge before eliding the title.
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.maximumWidth: implicitWidth
                         text: appViewModel.currentView === "settings" ? t("settings.title")
                             : appViewModel.currentView === "history" ? t("history.title")
                             : appViewModel.currentView === "globalHistory" ? t("globalHistory.title")
@@ -3346,6 +3348,7 @@ ApplicationWindow {
                         visible: appViewModel.currentView === "services" && appViewModel.privacyMode
                         Layout.preferredHeight: 24
                         Layout.preferredWidth: pageTitleRow.privacyBadgeWidth
+                        Layout.minimumWidth: pageTitleRow.privacyBadgeWidth
                         radius: 8
                         color: theme.primary
                         border.color: theme.primary
@@ -12598,6 +12601,7 @@ ApplicationWindow {
             }
 
             RowLayout {
+                id: audioContentRow
                 anchors.fill: parent
                 anchors.leftMargin: Math.max(22, Math.min(42, audioPlayerSurface.width * 0.04))
                 anchors.rightMargin: Math.max(22, Math.min(42, audioPlayerSurface.width * 0.04))
@@ -12607,8 +12611,11 @@ ApplicationWindow {
 
                 ColumnLayout {
                     id: audioNowPlaying
-                    readonly property real artworkSize: Math.min(300, Math.max(210, width * 0.42), height * 0.48)
-                    Layout.preferredWidth: Math.min(680, Math.max(510, parent.width * 0.57))
+                    // Use the anchored viewport, independent of the cover's own size hints.
+                    readonly property real columnWidth: Math.min(680, Math.max(510, audioContentRow.width * 0.57))
+                    readonly property real artworkSize: Math.max(0, Math.min(300,
+                        Math.max(210, columnWidth * 0.42), audioContentRow.height * 0.48))
+                    Layout.preferredWidth: columnWidth
                     Layout.fillHeight: true
                     spacing: 16
 
@@ -12617,7 +12624,7 @@ ApplicationWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignHCenter
-                        spacing: Math.max(22, width * 0.04)
+                        spacing: Math.max(22, audioNowPlaying.columnWidth * 0.04)
 
                         ColumnLayout {
                             Layout.fillWidth: true
