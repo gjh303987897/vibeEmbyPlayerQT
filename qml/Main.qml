@@ -38,11 +38,11 @@ ApplicationWindow {
     // themeApplyPalette in Component.onCompleted breaks the initializer binding.
     readonly property bool vmDarkTheme: appViewModel.effectiveTheme !== "light"
     property bool darkTheme: appViewModel.effectiveTheme !== "light"
-    property bool useTraditionalMediaHome: appViewModel.currentView === "home"
-        && ((appViewModel.serviceType === "Emby"
+    readonly property bool traditionalHomeSelected: (appViewModel.serviceType === "Emby"
                 && appViewModel.embyHomeLayout === "traditional")
             || (appViewModel.serviceType === "Jellyfin"
-                && appViewModel.jellyfinHomeLayout === "traditional"))
+                && appViewModel.jellyfinHomeLayout === "traditional")
+    property bool useTraditionalMediaHome: appViewModel.currentView === "home" && traditionalHomeSelected
     property bool useTraditionalPlayer: appViewModel.playerLayout === "traditional"
     property bool immersiveMediaHome: appViewModel.currentView === "home"
         && !root.useTraditionalMediaHome
@@ -145,6 +145,10 @@ ApplicationWindow {
         readonly property int panelRadius: 18
         readonly property int headingSize: 24
         readonly property color actionFill: darkTheme ? "#0966CF" : "#0062CC"
+        readonly property color mediaAccent: "#FFAA45"
+        readonly property color mediaInk: "#271707"
+        readonly property color mediaFocus: darkTheme ? mediaAccent : "#AC5000"
+        readonly property int mediaGutter: Math.round(Math.min(68, Math.max(32, root.width * 0.038)))
         property color bg: dark.bg
         property color surface: dark.surface
         property color elevated: dark.elevated
@@ -5110,7 +5114,7 @@ ApplicationWindow {
 
                 Item {
                     id: homePage
-                    property bool trendyLayout: !root.useTraditionalMediaHome
+                    readonly property bool trendyLayout: !root.traditionalHomeSelected
                     property var featuredModel: appViewModel.recommendedItems.count > 0
                         ? appViewModel.recommendedItems : appViewModel.continueItems
                     property bool showingRecommendations: appViewModel.recommendedItems.count > 0
@@ -5291,8 +5295,8 @@ ApplicationWindow {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.top: parent.top
-                                height: Math.max(420, Math.min(600, homePage.height * 0.70))
-                                color: theme.surface
+                                height: homePage.featuredCount === 0 ? 218 : Math.max(346, Math.min(620, homePage.height * 0.58))
+                                color: "#1B1C21"
                                 clip: true
 
                                 ListView {
@@ -5302,7 +5306,7 @@ ApplicationWindow {
                                     interactive: false
                                     model: homePage.featuredModel
                                     currentIndex: homePage.featuredIndex
-                                    cacheBuffer: width
+                                    cacheBuffer: Math.round(width / 2)
                                     reuseItems: true
                                     pixelAligned: true
                                     onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Beginning)
@@ -5313,6 +5317,7 @@ ApplicationWindow {
 
                                         Image {
                                             anchors.fill: parent
+                                            sourceSize.width: 1920
                                             source: model.backdropImageUrl.length > 0
                                                 ? model.backdropImageUrl : model.continueImageUrl
                                             fillMode: Image.PreserveAspectCrop
@@ -5324,19 +5329,19 @@ ApplicationWindow {
                                             anchors.fill: parent
                                             gradient: Gradient {
                                                 orientation: Gradient.Horizontal
-                                                GradientStop { position: 0.0; color: "#eb0a0a0c" }
-                                                GradientStop { position: 0.46; color: "#730a0a0c" }
-                                                GradientStop { position: 1.0; color: "#1a0a0a0c" }
+                                                GradientStop { position: 0.0; color: "#f20c0d11" }
+                                                GradientStop { position: 0.43; color: "#990c0d11" }
+                                                GradientStop { position: 1.0; color: "#000c0d11" }
                                             }
                                         }
 
                                         Rectangle {
                                             anchors.fill: parent
                                             gradient: Gradient {
-                                                GradientStop { position: 0.0; color: "#590a0a0c" }
+                                                GradientStop { position: 0.0; color: "#660c0d11" }
                                                 GradientStop { position: 0.55; color: "#0d0a0a0c" }
                                                 // Keep the white captions on a dark scrim even in light mode.
-                                                GradientStop { position: 0.87; color: "#c00a0a0c" }
+                                                GradientStop { position: 0.84; color: "#ac0c0d11" }
                                                 GradientStop { position: 1.0; color: theme.bg }
                                             }
                                         }
@@ -5344,20 +5349,20 @@ ApplicationWindow {
                                         ColumnLayout {
                                             anchors.left: parent.left
                                             anchors.bottom: parent.bottom
-                                            anchors.leftMargin: Math.max(34, parent.width * 0.055)
-                                            anchors.bottomMargin: 48
-                                            width: Math.min(650, parent.width * 0.58)
-                                            spacing: 12
+                                            anchors.leftMargin: theme.mediaGutter
+                                            anchors.bottomMargin: 40
+                                            width: Math.min(600, parent.width * 0.50)
+                                            spacing: homeHero.height < 410 ? 8 : 12
 
                                             Label {
                                                 Layout.fillWidth: true
                                                 text: model.seriesName.length > 0 ? model.seriesName : model.name
                                                 color: "#ffffff"
-                                                font.pixelSize: Math.round(Math.max(34, Math.min(48, homeHero.width * 0.036)))
+                                                font.pixelSize: Math.round(Math.max(36, Math.min(56, homeHero.width * 0.041)))
                                                 font.bold: true
                                                 font.letterSpacing: -0.6
                                                 wrapMode: Text.WordWrap
-                                                maximumLineCount: 2
+                                                maximumLineCount: homeHero.height < 480 ? 1 : 2
                                                 elide: Text.ElideRight
                                             }
 
@@ -5379,7 +5384,7 @@ ApplicationWindow {
                                                 Label {
                                                     visible: model.communityRating.length > 0
                                                     text: "★ " + model.communityRating
-                                                    color: "#ffcf66"
+                                                    color: theme.mediaAccent
                                                     font.pixelSize: 14
                                                     font.bold: true
                                                 }
@@ -5422,18 +5427,17 @@ ApplicationWindow {
                                                 Layout.fillWidth: true
                                                 visible: model.overview.length > 0
                                                 text: model.overview
-                                                color: "#d4d9e0"
+                                                color: "#E0E1E5"
                                                 font.pixelSize: 14
                                                 lineHeight: 1.18
                                                 wrapMode: Text.WordWrap
-                                                maximumLineCount: 3
+                                                maximumLineCount: homeHero.height < 480 ? 2 : 3
                                                 elide: Text.ElideRight
                                             }
 
-                                            HeroPlayButton {
+                                            MediaActionButton {
                                                 Layout.topMargin: 6
-                                                text: t(homePage.showingRecommendations
-                                                    ? "action.play" : "action.continue")
+                                                text: t("action.viewDetails")
                                                 onClicked: {
                                                     if (homePage.showingRecommendations) {
                                                         appViewModel.openRecommendedItem(index)
@@ -5450,8 +5454,8 @@ ApplicationWindow {
                                     anchors.left: parent.left
                                     anchors.right: parent.right
                                     anchors.top: parent.top
-                                    anchors.leftMargin: 24
-                                    anchors.rightMargin: 24
+                                    anchors.leftMargin: theme.mediaGutter
+                                    anchors.rightMargin: theme.mediaGutter
                                     height: 82
                                     spacing: 16
 
@@ -5475,19 +5479,12 @@ ApplicationWindow {
                                                 Layout.alignment: Qt.AlignVCenter
                                             }
 
-                                            Rectangle {
+                                            ServiceTypeIcon {
                                                 Layout.preferredWidth: 26
                                                 Layout.preferredHeight: 26
-                                                radius: 13
-                                                color: root.serviceAccentColor(appViewModel.serviceType)
-
-                                                Label {
-                                                    anchors.centerIn: parent
-                                                    text: "▶"
-                                                    color: "#ffffff"
-                                                    font.pixelSize: 11
-                                                    font.bold: true
-                                                }
+                                                serviceType: appViewModel.serviceType
+                                                markMode: true
+                                                glyphRatio: 0.95
                                             }
 
                                             Label {
@@ -5502,10 +5499,10 @@ ApplicationWindow {
 
                                         background: Rectangle {
                                             radius: height / 2
-                                            color: serverHomeButton.down ? "#52ffffff"
-                                                : serverHomeButton.hovered ? "#3dffffff" : "#26ffffff"
+                                            color: serverHomeButton.down ? "#dc141417"
+                                                : serverHomeButton.hovered ? "#bc303035" : "#98141417"
                                             border.width: 1
-                                            border.color: "#26ffffff"
+                                            border.color: serverHomeButton.visualFocus ? theme.mediaAccent : "#30ffffff"
                                             Behavior on color { ColorAnimation { duration: 120 } }
                                         }
 
@@ -5546,7 +5543,7 @@ ApplicationWindow {
                                     HeroToolbarButton {
                                         id: homeSearchButton
                                         visible: appViewModel.serverSearchAvailable
-                                        iconText: "\uD83D\uDD0D"
+                                        searchIcon: true
                                         text: t("search.action")
                                         ToolTip.visible: hovered
                                         ToolTip.text: t("search.action")
@@ -5566,9 +5563,10 @@ ApplicationWindow {
                                 }
 
                                 Row {
-                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: theme.mediaGutter
                                     anchors.bottom: parent.bottom
-                                    anchors.bottomMargin: 22
+                                    anchors.bottomMargin: 55
                                     spacing: 8
                                     visible: homePage.featuredCount > 1
 
@@ -5579,13 +5577,13 @@ ApplicationWindow {
                                             width: index === homePage.featuredIndex ? 22 : 6
                                             height: 6
                                             radius: 3
-                                            color: index === homePage.featuredIndex ? "#ffffff" : "#5cffffff"
+                                            color: index === homePage.featuredIndex ? theme.mediaAccent : "#aaffffff"
 
                                             Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
                                             MouseArea {
                                                 anchors.fill: parent
-                                                anchors.margins: -5
+                                                anchors.margins: -4
                                                 onClicked: homePage.featuredIndex = index
                                             }
                                         }
@@ -5619,10 +5617,10 @@ ApplicationWindow {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.top: homeHero.bottom
-                                anchors.leftMargin: 26
-                                anchors.rightMargin: 26
-                                topPadding: 12
-                                spacing: 30
+                                anchors.leftMargin: theme.mediaGutter
+                                anchors.rightMargin: theme.mediaGutter
+                                topPadding: 4
+                                spacing: 24
 
                                 Column {
                                     width: parent.width
@@ -5636,7 +5634,7 @@ ApplicationWindow {
                                             Layout.fillWidth: true
                                             text: t("section.continueWatching")
                                             color: theme.text
-                                            font.pixelSize: 22
+                                            font.pixelSize: 23
                                             font.bold: true
                                             font.letterSpacing: -0.3
                                         }
@@ -5651,8 +5649,11 @@ ApplicationWindow {
 
                                     Item {
                                         id: continueRail
+                                        readonly property int columns: Math.max(1, Math.round((width + 16) / 276))
+                                        readonly property real cardWidth: (width + 16) / columns - 16
+                                        readonly property int cardHeight: Math.round(cardWidth * 9 / 16) + 52
                                         width: parent.width
-                                        height: appViewModel.continueItems.count > 0 ? 208 : 54
+                                        height: appViewModel.continueItems.count > 0 ? cardHeight + 6 : 36
 
                                         function maxContentX() {
                                             return Math.max(0, continueList.contentWidth - continueList.width)
@@ -5671,20 +5672,21 @@ ApplicationWindow {
                                             boundsBehavior: Flickable.StopAtBounds
                                             spacing: 16
                                             model: appViewModel.continueItems
-                                            cacheBuffer: 1000
+                                            cacheBuffer: continueRail.cardWidth
                                             reuseItems: true
                                             pixelAligned: true
 
                                             delegate: ContinueWatchingCard {
                                                 id: continueRailCard
-                                                width: Math.min(306, Math.max(252, continueList.width * 0.28))
-                                                height: 204
+                                                width: continueRail.cardWidth
+                                                height: continueRail.cardHeight
                                                 title: model.name.length > 0 ? model.name : model.seriesName
                                                 seriesName: model.itemType === "Episode" ? model.seriesName : ""
                                                 seasonEpisode: appViewModel.formatSeasonEpisode(
                                                     model.parentIndexNumber, model.indexNumber)
                                                 progressText: appViewModel.formatContinueProgress(model.playedPercentage)
-                                                imageUrl: model.continueImageUrl
+                                                metadata: [model.productionYear, model.runTime].filter(Boolean).join(" · ")
+                                                imageUrl: model.imageUrl
                                                 backdropUrl: model.backdropImageUrl
                                                 progress: model.playedPercentage
                                                 onActivated: root.openMediaCardFromCard(
@@ -5755,30 +5757,19 @@ ApplicationWindow {
                                         width: parent.width
                                         height: 34
 
-                                        ColumnLayout {
+                                        Label {
                                             Layout.fillWidth: true
-                                            spacing: 1
-
-                                            Label {
-                                                Layout.fillWidth: true
-                                                text: t("section.libraries")
-                                                color: theme.text
-                                                font.pixelSize: 22
-                                                font.bold: true
-                                            }
-
-                                            MutedText {
-                                                Layout.fillWidth: true
-                                                text: t("section.librariesSubtitle")
-                                                elide: Text.ElideRight
-                                            }
+                                            text: t("section.libraries")
+                                            color: theme.text
+                                            font.pixelSize: 23
+                                            font.bold: true
                                         }
                                     }
 
                                     ListView {
                                         id: libraryGrid
                                         width: parent.width
-                                        height: 194
+                                        height: Math.round(continueRail.cardWidth * 9 / 16) + 42
                                         clip: true
                                         orientation: ListView.Horizontal
                                         boundsBehavior: Flickable.StopAtBounds
@@ -5786,11 +5777,9 @@ ApplicationWindow {
                                         model: appViewModel.libraries
 
                                         delegate: LibraryCard {
-                                            width: Math.min(286, Math.max(236, libraryGrid.width * 0.26))
-                                            height: 190
+                                            width: continueRail.cardWidth
+                                            height: libraryGrid.height - 6
                                             name: model.name
-                                            subtitle: model.collectionType.length > 0
-                                                ? model.collectionType : model.itemType
                                             imageUrl: model.imageUrl
                                             itemCount: model.childCount
                                             onActivated: appViewModel.openLibrary(index)
@@ -5859,10 +5848,10 @@ ApplicationWindow {
                         anchors.fill: parent
                         clip: true
                         model: appViewModel.items
-                        cellWidth: Math.max(172, width / Math.max(1, Math.floor(width / 186)))
-                        cellHeight: 292
+                        cellWidth: width / Math.max(1, Math.round(width / 188))
+                        cellHeight: Math.round((cellWidth - 16) * 1.5) + 68
                         opacity: libraryPage.showInitialLoading ? 0.24 : 1
-                        cacheBuffer: cellHeight * 3
+                        cacheBuffer: cellHeight
                         reuseItems: true
                         pixelAligned: true
 
@@ -5875,8 +5864,8 @@ ApplicationWindow {
                         }
 
                         delegate: MediaPoster {
-                            width: itemGrid.cellWidth - 14
-                            height: 278
+                            width: itemGrid.cellWidth - 16
+                            height: itemGrid.cellHeight - 16
                             title: model.name
                             subtitle: model.productionYear.length > 0 ? model.productionYear + " · " + model.itemType : model.itemType
                             imageUrl: model.imageUrl
@@ -5953,10 +5942,10 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 clip: true
                                 model: appViewModel.serverSearchResults
-                                cellWidth: Math.max(172, width / Math.max(1, Math.floor(width / 186)))
-                                cellHeight: 292
+                                cellWidth: width / Math.max(1, Math.round(width / 188))
+                                cellHeight: Math.round((cellWidth - 16) * 1.5) + 68
                                 opacity: serverSearchPage.showInitialLoading ? 0.24 : 1
-                                cacheBuffer: cellHeight * 3
+                                cacheBuffer: cellHeight
                                 reuseItems: true
                                 pixelAligned: true
 
@@ -5969,8 +5958,8 @@ ApplicationWindow {
                                 }
 
                                 delegate: MediaPoster {
-                                    width: serverSearchGrid.cellWidth - 14
-                                    height: 278
+                                    width: serverSearchGrid.cellWidth - 16
+                                    height: serverSearchGrid.cellHeight - 16
                                     title: model.name
                                     subtitle: model.itemType === "Episode" && model.seriesName.length > 0
                                         ? model.seriesName + (appViewModel.formatSeasonEpisode(model.parentIndexNumber, model.indexNumber).length > 0
@@ -5996,10 +5985,10 @@ ApplicationWindow {
                                     color: root.withAlpha(theme.primary, darkTheme ? 0.20 : 0.12)
                                     border.color: root.withAlpha(theme.primary, 0.42)
 
-                                    Label {
+                                    SearchGlyph {
                                         anchors.centerIn: parent
-                                        text: "\uD83D\uDD0D"
-                                        font.pixelSize: 25
+                                        iconColor: theme.primary
+                                        scale: 1.4
                                     }
                                 }
 
@@ -6409,9 +6398,36 @@ ApplicationWindow {
         }
     }
 
+    component SearchGlyph: Item {
+        property color iconColor: "#ffffff"
+        implicitWidth: 18
+        implicitHeight: 18
+
+        Rectangle {
+            width: 14
+            height: 14
+            radius: 7
+            color: "transparent"
+            border.width: 2
+            border.color: parent.iconColor
+        }
+        Rectangle {
+            x: 11
+            y: 10
+            width: 8
+            height: 2
+            radius: 1
+            color: parent.iconColor
+            transformOrigin: Item.Left
+            rotation: 45
+            antialiasing: true
+        }
+    }
+
     component HeroToolbarButton: Button {
         id: heroToolbarButton
         property string iconText: ""
+        property bool searchIcon: false
 
         implicitHeight: 46
         leftPadding: 14
@@ -6422,7 +6438,13 @@ ApplicationWindow {
         contentItem: RowLayout {
             spacing: 8
 
+            SearchGlyph {
+                visible: heroToolbarButton.searchIcon
+                Layout.alignment: Qt.AlignVCenter
+            }
+
             Label {
+                visible: !heroToolbarButton.searchIcon
                 text: heroToolbarButton.iconText
                 color: "#ffffff"
                 font.pixelSize: 16
@@ -6453,60 +6475,33 @@ ApplicationWindow {
         }
     }
 
-    // Apple TV-style primary action on artwork: solid white pill, dark label.
-    component HeroPlayButton: Button {
-        id: heroPlayButton
-        implicitHeight: 44
-        leftPadding: 22
+    component MediaActionButton: Button {
+        id: mediaAction
+        implicitHeight: 46
+        leftPadding: 24
         rightPadding: 24
         hoverEnabled: true
-        font.pixelSize: 15
+        font.pixelSize: 16
         font.bold: true
-        scale: down ? 0.97 : hovered ? 1.03 : 1
+        opacity: enabled ? 1 : 0.6
+        scale: down ? 0.98 : hovered ? 1.02 : 1
         Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
-        contentItem: RowLayout {
-            spacing: 10
-
-            Canvas {
-                Layout.preferredWidth: 12
-                Layout.preferredHeight: 14
-                Layout.alignment: Qt.AlignVCenter
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.reset()
-                    ctx.fillStyle = "#111114"
-                    ctx.beginPath()
-                    ctx.moveTo(1, 0.5)
-                    ctx.lineTo(width - 0.5, height / 2)
-                    ctx.lineTo(1, height - 0.5)
-                    ctx.closePath()
-                    ctx.fill()
-                }
-            }
-
-            Label {
-                text: heroPlayButton.text
-                color: "#111114"
-                font: heroPlayButton.font
-                elide: Text.ElideRight
-                Layout.alignment: Qt.AlignVCenter
-            }
+        contentItem: Label {
+            text: mediaAction.text
+            color: theme.mediaInk
+            font: mediaAction.font
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
         }
 
         background: Rectangle {
-            radius: height / 2
-            border.width: heroPlayButton.visualFocus ? 2 : 0
-            border.color: theme.primary
-            color: heroPlayButton.down ? "#d9d9de" : heroPlayButton.hovered ? "#ffffff" : "#f2f2f5"
-            layer.enabled: true
-            layer.effect: MultiEffect {
-                shadowEnabled: true
-                shadowBlur: 0.8
-                shadowOpacity: heroPlayButton.hovered ? 0.45 : 0.3
-                shadowVerticalOffset: 6
-                shadowColor: "#000000"
-            }
+            radius: 12
+            border.width: mediaAction.visualFocus ? 2 : 0
+            border.color: theme.mediaInk
+            color: mediaAction.down ? "#F39231" : mediaAction.hovered ? "#FFC071" : theme.mediaAccent
+            Behavior on color { ColorAnimation { duration: 110 } }
         }
     }
 
@@ -7163,13 +7158,11 @@ ApplicationWindow {
             text: appViewModel.serverSearchText
             onAccepted: mediaServerSearchBar.submitSearch()
 
-            Label {
+            SearchGlyph {
                 anchors.left: parent.left
                 anchors.leftMargin: 11
                 anchors.verticalCenter: parent.verticalCenter
-                text: "\uD83D\uDD0D"
-                color: serverSearchInput.activeFocus ? theme.primary : theme.muted
-                font.pixelSize: 15
+                iconColor: serverSearchInput.activeFocus ? theme.primary : theme.muted
                 z: 2
             }
 
@@ -7397,6 +7390,7 @@ ApplicationWindow {
     component ModernSlider: Slider {
         id: modernSlider
         property bool onMedia: false
+        property color fillColor: onMedia ? "#ffffff" : theme.primary
         readonly property bool engaged: hovered || pressed || visualFocus
         implicitHeight: 24
         hoverEnabled: true
@@ -7416,7 +7410,7 @@ ApplicationWindow {
                 width: modernSlider.visualPosition * parent.width
                 height: parent.height
                 radius: parent.radius
-                color: modernSlider.onMedia ? "#ffffff" : theme.primary
+                color: modernSlider.fillColor
             }
         }
 
@@ -9260,21 +9254,27 @@ ApplicationWindow {
                 styleColor: "#bb000000"
             }
 
-            Rectangle {
+            WatchProgress {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 5
-                radius: 2
-                color: "#66ffffff"
-
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    radius: 2
-                    width: parent.width * Math.min(100, traditionalContinueCard.progress) / 100
-                    color: theme.primary
-                }
+                percentage: traditionalContinueCard.progress
             }
+        }
+    }
+
+    component WatchProgress: Rectangle {
+        property real percentage: 0
+        visible: percentage > 0
+        implicitHeight: 4
+        radius: 2
+        color: "#70FFFFFF"
+        border.width: 1
+        border.color: "#30000000"
+
+        Rectangle {
+            width: parent.width * Math.min(100, Math.max(0, parent.percentage)) / 100
+            height: parent.height
+            radius: parent.radius
+            color: theme.mediaAccent
         }
     }
 
@@ -9282,7 +9282,6 @@ ApplicationWindow {
         id: libraryCard
         signal activated()
         property string name: ""
-        property string subtitle: ""
         property string imageUrl: ""
         property int itemCount: 0
 
@@ -9300,6 +9299,7 @@ ApplicationWindow {
             id: mouse
             anchors.fill: parent
             hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
             onClicked: activated()
         }
 
@@ -9308,7 +9308,7 @@ ApplicationWindow {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            height: 140
+            height: Math.max(0, parent.height - 36)
             radius: 12
             imageUrl: libraryCard.imageUrl
             fallbackText: libraryCard.name.length > 0 ? libraryCard.name[0] : "?"
@@ -9347,14 +9347,6 @@ ApplicationWindow {
             font.bold: true
             elide: Text.ElideRight
         }
-
-        MutedText {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            text: libraryCard.subtitle
-            elide: Text.ElideRight
-        }
     }
 
     component MediaPoster: Rectangle {
@@ -9381,6 +9373,7 @@ ApplicationWindow {
             id: posterMouse
             anchors.fill: parent
             hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
             onClicked: activated()
         }
 
@@ -9396,26 +9389,12 @@ ApplicationWindow {
             highlighted: posterMouse.containsMouse
         }
 
-        Rectangle {
+        WatchProgress {
             anchors.left: mediaPosterImage.left
             anchors.right: mediaPosterImage.right
             anchors.bottom: mediaPosterImage.bottom
-            anchors.leftMargin: 8
-            anchors.rightMargin: 8
-            anchors.bottomMargin: 8
-            height: 4
-            radius: 2
-            color: "#59ffffff"
-            visible: mediaPoster.progress > 0
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                radius: 2
-                width: parent.width * Math.min(100, mediaPoster.progress) / 100
-                color: "#ffffff"
-            }
+            anchors.margins: 9
+            percentage: mediaPoster.progress
         }
 
         Label {
@@ -9451,6 +9430,7 @@ ApplicationWindow {
         property string seriesName: ""
         property string seasonEpisode: ""
         property string progressText: ""
+        property string metadata: ""
         property string imageUrl: ""
         property string backdropUrl: ""
         property real progress: 0
@@ -9469,6 +9449,7 @@ ApplicationWindow {
             id: cardMouse
             anchors.fill: parent
             hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
             onClicked: activated()
         }
 
@@ -9477,7 +9458,7 @@ ApplicationWindow {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            height: Math.max(0, parent.height - 48)
+            height: Math.max(0, parent.height - 52)
             radius: 12
             imageUrl: continueCard.backdropUrl.length > 0
                 ? continueCard.backdropUrl : continueCard.imageUrl
@@ -9504,9 +9485,9 @@ ApplicationWindow {
             anchors.right: parent.right
             anchors.top: continueImage.bottom
             anchors.topMargin: 7
-            text: continueCard.title
+            text: continueCard.seriesName || continueCard.title
             color: theme.text
-            font.pixelSize: 14
+            font.pixelSize: 15
             font.bold: true
             elide: Text.ElideRight
         }
@@ -9515,11 +9496,8 @@ ApplicationWindow {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            text: continueCard.seriesName.length > 0
-                ? continueCard.seriesName + (continueCard.seasonEpisode.length > 0
-                    ? " · " + continueCard.seasonEpisode : "")
-                : (continueCard.seasonEpisode.length > 0
-                    ? continueCard.seasonEpisode : continueCard.progressText)
+            text: [continueCard.seasonEpisode, continueCard.seriesName && continueCard.title !== continueCard.seriesName
+                ? continueCard.title : continueCard.metadata].filter(Boolean).join(" · ")
             color: theme.muted
             font.pixelSize: 12
             elide: Text.ElideRight
@@ -9530,6 +9508,7 @@ ApplicationWindow {
             anchors.bottom: continueImage.bottom
             anchors.rightMargin: 10
             anchors.bottomMargin: 16
+            visible: continueCard.progress > 0
             text: continueCard.progressText
             color: "#ffffff"
             font.pixelSize: 11
@@ -9538,25 +9517,12 @@ ApplicationWindow {
             styleColor: "#cc000000"
         }
 
-        Rectangle {
+        WatchProgress {
             anchors.left: continueImage.left
             anchors.right: continueImage.right
             anchors.bottom: continueImage.bottom
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            anchors.bottomMargin: 8
-            height: 4
-            radius: 2
-            color: "#59ffffff"
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                radius: 2
-                width: parent.width * Math.min(100, continueCard.progress) / 100
-                color: "#ffffff"
-            }
+            anchors.margins: 10
+            percentage: continueCard.progress
         }
     }
 
@@ -11077,7 +11043,7 @@ ApplicationWindow {
                     anchors.fill: parent
                     radius: parent.radius
                     color: "transparent"
-                    border.color: detailEpisodeCard.selected ? theme.primary
+                    border.color: detailEpisodeCard.selected ? theme.mediaFocus
                         : episodeMouse.containsMouse ? "transparent" : theme.border
                     border.width: detailEpisodeCard.selected ? 2 : 1
                     z: 3
@@ -11091,39 +11057,25 @@ ApplicationWindow {
                     width: 27
                     height: 27
                     radius: width / 2
-                    color: theme.primary
+                    color: theme.mediaAccent
                     z: 4
 
                     Label {
                         anchors.centerIn: parent
                         text: "\u2713"
-                        color: "#ffffff"
+                        color: theme.mediaInk
                         font.pixelSize: 17
                         font.bold: true
                     }
                 }
 
-                Rectangle {
-                    visible: detailEpisodeCard.progress > 0
+                WatchProgress {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
-                    anchors.bottomMargin: 10
-                    height: 4
-                    radius: 2
-                    color: root.withAlpha(darkTheme ? "#ffffff" : theme.text, 0.34)
+                    anchors.margins: 12
+                    percentage: detailEpisodeCard.progress
                     z: 4
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        width: parent.width * Math.min(100, detailEpisodeCard.progress) / 100
-                        radius: 2
-                        color: theme.primary
-                    }
                 }
             }
 
@@ -11163,14 +11115,10 @@ ApplicationWindow {
                 && backdropRotationIndex < backgroundImageUrls.length
             ? backgroundImageUrls[backdropRotationIndex]
             : ""
-        readonly property real heroHeight: Math.max(540, Math.min(700, height * 0.78))
+        readonly property real heroHeight: Math.max(390, Math.min(670, height * 0.61))
         readonly property color pageBackground: theme.bg
         readonly property color heroPrimaryText: theme.text
-        readonly property color heroSecondaryText: darkTheme ? "#D9D9DE" : theme.muted
-        readonly property color primaryActionSurface: darkTheme ? "#F5F5F7" : theme.actionFill
-        readonly property color primaryActionHover: darkTheme ? "#ffffff" : theme.primaryHover
-        readonly property color primaryActionPressed: darkTheme ? "#D9D9DE" : Qt.darker(theme.primary, 1.12)
-        readonly property color primaryActionForeground: darkTheme ? "#111114" : "#ffffff"
+        readonly property color heroSecondaryText: darkTheme ? "#DDDDE1" : "#36363D"
         property string activeBackdropUrl: ""
         property string pendingBackdropUrl: ""
         property int activeBackdropLayer: 0
@@ -11439,6 +11387,7 @@ ApplicationWindow {
                     clip: true
 
                     Image {
+                        sourceSize.width: 1920
                         id: detailBackdropA
                         anchors.fill: parent
                         fillMode: Image.PreserveAspectCrop
@@ -11460,6 +11409,7 @@ ApplicationWindow {
                     }
 
                     Image {
+                        sourceSize.width: 1920
                         id: detailBackdropB
                         anchors.fill: parent
                         fillMode: Image.PreserveAspectCrop
@@ -11484,16 +11434,16 @@ ApplicationWindow {
                         anchors.left: parent.left
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
-                        width: Math.min(parent.width * 0.68, 820)
+                        width: parent.width * 0.86
                         gradient: Gradient {
                             orientation: Gradient.Horizontal
                             GradientStop {
                                 position: 0.0
-                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.72 : 0.78)
+                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.94 : 0.96)
                             }
                             GradientStop {
                                 position: 0.42
-                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.32 : 0.38)
+                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.72 : 0.82)
                             }
                             GradientStop { position: 1.0; color: root.withAlpha(detailPage.pageBackground, 0.0) }
                         }
@@ -11512,7 +11462,7 @@ ApplicationWindow {
                             }
                             GradientStop {
                                 position: 0.72
-                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.87 : 0.94)
+                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.74 : 0.83)
                             }
                             GradientStop { position: 1.0; color: detailPage.pageBackground }
                         }
@@ -11535,218 +11485,132 @@ ApplicationWindow {
                         iconSize: 42
                     }
 
-                    RowLayout {
+                    ColumnLayout {
                         id: detailHeroContent
                         anchors.left: parent.left
-                        anchors.right: parent.right
                         anchors.bottom: parent.bottom
-                        anchors.leftMargin: 28
-                        anchors.rightMargin: 30
-                        anchors.bottomMargin: 24
-                        spacing: 34
+                        anchors.leftMargin: theme.mediaGutter
+                        anchors.bottomMargin: 28
+                        width: Math.min(620, detailPage.width * 0.52)
+                        spacing: detailPage.heroHeight < 450 ? 8 : 12
 
-                        ColumnLayout {
-                            Layout.preferredWidth: Math.max(360, Math.min(510, detailPage.width * 0.43))
-                            Layout.alignment: Qt.AlignBottom
-                            spacing: 14
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: appViewModel.selectedItemLogoUrl.length > 0
+                                    && detailTitleLogo.status !== Image.Error
+                                ? Math.round(detailPage.heroHeight * 0.20)
+                                : detailTitleText.implicitHeight
 
-                            Item {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: appViewModel.selectedItemLogoUrl.length > 0
-                                        && detailTitleLogo.status !== Image.Error
-                                    ? Math.max(92, Math.min(142, detailPage.heroHeight * 0.2))
-                                    : detailTitleText.implicitHeight
+                            Image {
+                                id: detailTitleLogo
+                                anchors.left: parent.left
+                                anchors.top: parent.top
+                                width: Math.min(parent.width, 450)
+                                height: parent.height
+                                source: appViewModel.selectedItemLogoUrl
+                                sourceSize.width: 900
+                                fillMode: Image.PreserveAspectFit
+                                horizontalAlignment: Image.AlignLeft
+                                verticalAlignment: Image.AlignVCenter
+                                asynchronous: true
+                                cache: true
+                                visible: status === Image.Ready
+                                opacity: status === Image.Ready ? 1 : 0
 
-                                Image {
-                                    id: detailTitleLogo
-                                    anchors.left: parent.left
-                                    anchors.top: parent.top
-                                    width: Math.min(parent.width, 450)
-                                    height: parent.height
-                                    source: appViewModel.selectedItemLogoUrl
-                                    sourceSize.width: 900
-                                    fillMode: Image.PreserveAspectFit
-                                    horizontalAlignment: Image.AlignLeft
-                                    verticalAlignment: Image.AlignVCenter
-                                    asynchronous: true
-                                    cache: true
-                                    visible: status === Image.Ready
-                                    opacity: status === Image.Ready ? 1 : 0
-
-                                    Behavior on opacity {
-                                        NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
-                                    }
-                                }
-
-                                Label {
-                                    id: detailTitleText
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: appViewModel.selectedItemName
-                                    color: detailPage.heroPrimaryText
-                                    font.pixelSize: Math.max(38, Math.min(62, detailPage.width * 0.046))
-                                    font.weight: Font.DemiBold
-                                    wrapMode: Text.WordWrap
-                                    maximumLineCount: 2
-                                    elide: Text.ElideRight
-                                    style: Text.Raised
-                                    styleColor: darkTheme ? "#55000000" : "#99ffffff"
-                                    visible: detailTitleLogo.status !== Image.Ready
-                                    opacity: visible ? 1 : 0
-
-                                    Behavior on opacity {
-                                        NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
-                                    }
+                                Behavior on opacity {
+                                    NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
                                 }
                             }
 
                             Label {
-                                Layout.fillWidth: true
-                                visible: detailTitleLogo.status === Image.Ready
-                                    && appViewModel.selectedItemType === "Episode"
-                                    && appViewModel.selectedItemName.length > 0
-                                text: appViewModel.selectedItemName
+                                id: detailTitleText
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: appViewModel.selectedItemSeriesName || appViewModel.selectedItemName
                                 color: detailPage.heroPrimaryText
-                                font.pixelSize: 20
+                                font.pixelSize: Math.max(36, Math.min(54, detailPage.width * 0.041))
                                 font.weight: Font.DemiBold
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: detailPage.heroHeight < 500 ? 1 : 2
                                 elide: Text.ElideRight
-                            }
+                                style: Text.Raised
+                                styleColor: darkTheme ? "#55000000" : "#99ffffff"
+                                visible: detailTitleLogo.status !== Image.Ready
+                                opacity: visible ? 1 : 0
 
-                            Button {
-                                id: detailPlayButton
-                                visible: !appViewModel.selectedItemIsSeries
-                                enabled: !appViewModel.loading
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: 430
-                                Layout.preferredHeight: 58
-                                hoverEnabled: true
-                                opacity: enabled ? 1 : 0.55
-                                scale: down ? 0.98 : hovered ? 1.015 : 1
-                                Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                                onClicked: appViewModel.playSelectedItem()
-
-                                contentItem: RowLayout {
-                                    spacing: 12
-
-                                    Label {
-                                        Layout.leftMargin: 24
-                                        text: "\u25b6"
-                                        color: detailPage.primaryActionForeground
-                                        font.pixelSize: 23
-                                    }
-
-                                    Label {
-                                        text: appViewModel.selectedItemPlayedPercentage > 0
-                                            ? t("action.continue")
-                                            : t("action.play")
-                                        color: detailPage.primaryActionForeground
-                                        font.pixelSize: 18
-                                        font.bold: true
-                                    }
-
-                                    Item { Layout.fillWidth: true }
-
-                                    Label {
-                                        visible: appViewModel.selectedItemPlayedPercentage > 0
-                                        Layout.rightMargin: 24
-                                        text: Math.round(appViewModel.selectedItemPlayedPercentage) + "%"
-                                        color: root.withAlpha(detailPage.primaryActionForeground, 0.72)
-                                        font.pixelSize: 15
-                                        font.bold: true
-                                    }
-                                }
-
-                                background: Rectangle {
-                                    radius: height / 2
-                                    border.width: detailPlayButton.visualFocus ? 2 : 0
-                                    border.color: detailPage.primaryActionForeground
-                                    color: detailPlayButton.down ? detailPage.primaryActionPressed
-                                        : detailPlayButton.hovered ? detailPage.primaryActionHover
-                                        : detailPage.primaryActionSurface
+                                Behavior on opacity {
+                                    NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
                                 }
                             }
                         }
 
-                        ColumnLayout {
+                        Label {
                             Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignBottom
-                            Layout.bottomMargin: 2
-                            spacing: 8
+                            visible: text.length > 0
+                            readonly property bool showEpisodeTitle: appViewModel.selectedItemType === "Episode"
+                                && (detailTitleLogo.status === Image.Ready || appViewModel.selectedItemSeriesName.length > 0)
+                                && appViewModel.selectedItemName !== appViewModel.selectedItemSeriesName
+                            text: [appViewModel.selectedItemSeasonEpisode,
+                                showEpisodeTitle ? appViewModel.selectedItemName : ""].filter(Boolean).join(" · ")
+                            color: theme.mediaFocus
+                            font.pixelSize: 15
+                            font.bold: true
+                            elide: Text.ElideRight
+                        }
 
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 9
+                        Label {
+                            Layout.fillWidth: true
+                            visible: text.length > 0
+                            text: appViewModel.selectedItemMeta
+                            color: detailPage.heroPrimaryText
+                            font.pixelSize: 15
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
 
-                                Label {
-                                    text: "\u2605"
-                                    color: theme.warning
-                                    font.pixelSize: 20
-                                }
+                        Label {
+                            Layout.fillWidth: true
+                            text: appViewModel.selectedItemOverview || t("details.noOverview")
+                            color: detailPage.heroSecondaryText
+                            font.pixelSize: 15
+                            lineHeight: 1.16
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: detailPage.heroHeight < 450 ? 2 : 3
+                            elide: Text.ElideRight
+                        }
 
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: appViewModel.selectedItemMeta
-                                    color: detailPage.heroPrimaryText
-                                    font.pixelSize: 16
-                                    font.bold: true
-                                    wrapMode: Text.WordWrap
-                                }
-                            }
-
-                            Label {
-                                Layout.fillWidth: true
-                                visible: appViewModel.selectedItemSeasonEpisode.length > 0
-                                text: appViewModel.selectedItemSeasonEpisode
-                                color: detailPage.heroSecondaryText
-                                font.pixelSize: 15
-                                font.bold: true
-                            }
-
-                            Label {
-                                Layout.fillWidth: true
-                                text: appViewModel.selectedItemOverview.length > 0
-                                    ? appViewModel.selectedItemOverview
-                                    : t("details.noOverview")
-                                color: detailPage.heroSecondaryText
-                                font.pixelSize: 15
-                                lineHeight: 1.12
-                                wrapMode: Text.WordWrap
-                                maximumLineCount: 4
-                                elide: Text.ElideRight
-                            }
+                        MediaActionButton {
+                            id: detailPlayButton
+                            visible: !appViewModel.selectedItemIsSeries
+                            enabled: !appViewModel.loading
+                            Layout.topMargin: 6
+                            Layout.minimumWidth: 190
+                            Layout.preferredHeight: 50
+                            text: "▶   " + (appViewModel.selectedItemPlayedPercentage > 0
+                                ? t("action.continue") + "    " + Math.round(appViewModel.selectedItemPlayedPercentage) + "%"
+                                : t("action.play"))
+                            onClicked: appViewModel.playSelectedItem()
                         }
                     }
                 }
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 28
-                    Layout.rightMargin: 28
+                    Layout.leftMargin: theme.mediaGutter
+                    Layout.rightMargin: theme.mediaGutter
                     Layout.topMargin: 8
                     visible: appViewModel.selectedItemHasSeriesEpisodes
                     spacing: 12
 
-                    RowLayout {
+                    Label {
                         Layout.fillWidth: true
-                        spacing: 12
-
-                        Label {
-                            text: appViewModel.selectedSeasonName.length > 0
-                                ? appViewModel.selectedSeasonName
-                                : t("details.seasonsEpisodes")
-                            color: theme.text
-                            font.pixelSize: 22
-                            font.bold: true
-                        }
-
-                        Label {
-                            text: "\u2304"
-                            color: theme.text
-                            font.pixelSize: 22
-                        }
-
-                        Item { Layout.fillWidth: true }
+                        visible: appViewModel.seriesSeasons.count <= 1
+                        text: appViewModel.selectedSeasonName || t("details.seasonsEpisodes")
+                        color: theme.text
+                        font.pixelSize: 22
+                        font.bold: true
+                        elide: Text.ElideRight
                     }
 
                     ListView {
@@ -11787,10 +11651,10 @@ ApplicationWindow {
                             width: 38
                             height: 38
                             radius: width / 2
-                            color: currentEpisode ? detailPage.primaryActionSurface
+                            color: currentEpisode ? theme.mediaAccent
                                 : episodeNumberMouse.containsMouse ? theme.elevatedHover
                                 : theme.elevated
-                            border.color: currentEpisode ? (darkTheme ? "#ffffff" : theme.primary) : theme.border
+                            border.color: currentEpisode ? theme.mediaAccent : theme.border
 
                             Behavior on color {
                                 ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
@@ -11800,7 +11664,7 @@ ApplicationWindow {
                                 anchors.centerIn: parent
                                 text: model.indexNumber > 0 ? model.indexNumber : index + 1
                                 color: parent.currentEpisode
-                                    ? detailPage.primaryActionForeground
+                                    ? theme.mediaInk
                                     : theme.text
                                 font.pixelSize: 15
                                 font.bold: parent.currentEpisode
@@ -11898,8 +11762,8 @@ ApplicationWindow {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 28
-                    Layout.rightMargin: 28
+                    Layout.leftMargin: theme.mediaGutter
+                    Layout.rightMargin: theme.mediaGutter
                     Layout.topMargin: 22
                     Layout.bottomMargin: 30
                     spacing: 14
@@ -11937,7 +11801,8 @@ ApplicationWindow {
         RowLayout {
             anchors.left: parent.left
             anchors.top: parent.top
-            anchors.margins: 26
+            anchors.leftMargin: theme.mediaGutter
+            anchors.topMargin: 18
             spacing: 8
             z: 20
 
@@ -11954,14 +11819,14 @@ ApplicationWindow {
         RowLayout {
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.topMargin: 26
-            anchors.rightMargin: 26
+            anchors.topMargin: 18
+            anchors.rightMargin: theme.mediaGutter
             spacing: 8
             z: 20
 
             HeroToolbarButton {
                 id: detailSearchButton
-                iconText: "\uD83D\uDD0D"
+                searchIcon: true
                 text: t("search.action")
                 ToolTip.visible: hovered
                 ToolTip.text: t("search.action")
@@ -14845,6 +14710,7 @@ ApplicationWindow {
                                 ModernSlider {
                                     id: traditionalProgressSlider
                                     onMedia: true
+                                    fillColor: theme.mediaAccent
                                     Layout.fillWidth: true
                                     implicitHeight: 16
                                     from: 0
@@ -15020,6 +14886,7 @@ ApplicationWindow {
                     ModernSlider {
                         id: progressSlider
                         onMedia: true
+                        fillColor: theme.mediaAccent
                         Layout.fillWidth: true
                         from: 0
                         to: Math.max(1, mpvVideo.duration)

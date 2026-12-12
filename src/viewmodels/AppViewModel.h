@@ -238,6 +238,7 @@ class AppViewModel final : public QObject {
     Q_PROPERTY(bool errorDetailsAvailable READ errorDetailsAvailable NOTIFY errorMessageChanged)
     Q_PROPERTY(QString selectedItemId READ selectedItemId NOTIFY selectedItemChanged)
     Q_PROPERTY(QString selectedItemName READ selectedItemName NOTIFY selectedItemChanged)
+    Q_PROPERTY(QString selectedItemSeriesName READ selectedItemSeriesName NOTIFY selectedItemChanged)
     Q_PROPERTY(QString selectedItemType READ selectedItemType NOTIFY selectedItemChanged)
     Q_PROPERTY(QString selectedItemOverview READ selectedItemOverview NOTIFY selectedItemChanged)
     Q_PROPERTY(QString selectedItemImageUrl READ selectedItemImageUrl NOTIFY selectedItemChanged)
@@ -553,6 +554,7 @@ public:
     bool errorDetailsAvailable() const;
     QString selectedItemId() const;
     QString selectedItemName() const;
+    QString selectedItemSeriesName() const;
     QString selectedItemType() const;
     QString selectedItemOverview() const;
     QString selectedItemImageUrl() const;

@@ -382,7 +382,7 @@ QString itemMeta(const MediaItem& item)
         parts.push_back(item.runTime);
     }
     if (!item.communityRating.isEmpty()) {
-        parts.push_back(QStringLiteral("Rating %1").arg(item.communityRating));
+        parts.push_back(QStringLiteral("★ %1").arg(item.communityRating));
     }
     if (!item.officialRating.isEmpty()) {
         parts.push_back(item.officialRating);
@@ -655,6 +655,7 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("action.transfers"), QStringLiteral("Transfers") },
         { QStringLiteral("action.choose"), QStringLiteral("Choose") },
         { QStringLiteral("action.play"), QStringLiteral("Play") },
+        { QStringLiteral("action.viewDetails"), QStringLiteral("View details") },
         { QStringLiteral("action.continue"), QStringLiteral("Continue") },
         { QStringLiteral("action.pause"), QStringLiteral("Pause") },
         { QStringLiteral("action.resume"), QStringLiteral("Resume") },
@@ -1409,6 +1410,7 @@ const QHash<QString, QString>& chineseTexts()
         { QStringLiteral("action.cancel"), QStringLiteral("取消") },
         { QStringLiteral("action.delete"), QStringLiteral("删除") },
         { QStringLiteral("action.play"), QStringLiteral("播放") },
+        { QStringLiteral("action.viewDetails"), QStringLiteral("查看详情") },
         { QStringLiteral("action.continue"), QStringLiteral("继续播放") },
         { QStringLiteral("action.pause"), QStringLiteral("暂停") },
         { QStringLiteral("action.resume"), QStringLiteral("继续") },
@@ -4177,6 +4179,11 @@ QString AppViewModel::selectedItemId() const
 QString AppViewModel::selectedItemName() const
 {
     return m_selectedItem ? m_selectedItem->name : QString {};
+}
+
+QString AppViewModel::selectedItemSeriesName() const
+{
+    return m_selectedItem ? m_selectedItem->seriesName : QString {};
 }
 
 QString AppViewModel::selectedItemType() const

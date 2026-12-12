@@ -16,7 +16,7 @@ The trendy home follows a cinematic, vertically scrollable structure:
    fallback data source.
 2. A floating toolbar with an explicit return-to-services action, service
    identity, and translucent icon-and-text search and refresh controls
-   (`HeroToolbarButton`: translucent white pill, radius 8, hover/press tints).
+   (`HeroToolbarButton` uses a dark translucent background over artwork).
    The detail page reuses the same pills for its floating overlay actions
    (back at top-left; search and more at top-right), replacing the earlier
    solid circular back button and icon-only capsule. The detail search popup
@@ -110,19 +110,29 @@ and the existing details/navigation commands.
   while double-clicking toggles maximized and normal states without intercepting
   the adjacent toolbar actions.
 - Trendy and traditional roots are asynchronous, mutually exclusive loaders.
-  The selected tree is incubated only while the home page is visible, and a
-  lightweight loading panel remains visible while that work completes.
+  `traditionalHomeSelected` tracks the active server's layout preference
+  across navigation. `useTraditionalMediaHome` additionally checks the current
+  view for toolbar visibility. This keeps the traditional tree alive when
+  opening a library, search or details.
 - Loading indicators use the shared rectangle-dot spinner and render-thread
   rotation animator instead of `BusyIndicator`, avoiding a first-use control
   effect cost when a service is opened.
 
 ## Card Presentation
 
-Continue-watching cards use 16:9 artwork with the progress bar over the bottom
-edge and title metadata below. Episode metadata combines the series name and
-season/episode index. Library cards use wide server artwork and an
+The featured area targets 58% of the home height. It collapses to 218 logical
+pixels when both featured sources are empty. The primary action is labeled
+“View details” for both sources. Artwork and controls share a horizontal inset.
+The featured and detail backdrop images request a source width of 1920 pixels.
+
+The modern home fits whole cards across the viewport with 16 logical pixels
+between them. Continue-watching cards use 16:9 artwork, a progress bar over
+the bottom edge and title metadata below. Episodes put the series name first
+and group season, episode number and episode title on the second line.
+Library cards use wide server artwork and an
 optional item-count badge. Library and search grids use unframed portrait
-posters with titles below the image, matching the home hierarchy without
+posters with a 2:3 aspect ratio and one extra row of scroll cache. All grids
+place titles below the image, matching the home hierarchy without
 nested decorative cards. All of these surfaces reuse `PosterImage`, which uses
 a standalone `QtQuick.Effects.MultiEffect` to render its hidden image source
 through a sibling alpha mask matching the configured corner radius. The effect
@@ -134,6 +144,17 @@ becomes transparent and no outline is drawn, preventing a one-pixel halo at
 the antialiased mask edge. Trendy home continue-watching and library artwork
 use a 12-pixel mask radius so wide covers retain visibly rounded corners.
 
+`MediaActionButton` and `WatchProgress` use the `mediaAccent` token (#FFAA45).
+The player uses it for elapsed video time in both control layouts. The details
+view groups title, episode, metadata, overview and playback on the left.
+The series title falls back to the item name when the server supplies no logo
+or series name. The rating star appears only when the item has a rating.
+
+Design references include the [Firecore direct-mode examples](https://firecore.com/blog/infuse-77-direct-mode)
+and [Infuse 8 detail layouts](https://firecore.com/blog/infuse-8-now-available).
+Server fields follow the [Emby items response](https://dev.emby.media/reference/RestAPI/ItemsService/getUsersByUseridItems.html)
+and [Jellyfin BaseItemDto](https://typescript-sdk.jellyfin.org/interfaces/generated-client.BaseItemDto.html).
+
 Reference: <https://doc.qt.io/qt-6/qml-qtquick-effects-multieffect.html>
 
 ## Verification
@@ -143,7 +164,7 @@ saved Emby session at 125% Windows display scaling. The home hero, scrolled
 library rail, and library item grid were inspected using DPI-aware window
 captures. Final verification must continue to include a full application build.
 
-## Windows memory measurements
+## Windows memory measurements before the media layout update
 
 An isolated Qt 6.7.3 Debug process loaded the compiled `VibePlayer.Main` module
 with a temporary database. The fixture used 17 libraries, 17 titles, 36 episodes
