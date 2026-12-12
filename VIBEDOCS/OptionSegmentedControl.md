@@ -17,7 +17,7 @@
 | `options` | `{ label, value }` 数组，`label` 为显示文案，`value` 为业务值 |
 | `selectedValue` | 当前选中值；由外部绑定，改变它即改变选中项 |
 | `chosen(string value)` | 用户点击某一段时发出；组件自身不改状态，写回由使用方决定 |
-| `selectedTextColor` | 选中块上的文字色（只读，`#ffffff`） |
+| `selectedTextColor` | 选中块上的文字色（只读，`theme.mediaFocus`） |
 
 使用示例（设置页"主题"）：
 
@@ -48,9 +48,9 @@ SettingRow {
   `Layout.preferredWidth = (行宽 - 间距总和) / 段数`，实测得到 69 / 70 / 69。
 - **悬停用 opacity 动画，不用 color 动画。** 见 `SettingsAppearance.md` 的 Theme
   一节：`"transparent"` 是 `#00000000`，`ColorAnimation` 逐通道插值会先压暗再回亮，
-  表现为闪动。这里以不透明的 `theme.elevatedHover` 铺底、用 `opacity` 0↔1 淡入淡出，
+  表现为闪动。这里以不透明的 `theme.controlHover` 铺底、用 `opacity` 0↔1 淡入淡出，
   既能让出静止透明又不产生黑色中间态。
-- **文字色可以用 color 动画**：`theme.text ↔ #ffffff` 两端都不透明，插值安全。
+- **文字色可以用 color 动画**。选中文字和普通文字都使用不透明颜色。
 - 分段点击后通过 `chosen` 通知外部，组件不持有状态，保持与 `appViewModel`
   单一数据源一致（QML 不写 `QSettings`）。
 
@@ -63,5 +63,5 @@ SettingRow {
   `selectedLayout` 绑定到 `selectedValue`，`chosen` 转发至 `layoutChosen`。
   两项仍使用 `trendy` 和 `traditional`，文字跟随语言设置和调用方提供的标签。
 
-选中块和设置导航共用 `theme.actionFill`，保证白色标签的对比度。
+选中块在深色主题中使用石墨灰底，在浅色主题中使用白底。选中文字和设置导航共用 `theme.mediaFocus`。
 键盘焦点由 `visualFocus` 控制描边，鼠标悬停不会改变已保存的选项。

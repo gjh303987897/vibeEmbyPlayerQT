@@ -9,9 +9,9 @@
 `qml/Main.qml` 内联组件：
 
 - `component DialogBackdropBlur: Item` —— 虚化遮罩层
-- `component DialogTextField: TextField` —— 对话框主题自适应输入框
-- `component DialogSwitch: Switch` —— 开关行（替代复选框）
-- `component DialogButton: Button` —— 对话框动作按钮
+- `component ModernTextField: TextField` —— 共享输入框
+- `component ModernSwitch: Switch` —— 共享开关行
+- `component DialogAction: ModernButton` —— 标准弹窗按钮
 
 当前使用者：
 
@@ -113,11 +113,9 @@ exit: Transition {
 | `dialogInput` | `#26282e` | `#f4f6fa` |
 | `dialogBorder` | `#3a3d44` | `#dfe4ec` |
 | `dialogText` | `#f4f7fb` | `#151922` |
-| `dialogMuted` | `#9aa7b5` | `#5d6978` |
-| `dialogHover` | `#31343c` | `#eaeef6` |
 
-对话框内部的按钮不能复用全局 `ModernButton`：它使用 `theme.elevated`，浅色模式下是纯白，
-落在浅色卡片上不可辨。改用 `DialogButton` / `DialogTextField` / `DialogSwitch`。
+服务表单复用 `ModernButton`、`ModernTextField` 和 `ModernSwitch`。浅色弹窗中的普通按钮和输入框
+通过 `theme.controlEdge` 描边与白色背景区分。服务类型选择器使用各自的品牌色。
 
 ## 边界与注意事项
 

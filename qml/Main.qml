@@ -144,10 +144,19 @@ ApplicationWindow {
         readonly property int controlRadius: 10
         readonly property int panelRadius: 18
         readonly property int headingSize: 24
-        readonly property color actionFill: darkTheme ? "#0966CF" : "#0062CC"
         readonly property color mediaAccent: "#FFAA45"
         readonly property color mediaInk: "#271707"
         readonly property color mediaFocus: darkTheme ? mediaAccent : "#AC5000"
+        readonly property int controlHeight: 38
+        readonly property color controlFill: darkTheme ? "#232328" : "#FFFFFF"
+        readonly property color controlHover: darkTheme ? "#2F2F36" : "#F9F9FC"
+        readonly property color controlPressed: darkTheme ? "#38383F" : "#E7E7ED"
+        readonly property color controlEdge: darkTheme ? "#38383F" : "#D6D6DF"
+        readonly property color hoverEdge: darkTheme ? "#5A5A63" : "#AEAEB9"
+        readonly property color selectionTint: root.withAlpha(mediaAccent, darkTheme ? 0.14 : 0.19)
+        readonly property color destructiveText: darkTheme ? "#FF938B" : "#AC2624"
+        readonly property color actionHover: "#FFC071"
+        readonly property color actionPressed: "#F39231"
         readonly property int mediaGutter: Math.round(Math.min(68, Math.max(32, root.width * 0.038)))
         property color bg: dark.bg
         property color surface: dark.surface
@@ -1360,8 +1369,6 @@ ApplicationWindow {
         readonly property color dialogInput: darkTheme ? "#26282e" : "#f4f6fa"
         readonly property color dialogBorder: darkTheme ? "#3a3d44" : "#dfe4ec"
         readonly property color dialogText: darkTheme ? "#f4f7fb" : "#151922"
-        readonly property color dialogMuted: darkTheme ? "#9aa7b5" : "#5d6978"
-        readonly property color dialogHover: darkTheme ? "#31343c" : "#eaeef6"
 
         Overlay.modal: Item {}
 
@@ -1552,13 +1559,14 @@ ApplicationWindow {
                         }
 
                         background: Rectangle {
-                            radius: 10
+                            radius: theme.controlRadius
                             color: serviceTypeChip.selected
                                 ? serviceTypeChip.chipAccent
                                 : serviceTypeChip.hovered
                                     ? root.withAlpha(serviceTypeChip.chipAccent, darkTheme ? 0.16 : 0.09)
                                     : serviceDialog.dialogInput
-                            border.color: serviceTypeChip.selected
+                            border.width: serviceTypeChip.visualFocus ? 2 : 1
+                            border.color: serviceTypeChip.visualFocus ? theme.text : serviceTypeChip.selected
                                 ? serviceTypeChip.chipAccent
                                 : serviceTypeChip.hovered
                                     ? serviceTypeChip.chipAccent
@@ -1687,44 +1695,10 @@ ApplicationWindow {
             standardButtons: serviceDialog.standardButtons
             alignment: Qt.AlignRight
             spacing: 10
-            padding: 16
+            padding: 22
+            topPadding: 8
             background: Item {}
-            delegate: Button {
-                id: dialogButton
-                // DialogButtonBox does not expose the role through its delegate,
-                // so infer the primary action from the translated caption. `t()`
-                // depends on the runtime translation revision, so keep this a plain
-                // (non-readonly) property to preserve live re-evaluation.
-                property bool isPrimary: text === t("action.save")
-                implicitHeight: 38
-                leftPadding: 18
-                rightPadding: 18
-                font.pixelSize: 13
-                font.bold: true
-                contentItem: Label {
-                    text: dialogButton.text
-                    color: dialogButton.enabled
-                        ? (dialogButton.isPrimary ? "#ffffff" : serviceDialog.dialogText)
-                        : serviceDialog.dialogMuted
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    elide: Text.ElideRight
-                    font: dialogButton.font
-                }
-                background: Rectangle {
-                    radius: 9
-                    color: dialogButton.isPrimary
-                        ? (dialogButton.down ? theme.primaryHover : theme.primary)
-                        : dialogButton.down ? theme.primary
-                        : dialogButton.hovered ? serviceDialog.dialogHover
-                        : serviceDialog.dialogInput
-                    border.color: dialogButton.isPrimary
-                        ? "transparent"
-                        : dialogButton.hovered ? theme.primary : serviceDialog.dialogBorder
-
-                    Behavior on color { ColorAnimation { duration: 110 } }
-                }
-            }
+            delegate: DialogAction { acceptCaption: t("action.save") }
         }
 
         onAccepted: appViewModel.saveServiceCard()
@@ -1838,6 +1812,7 @@ ApplicationWindow {
 
     ModernDialog {
         id: deleteDialog
+        destructive: true
         title: t("dialog.deleteTitle")
         standardButtons: Dialog.Ok | Dialog.Cancel
         width: Math.min(root.width - 64, 460)
@@ -1868,6 +1843,7 @@ ApplicationWindow {
 
     ModernDialog {
         id: tsslDeleteDialog
+        destructive: true
         title: t("m3u8s.deleteTitle")
         standardButtons: Dialog.Ok | Dialog.Cancel
         width: Math.min(root.width - 64, 480)
@@ -2203,6 +2179,7 @@ ApplicationWindow {
 
     ModernDialog {
         id: tsslBatchDeleteDialog
+        destructive: true
         title: t("m3u8s.batchDeleteTitle")
         standardButtons: Dialog.Ok | Dialog.Cancel
         width: Math.min(root.width - 64, 520)
@@ -2689,6 +2666,7 @@ ApplicationWindow {
 
     ModernDialog {
         id: globalHistoryManagementDeleteDialog
+        destructive: true
         title: t("globalHistory.managementDeleteTitle")
         standardButtons: Dialog.Ok | Dialog.Cancel
         width: Math.min(root.width - 64, 540)
@@ -2728,7 +2706,7 @@ ApplicationWindow {
             SettingRow {
                 label: t("schedule.source")
                 ModernComboBox {
-                    Layout.preferredWidth: 270
+                    Layout.preferredWidth: 360
                     model: appViewModel.scheduledEmbySources
                     textRole: "name"
                     currentIndex: appViewModel.scheduledTaskSourceIndex
@@ -2762,6 +2740,7 @@ ApplicationWindow {
                 visible: appViewModel.scheduledTaskScheduleType !== "manual"
                 label: t("schedule.startTime")
                 RowLayout {
+                    Layout.fillWidth: false
                     Layout.preferredWidth: 360
                     spacing: 8
 
@@ -2817,6 +2796,7 @@ ApplicationWindow {
                 visible: appViewModel.scheduledTaskScheduleType === "monthly"
                 label: t("schedule.monthDay")
                 RowLayout {
+                    Layout.fillWidth: false
                     Layout.preferredWidth: 360
                     ModernSpinBox {
                         from: 1
@@ -2834,6 +2814,7 @@ ApplicationWindow {
                 label: t("schedule.customDays")
 
                 GridLayout {
+                    Layout.fillWidth: false
                     Layout.preferredWidth: 360
                     columns: 7
                     columnSpacing: 7
@@ -2842,30 +2823,14 @@ ApplicationWindow {
                     Repeater {
                         model: 31
 
-                        delegate: Button {
-                            id: dayButton
-                            property bool selected: appViewModel.scheduledTaskCustomMonthDays.indexOf(index + 1) >= 0
+                        delegate: ModernButton {
+                            accent: appViewModel.scheduledTaskCustomMonthDays.indexOf(index + 1) >= 0
                             Layout.preferredWidth: 42
                             Layout.preferredHeight: 34
+                            leftPadding: 0
+                            rightPadding: 0
                             text: (index + 1).toString()
-                            hoverEnabled: true
                             onClicked: appViewModel.toggleScheduledTaskCustomMonthDay(index + 1)
-
-                            contentItem: Label {
-                                text: dayButton.text
-                                color: dayButton.selected ? "#ffffff" : theme.text
-                                font.pixelSize: 13
-                                font.bold: dayButton.selected
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-
-                            background: Rectangle {
-                                radius: 8
-                                color: dayButton.selected ? theme.primary
-                                    : dayButton.hovered ? theme.elevatedHover : theme.input
-                                border.color: dayButton.selected ? theme.primary : theme.border
-                            }
                         }
                     }
                 }
@@ -2874,6 +2839,7 @@ ApplicationWindow {
             SettingRow {
                 label: t("schedule.duration")
                 RowLayout {
+                    Layout.fillWidth: false
                     Layout.preferredWidth: 360
                     spacing: 10
                     ModernSpinBox {
@@ -2892,8 +2858,10 @@ ApplicationWindow {
                 visible: appViewModel.scheduledTaskScheduleType !== "manual"
                 label: t("schedule.enabled")
                 RowLayout {
+                    Layout.fillWidth: false
                     Layout.preferredWidth: 360
-                    ModernCheckBox {
+                    ModernSwitch {
+                        Accessible.name: t("schedule.enabled")
                         checked: appViewModel.scheduledTaskEnabled
                         onToggled: appViewModel.scheduledTaskEnabled = checked
                     }
@@ -2905,7 +2873,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 visible: appViewModel.scheduledEmbySources.count === 0
                 text: t("schedule.noSources")
-                color: theme.warning
+                color: theme.mediaFocus
                 wrapMode: Text.WordWrap
             }
 
@@ -2922,6 +2890,7 @@ ApplicationWindow {
                     Item { Layout.fillWidth: true }
                     ModernButton {
                         text: t("schedule.save")
+                        accent: true
                         enabled: appViewModel.scheduledEmbySources.count > 0
                         onClicked: {
                             if (appViewModel.saveScheduledPlaybackTask()) {
@@ -2947,6 +2916,7 @@ ApplicationWindow {
 
     ModernDialog {
         id: scheduledTaskDeleteDialog
+        destructive: true
         title: t("schedule.deleteTitle")
         standardButtons: Dialog.Ok | Dialog.Cancel
         width: Math.min(root.width - 64, 440)
@@ -3225,8 +3195,6 @@ ApplicationWindow {
 
             IconButton {
                 id: headerBackButton
-                readonly property color accentColor: theme.primary
-                readonly property color surfaceColor: theme.elevated
                 text: "\u2190"
                 visible: appViewModel.currentView !== "services"
                 implicitWidth: 42
@@ -3236,34 +3204,6 @@ ApplicationWindow {
                 Accessible.name: t("action.back")
                 ToolTip.visible: hovered
                 ToolTip.text: t("action.back")
-
-                contentItem: Label {
-                    text: headerBackButton.text
-                    color: !headerBackButton.enabled ? theme.subtle
-                        : darkTheme && !headerBackButton.hovered && !headerBackButton.activeFocus
-                            ? theme.text : theme.primary
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    font: headerBackButton.font
-                }
-
-                Behavior on scale {
-                    NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
-                }
-
-                background: Rectangle {
-                    radius: 10
-                    color: darkTheme
-                        ? (headerBackButton.down ? root.withAlpha(headerBackButton.accentColor, 0.28)
-                            : headerBackButton.hovered ? root.withAlpha(headerBackButton.accentColor, 0.14)
-                            : root.withAlpha(headerBackButton.surfaceColor, 0.74))
-                        : headerBackButton.down ? "#e8f2ff"
-                        : headerBackButton.hovered ? theme.elevatedHover
-                        : theme.elevated
-                    border.width: headerBackButton.activeFocus ? 2 : 1
-                    border.color: headerBackButton.activeFocus || headerBackButton.hovered
-                        ? root.withAlpha(headerBackButton.accentColor, 0.78) : theme.border
-                }
 
                 onClicked: {
                     if (appViewModel.currentView === "settings") {
@@ -3329,7 +3269,7 @@ ApplicationWindow {
                         // Let the row reserve space for the badge before eliding the title.
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        Layout.maximumWidth: implicitWidth
+                        Layout.maximumWidth: Math.ceil(implicitWidth) + 2
                         text: appViewModel.currentView === "settings" ? t("settings.title")
                             : appViewModel.currentView === "history" ? t("history.title")
                             : appViewModel.currentView === "globalHistory" ? t("globalHistory.title")
@@ -6126,6 +6066,7 @@ ApplicationWindow {
 
     component ModernDialog: Dialog {
         id: modernDialog
+        property bool destructive: false
         modal: true
         anchors.centerIn: parent
         padding: 22
@@ -6169,39 +6110,8 @@ ApplicationWindow {
             padding: 18
             topPadding: 4
             background: Item {}
-            delegate: Button {
-                id: dialogButton
-                // The affirmative action is the filled accent button, as in
-                // Apple's alerts; secondary actions are translucent plates.
-                readonly property bool affirmative: dialogButton.DialogButtonBox.buttonRole === DialogButtonBox.AcceptRole
-                    || dialogButton.DialogButtonBox.buttonRole === DialogButtonBox.YesRole
-                    || dialogButton.DialogButtonBox.buttonRole === DialogButtonBox.ApplyRole
-                implicitHeight: 36
-                leftPadding: 18
-                rightPadding: 18
-                font.pixelSize: 13
-                font.bold: true
-                hoverEnabled: true
-                scale: down ? 0.97 : 1
-                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
-                contentItem: Label {
-                    text: dialogButton.text
-                    color: !dialogButton.enabled ? theme.subtle
-                        : dialogButton.affirmative ? "#ffffff" : theme.text
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    elide: Text.ElideRight
-                    font: dialogButton.font
-                }
-                background: Rectangle {
-                    radius: 10
-                    color: dialogButton.affirmative
-                        ? (dialogButton.down ? Qt.darker(theme.primary, 1.15)
-                            : dialogButton.hovered ? theme.primaryHover : theme.primary)
-                        : root.withAlpha(theme.text, dialogButton.down ? (darkTheme ? 0.22 : 0.14)
-                            : dialogButton.hovered ? (darkTheme ? 0.16 : 0.09) : (darkTheme ? 0.10 : 0.055))
-                    Behavior on color { ColorAnimation { duration: 110 } }
-                }
+            delegate: DialogAction {
+                danger: modernDialog.destructive && affirmative
             }
         }
         contentItem: ColumnLayout {
@@ -6212,20 +6122,21 @@ ApplicationWindow {
     component ModernButton: Button {
         id: modernButton
         property bool danger: false
-        // Filled accent call-to-action (Play, Save, Connect...).
         property bool accent: false
-        implicitHeight: 36
+        property string caption: text
+        implicitHeight: theme.controlHeight
         leftPadding: 16
         rightPadding: 16
         font.pixelSize: 13
-        font.bold: true
+        font.weight: Font.DemiBold
         hoverEnabled: true
-        scale: down ? 0.97 : 1
+        scale: down ? 0.975 : 1
         Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
         contentItem: Label {
-            text: modernButton.text
-            color: !modernButton.enabled ? theme.subtle
-                : modernButton.danger || modernButton.accent ? "#ffffff" : theme.text
+            text: modernButton.caption
+            color: !modernButton.enabled ? theme.muted
+                : modernButton.danger ? theme.destructiveText
+                : modernButton.accent ? theme.mediaInk : theme.text
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
@@ -6233,19 +6144,30 @@ ApplicationWindow {
         }
         background: Rectangle {
             radius: theme.controlRadius
-            color: modernButton.danger
-                ? (modernButton.down ? Qt.darker(theme.danger, 1.15)
-                    : modernButton.hovered ? Qt.lighter(theme.danger, 1.08) : theme.danger)
-                : modernButton.accent
-                    ? (modernButton.down ? Qt.darker(theme.actionFill, 1.15)
-                        : modernButton.hovered ? Qt.lighter(theme.actionFill, 1.06) : theme.actionFill)
-                    : root.withAlpha(theme.text, modernButton.down ? (darkTheme ? 0.22 : 0.14)
-                        : modernButton.hovered ? (darkTheme ? 0.16 : 0.09) : (darkTheme ? 0.10 : 0.055))
-            opacity: modernButton.enabled ? 1 : 0.6
-            border.width: modernButton.visualFocus ? 2 : 0
-            border.color: theme.primary
+            color: !modernButton.enabled ? root.withAlpha(theme.text, 0.06)
+                : modernButton.danger ? root.withAlpha(theme.danger, modernButton.down ? 0.22 : modernButton.hovered ? 0.16 : 0.09)
+                : modernButton.accent ? (modernButton.down ? theme.actionPressed : modernButton.hovered ? theme.actionHover : theme.mediaAccent)
+                : modernButton.down ? theme.controlPressed : modernButton.hovered ? theme.controlHover : theme.controlFill
+            border.width: modernButton.visualFocus ? 2 : 1
+            border.color: !modernButton.enabled ? "transparent"
+                : modernButton.visualFocus ? (modernButton.accent ? theme.mediaInk : theme.mediaFocus)
+                : modernButton.danger ? root.withAlpha(theme.danger, modernButton.hovered ? 0.55 : 0.24)
+                : modernButton.accent ? root.withAlpha(theme.mediaInk, 0.1)
+                : modernButton.hovered ? theme.hoverEdge : theme.controlEdge
             Behavior on color { ColorAnimation { duration: 110 } }
         }
+    }
+
+    // Qt supplies the standard button text in the OS language. Use the app
+    // language for the caption while Qt keeps ownership of the button role.
+    component DialogAction: ModernButton {
+        property string acceptCaption: t("action.ok")
+        readonly property bool affirmative: DialogButtonBox.buttonRole === DialogButtonBox.AcceptRole
+        accent: affirmative && !danger
+        caption: danger ? t("action.delete") : affirmative ? acceptCaption : DialogButtonBox.buttonRole === DialogButtonBox.RejectRole
+            ? t("action.cancel") : text
+        Accessible.name: caption
+        implicitWidth: Math.max(86, implicitContentWidth + leftPadding + rightPadding)
     }
 
     component IconButton: ModernButton {
@@ -6294,6 +6216,7 @@ ApplicationWindow {
 
         implicitWidth: 38
         implicitHeight: 38
+        padding: (implicitHeight - glyphSize) / 2
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
         opacity: enabled ? 1 : 0.45
@@ -6303,13 +6226,10 @@ ApplicationWindow {
         ToolTip.text: description
 
         contentItem: MonochromeIcon {
-            anchors.centerIn: parent
-            width: toolbarGlyphButton.glyphSize
-            height: toolbarGlyphButton.glyphSize
             source: toolbarGlyphButton.glyphSource
             // Resting muted, lit on hover, accent when the tool is engaged - the same ramp the caption
             // buttons use, instead of inverting the glyph into a filled block.
-            iconColor: toolbarGlyphButton.selected ? theme.primary
+            iconColor: toolbarGlyphButton.selected ? theme.mediaFocus
                 : toolbarGlyphButton.hovered || toolbarGlyphButton.activeFocus ? theme.text : theme.muted
 
             Behavior on iconColor { ColorAnimation { duration: 110 } }
@@ -6322,11 +6242,13 @@ ApplicationWindow {
                 height: toolbarGlyphButton.height - 2 * toolbarGlyphButton.platePadding
                 radius: toolbarGlyphButton.plateRadius
                 color: toolbarGlyphButton.selected
-                    ? root.withAlpha(theme.primary, darkTheme ? 0.22 : 0.15)
+                    ? theme.selectionTint
                     : root.withAlpha(theme.text, toolbarGlyphButton.down
                         ? (darkTheme ? 0.18 : 0.12) : (darkTheme ? 0.10 : 0.06))
                 opacity: toolbarGlyphButton.selected || toolbarGlyphButton.down
                     || toolbarGlyphButton.hovered || toolbarGlyphButton.activeFocus ? 1 : 0
+                border.width: toolbarGlyphButton.visualFocus ? 2 : 0
+                border.color: theme.mediaFocus
 
                 Behavior on opacity { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
                 Behavior on color { ColorAnimation { duration: 110 } }
@@ -6500,7 +6422,7 @@ ApplicationWindow {
             radius: 12
             border.width: mediaAction.visualFocus ? 2 : 0
             border.color: theme.mediaInk
-            color: mediaAction.down ? "#F39231" : mediaAction.hovered ? "#FFC071" : theme.mediaAccent
+            color: mediaAction.down ? theme.actionPressed : mediaAction.hovered ? theme.actionHover : theme.mediaAccent
             Behavior on color { ColorAnimation { duration: 110 } }
         }
     }
@@ -7094,40 +7016,47 @@ ApplicationWindow {
         font.bold: selected
         contentItem: Label {
             text: filterButton.text
-            color: filterButton.selected ? "#ffffff" : theme.muted
+            color: filterButton.selected ? theme.mediaFocus : filterButton.hovered ? theme.text : theme.muted
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
             font: filterButton.font
         }
         background: Rectangle {
-            radius: 5
-            color: filterButton.selected
-                ? theme.primary
-                : filterButton.hovered ? theme.elevatedHover : "transparent"
-            border.color: filterButton.selected
-                ? theme.primary
-                : filterButton.hovered ? theme.border : "transparent"
+            radius: theme.controlRadius
+            color: filterButton.selected ? theme.selectionTint
+                : filterButton.down ? theme.controlPressed : filterButton.hovered ? theme.elevatedHover : "transparent"
+            border.width: filterButton.visualFocus ? 2 : 0
+            border.color: theme.mediaFocus
         }
+    }
+
+    component FieldSurface: Rectangle {
+        required property bool focused
+        required property bool hovered
+        radius: theme.controlRadius
+        color: focused ? theme.controlFill : hovered ? theme.controlHover : theme.input
+        border.width: focused ? 2 : 1
+        border.color: focused ? theme.mediaFocus : hovered ? theme.hoverEdge : theme.controlEdge
+        Behavior on border.color { ColorAnimation { duration: 110 } }
+        Behavior on color { ColorAnimation { duration: 110 } }
     }
 
     component ModernTextField: TextField {
         id: field
-        implicitHeight: 38
+        implicitHeight: theme.controlHeight
+        hoverEnabled: true
+        opacity: enabled ? 1 : 0.55
         color: theme.text
-        placeholderTextColor: theme.subtle
-        selectedTextColor: "#ffffff"
-        selectionColor: theme.primary
+        placeholderTextColor: theme.muted
+        selectedTextColor: theme.mediaInk
+        selectionColor: theme.mediaAccent
         font.pixelSize: 14
         leftPadding: 12
         rightPadding: 12
-        background: Rectangle {
-            radius: 10
-            color: darkTheme ? root.withAlpha(theme.text, field.activeFocus ? 0.10 : 0.07) : theme.input
-            border.width: field.activeFocus ? 2 : 1
-            border.color: field.activeFocus ? theme.primary
-                : darkTheme ? "transparent" : theme.border
-            Behavior on border.color { ColorAnimation { duration: 110 } }
+        background: FieldSurface {
+            focused: field.activeFocus
+            hovered: field.hovered
         }
     }
 
@@ -7162,7 +7091,7 @@ ApplicationWindow {
                 anchors.left: parent.left
                 anchors.leftMargin: 11
                 anchors.verticalCenter: parent.verticalCenter
-                iconColor: serverSearchInput.activeFocus ? theme.primary : theme.muted
+                iconColor: serverSearchInput.activeFocus ? theme.mediaFocus : theme.muted
                 z: 2
             }
 
@@ -7200,6 +7129,7 @@ ApplicationWindow {
             Layout.preferredWidth: 82
             implicitHeight: 38
             text: t("search.action")
+            accent: true
             enabled: serverSearchInput.text.trim().length > 0
             onClicked: mediaServerSearchBar.submitSearch()
         }
@@ -7267,17 +7197,22 @@ ApplicationWindow {
 
     component ModernComboBox: ComboBox {
         id: combo
-        implicitHeight: 38
+        implicitHeight: theme.controlHeight
+        leftPadding: 12
+        rightPadding: 36
+        hoverEnabled: true
+        opacity: enabled ? 1 : 0.55
         font.pixelSize: 14
         contentItem: Label {
             text: combo.displayText
+            font: combo.font
             color: theme.text
             verticalAlignment: Text.AlignVCenter
-            leftPadding: 12
-            rightPadding: 36
             elide: Text.ElideRight
+            ToolTip.visible: truncated && combo.hovered && !combo.popup.visible
+            ToolTip.text: text
+            ToolTip.delay: 500
         }
-        // Apple-style up/down chevron pair instead of the ASCII "^" / "v".
         indicator: Canvas {
             id: comboChevron
             x: combo.width - width - 14
@@ -7285,7 +7220,7 @@ ApplicationWindow {
             width: 10
             height: 6
             rotation: combo.popup.visible ? 180 : 0
-            property color strokeColor: combo.enabled ? theme.muted : theme.subtle
+            property color strokeColor: combo.popup.visible ? theme.mediaFocus : combo.hovered ? theme.text : theme.muted
             onStrokeColorChanged: requestPaint()
             Behavior on rotation { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
             onPaint: {
@@ -7302,76 +7237,80 @@ ApplicationWindow {
                 ctx.stroke()
             }
         }
-        background: Rectangle {
-            radius: 10
-            color: darkTheme
-                ? root.withAlpha(theme.text, combo.hovered || combo.popup.visible ? 0.12 : 0.07)
-                : (combo.hovered ? theme.elevatedHover : theme.input)
-            border.width: combo.visualFocus ? 2 : (darkTheme ? 0 : 1)
-            border.color: combo.visualFocus ? theme.primary : theme.border
-            Behavior on color { ColorAnimation { duration: 110 } }
+        background: FieldSurface {
+            focused: combo.visualFocus || combo.popup.visible
+            hovered: combo.hovered
         }
         delegate: ItemDelegate {
             id: comboItem
-            width: combo.popup.width - 12
-            height: 38
-            leftPadding: 12
-            rightPadding: 12
             required property int index
-            property bool current: combo.currentIndex === index
+            readonly property bool current: combo.currentIndex === index
+            highlighted: combo.highlightedIndex === index
+            hoverEnabled: true
+            width: combo.popup.availableWidth
+            height: 36
+            leftPadding: 10
+            rightPadding: 12
+            text: combo.textAt(index)
 
             contentItem: RowLayout {
-                spacing: 10
+                spacing: 6
 
                 Label {
                     Layout.fillWidth: true
-                    text: combo.textAt(comboItem.index)
-                    color: comboItem.hovered || comboItem.down ? "#ffffff" : theme.text
+                    text: comboItem.text
+                    color: comboItem.current ? theme.mediaFocus : theme.text
                     font.pixelSize: 14
-                    font.bold: comboItem.current
+                    font.weight: comboItem.current ? Font.DemiBold : Font.Normal
                     elide: Text.ElideRight
                     verticalAlignment: Text.AlignVCenter
+                    ToolTip.visible: truncated && comboItem.hovered
+                    ToolTip.text: text
+                    ToolTip.delay: 500
                 }
 
-                // Checkmark marks the current value; the accent row follows
-                // the pointer like a macOS / tvOS menu.
-                Label {
-                    text: "\u2713"
+                MonochromeIcon {
+                    Layout.preferredWidth: 18
+                    Layout.preferredHeight: 18
+                    source: "qrc:/app/icons/glyphs/check.svg"
                     visible: comboItem.current
-                    color: comboItem.hovered || comboItem.down ? "#ffffff" : theme.primary
-                    font.pixelSize: 14
-                    font.bold: true
+                    iconColor: theme.mediaFocus
                 }
             }
 
             background: Rectangle {
                 radius: 8
-                color: comboItem.down ? Qt.darker(theme.primary, 1.12)
-                    : comboItem.hovered ? theme.primary
-                    : "transparent"
+                color: comboItem.down ? theme.controlPressed
+                    : comboItem.highlighted ? theme.selectionTint : "transparent"
             }
         }
         popup: Popup {
             y: combo.height + 6
             width: combo.width
-            implicitHeight: Math.min(contentItem.implicitHeight + 12, 252)
+            implicitHeight: Math.min(contentItem.implicitHeight + topPadding + bottomPadding, 276)
             padding: 6
+            margins: 8
+            enter: Transition {
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 100; easing.type: Easing.OutCubic }
+            }
 
             contentItem: ListView {
                 clip: true
                 implicitHeight: contentHeight
                 model: combo.delegateModel
                 currentIndex: combo.highlightedIndex
-                spacing: 4
+                spacing: 2
+                highlightRangeMode: ListView.ApplyRange
+                highlightMoveDuration: 0
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollIndicator.vertical: ScrollIndicator {}
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
             }
 
             background: Rectangle {
                 radius: 12
-                color: theme.elevated
+                color: darkTheme ? theme.controlFill : theme.surface
                 border.width: 1
-                border.color: root.withAlpha(theme.text, darkTheme ? 0.10 : 0.08)
+                border.color: theme.controlEdge
                 layer.enabled: true
                 layer.effect: MultiEffect {
                     shadowEnabled: true
@@ -7390,7 +7329,7 @@ ApplicationWindow {
     component ModernSlider: Slider {
         id: modernSlider
         property bool onMedia: false
-        property color fillColor: onMedia ? "#ffffff" : theme.primary
+        property color fillColor: onMedia ? "#ffffff" : theme.mediaAccent
         readonly property bool engaged: hovered || pressed || visualFocus
         implicitHeight: 24
         hoverEnabled: true
@@ -7422,8 +7361,8 @@ ApplicationWindow {
             height: size
             radius: size / 2
             color: "#ffffff"
-            border.width: darkTheme || modernSlider.onMedia ? 0 : 1
-            border.color: root.withAlpha("#000000", 0.08)
+            border.width: modernSlider.onMedia ? 0 : modernSlider.engaged ? 2 : 1
+            border.color: modernSlider.engaged ? theme.mediaFocus : root.withAlpha("#000000", 0.12)
             scale: !modernSlider.onMedia || modernSlider.engaged ? (modernSlider.pressed ? 1.15 : 1) : 0
             Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
             layer.enabled: true
@@ -7440,6 +7379,8 @@ ApplicationWindow {
     component ModernCheckBox: CheckBox {
         id: check
         spacing: 8
+        hoverEnabled: true
+        opacity: enabled ? 1 : 0.55
         font.pixelSize: 14
         contentItem: Label {
             text: check.text
@@ -7454,15 +7395,16 @@ ApplicationWindow {
             radius: 6
             x: 0
             y: parent.height / 2 - height / 2
-            color: check.checked ? theme.primary : theme.input
-            border.width: check.checked ? 0 : 1.5
-            border.color: check.hovered ? theme.muted : theme.border
+            color: check.checked ? theme.mediaAccent : check.hovered ? theme.controlHover : theme.input
+            border.width: check.visualFocus ? 2 : 1
+            border.color: check.visualFocus ? theme.text : check.hovered ? theme.mediaFocus
+                : check.checked ? theme.mediaAccent : theme.hoverEdge
             Behavior on color { ColorAnimation { duration: 110 } }
             Label {
                 anchors.centerIn: parent
                 text: "✓"
                 visible: check.checked
-                color: "#ffffff"
+                color: theme.mediaInk
                 font.pixelSize: 12
                 font.bold: true
             }
@@ -7523,19 +7465,13 @@ ApplicationWindow {
 
         width: 38
         height: 38
-        leftPadding: 0
-        rightPadding: 0
-        topPadding: 0
-        bottomPadding: 0
+        padding: (height - glyphSize) / 2
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
         scale: down ? 0.96 : 1
         ToolTip.visible: hovered && ToolTip.text.length > 0
 
         contentItem: MonochromeIcon {
-            anchors.centerIn: parent
-            width: windowButton.glyphSize
-            height: windowButton.glyphSize
             source: windowButton.glyphSource
             iconColor: windowButton.closeButton && windowButton.hovered
                 ? "#ffffff"
@@ -7817,14 +7753,14 @@ ApplicationWindow {
 
         spacing: 12
 
-        DialogTextField {
+        ModernTextField {
             Layout.fillWidth: true
             placeholderText: t("form.serviceName")
             text: appViewModel.serverName
             onTextChanged: appViewModel.serverName = text
         }
 
-        DialogTextField {
+        ModernTextField {
             Layout.fillWidth: true
             visible: !serviceDialogForm.isIptv
             placeholderText: serviceDialogForm.formType === "WebDAV" ? t("form.webDavEndpoint") : t("form.serverUrl")
@@ -7833,7 +7769,7 @@ ApplicationWindow {
             onTextChanged: appViewModel.serverUrl = text
         }
 
-        DialogTextField {
+        ModernTextField {
             Layout.fillWidth: true
             visible: !serviceDialogForm.isIptv
             placeholderText: t("form.username")
@@ -7841,7 +7777,7 @@ ApplicationWindow {
             onTextChanged: appViewModel.username = text
         }
 
-        DialogTextField {
+        ModernTextField {
             Layout.fillWidth: true
             visible: !serviceDialogForm.isIptv
             placeholderText: t("form.password")
@@ -7855,14 +7791,14 @@ ApplicationWindow {
             visible: serviceDialogForm.isIptv
             spacing: 10
 
-            DialogTextField {
+            ModernTextField {
                 Layout.fillWidth: true
                 readOnly: true
                 placeholderText: t("iptv.filePlaceholder")
                 text: appViewModel.iptvFilePath
             }
 
-            DialogButton {
+            ModernButton {
                 text: t("iptv.chooseFile")
                 onClicked: appViewModel.chooseIptvPlaylistFile()
             }
@@ -7874,14 +7810,14 @@ ApplicationWindow {
             Layout.preferredHeight: 1
         }
 
-        DialogSwitch {
+        ModernSwitch {
             visible: !serviceDialogForm.isIptv
             text: t("form.autoLogin")
             checked: appViewModel.autoLogin
             onToggled: appViewModel.autoLogin = checked
         }
 
-        DialogSwitch {
+        ModernSwitch {
             visible: !serviceDialogForm.isIptv
             text: t("form.selfSigned")
             checked: appViewModel.trustSelfSignedCertificate
@@ -8033,69 +7969,21 @@ ApplicationWindow {
         }
     }
 
-    // Text field on the service dialog's theme-aware palette.
-    component DialogTextField: TextField {
-        id: dialogField
-        implicitHeight: 38
-        color: serviceDialog.dialogText
-        placeholderTextColor: serviceDialog.dialogMuted
-        selectedTextColor: "#ffffff"
-        selectionColor: theme.primary
-        font.pixelSize: 14
-        background: Rectangle {
-            radius: 8
-            color: serviceDialog.dialogInput
-            border.color: dialogField.activeFocus ? theme.primary : serviceDialog.dialogBorder
-        }
-    }
-
-    // Action button on the service dialog's theme-aware palette. Mirrors the
-    // dialog footer buttons; the shared ModernButton cannot be used here
-    // because it paints with theme.elevated, which is white-on-white against a
-    // light dialog card.
-    component DialogButton: Button {
-        id: dialogActionButton
-        implicitHeight: 38
-        leftPadding: 16
-        rightPadding: 16
-        font.pixelSize: 13
-        font.bold: true
-
-        contentItem: Label {
-            text: dialogActionButton.text
-            color: dialogActionButton.enabled ? serviceDialog.dialogText : serviceDialog.dialogMuted
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-            font: dialogActionButton.font
-        }
-
-        background: Rectangle {
-            radius: 8
-            color: dialogActionButton.down ? serviceDialog.dialogHover
-                : dialogActionButton.hovered ? serviceDialog.dialogHover
-                : serviceDialog.dialogInput
-            border.color: dialogActionButton.hovered ? theme.primary : serviceDialog.dialogBorder
-
-            Behavior on color { ColorAnimation { duration: 110 } }
-            Behavior on border.color { ColorAnimation { duration: 110 } }
-        }
-    }
-
-    // Switch row on the service dialog's theme-aware palette. The thumb slides
-    // across the track with a small overshoot and the track fades to the
-    // accent color as it engages.
-    component DialogSwitch: Switch {
-        id: dialogSwitch
-        spacing: 10
+    component ModernSwitch: Switch {
+        id: toggle
+        spacing: text.length ? 10 : 0
+        padding: 0
+        implicitHeight: 32
+        hoverEnabled: true
+        opacity: enabled ? 1 : 0.55
         font.pixelSize: 14
 
         contentItem: Label {
-            text: dialogSwitch.text
-            color: serviceDialog.dialogText
+            text: toggle.text
+            color: theme.text
             verticalAlignment: Text.AlignVCenter
-            leftPadding: dialogSwitch.indicator.width + dialogSwitch.spacing
-            font: dialogSwitch.font
+            leftPadding: toggle.indicator.width + toggle.spacing
+            font: toggle.font
         }
 
         indicator: Rectangle {
@@ -8104,23 +7992,27 @@ ApplicationWindow {
             radius: 12
             x: 0
             y: parent.height / 2 - height / 2
-            color: dialogSwitch.checked ? theme.primary : serviceDialog.dialogInput
-            border.color: dialogSwitch.checked ? theme.primary : serviceDialog.dialogBorder
+            color: toggle.checked ? (toggle.hovered ? theme.actionHover : theme.mediaAccent)
+                : darkTheme ? "#47474F" : "#C4C4CE"
+            border.width: toggle.visualFocus ? 2 : 1
+            border.color: toggle.visualFocus ? theme.text : root.withAlpha(theme.text, toggle.hovered ? 0.28 : 0.08)
 
             Behavior on color { ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
             Behavior on border.color { ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
             Rectangle {
-                id: dialogSwitchThumb
                 width: 18
                 height: 18
                 radius: 9
                 anchors.verticalCenter: parent.verticalCenter
-                x: dialogSwitch.checked ? parent.width - width - 3 : 3
-                color: dialogSwitch.checked ? "#ffffff" : serviceDialog.dialogMuted
-                scale: dialogSwitch.pressed ? 0.86 : 1.0
+                x: 3 + toggle.visualPosition * (parent.width - width - 6)
+                color: toggle.checked ? theme.mediaInk : "#ffffff"
+                scale: toggle.pressed ? 0.9 : 1.0
 
-                Behavior on x { NumberAnimation { duration: 170; easing.type: Easing.OutBack } }
+                Behavior on x {
+                    enabled: !toggle.pressed
+                    NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                }
                 Behavior on color { ColorAnimation { duration: 150 } }
                 Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
             }
@@ -15079,6 +14971,7 @@ ApplicationWindow {
                 ModernButton {
                     text: appViewModel.localMediaDirectoryOpen
                         ? t("local.back") : t("local.addFolder")
+                    accent: !appViewModel.localMediaDirectoryOpen
                     enabled: !appViewModel.localMediaLoading
                     onClicked: {
                         if (appViewModel.localMediaDirectoryOpen) {
@@ -15287,6 +15180,7 @@ ApplicationWindow {
                         visible: !appViewModel.localMediaDirectoryOpen
                         Layout.alignment: Qt.AlignHCenter
                         text: t("local.addFolder")
+                        accent: true
                         onClicked: appViewModel.chooseLocalMediaFolder()
                     }
                 }
@@ -15422,6 +15316,7 @@ ApplicationWindow {
 
                         ModernButton {
                             text: t("link.playNow")
+                            accent: true
                             enabled: linkAddressField.text.trim().length > 0
                             onClicked: appViewModel.playLink()
                         }
@@ -18600,6 +18495,7 @@ ApplicationWindow {
                                         && appViewModel.m3u8sTemporaryDirectory.length > 0
                                         && appViewModel.m3u8sFallbackDirectory.length > 0)
                             text: t("m3u8s.createAction")
+                            accent: true
                             onClicked: {
                                 appViewModel.clearM3u8sSources()
                                 m3u8sSourceDialog.open()
@@ -18966,11 +18862,31 @@ ApplicationWindow {
         }
     }
 
+    component StepButton: Rectangle {
+        required property bool pressed
+        required property bool hovered
+        required property string symbol
+        implicitWidth: 34
+        radius: theme.controlRadius - 3
+        color: pressed ? theme.selectionTint : hovered ? theme.controlPressed : theme.controlFill
+        opacity: enabled ? 1 : 0.45
+        Label {
+            anchors.centerIn: parent
+            text: parent.symbol
+            color: parent.pressed || parent.hovered ? theme.mediaFocus : theme.text
+            font.pixelSize: 18
+            font.weight: Font.DemiBold
+        }
+    }
+
     component ModernSpinBox: SpinBox {
         id: spin
         editable: true
         implicitWidth: 148
-        implicitHeight: 40
+        implicitHeight: theme.controlHeight
+        hoverEnabled: true
+        padding: 4
+        opacity: enabled ? 1 : 0.55
         font.pixelSize: 14
 
         // The Fusion base style stacks both arrows on the right and therefore
@@ -18987,8 +18903,9 @@ ApplicationWindow {
             z: 2
             text: spin.textFromValue(spin.value, spin.locale)
             color: theme.text
-            selectionColor: theme.primary
-            selectedTextColor: "#ffffff"
+            font: spin.font
+            selectionColor: theme.mediaAccent
+            selectedTextColor: theme.mediaInk
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             readOnly: !spin.editable
@@ -18996,43 +18913,33 @@ ApplicationWindow {
             inputMethodHints: Qt.ImhDigitsOnly
         }
 
-        up.indicator: Rectangle {
-            x: spin.width - width
-            height: spin.height
-            implicitWidth: 38
-            color: spin.up.pressed ? theme.primary : spin.up.hovered ? theme.elevatedHover : "transparent"
-            Label {
-                anchors.centerIn: parent
-                text: "+"
-                color: theme.text
-                font.pixelSize: 18
-                font.bold: true
-            }
+        up.indicator: StepButton {
+            x: spin.width - width - spin.padding
+            y: spin.padding
+            height: spin.availableHeight
+            pressed: spin.up.pressed
+            hovered: spin.up.hovered
+            symbol: "+"
         }
 
-        down.indicator: Rectangle {
-            x: 0
-            height: spin.height
-            implicitWidth: 38
-            color: spin.down.pressed ? theme.primary : spin.down.hovered ? theme.elevatedHover : "transparent"
-            Label {
-                anchors.centerIn: parent
-                text: "−"
-                color: theme.text
-                font.pixelSize: 18
-                font.bold: true
-            }
+        down.indicator: StepButton {
+            x: spin.padding
+            y: spin.padding
+            height: spin.availableHeight
+            pressed: spin.down.pressed
+            hovered: spin.down.hovered
+            symbol: "−"
         }
 
-        background: Rectangle {
-            radius: 8
-            color: theme.input
-            border.color: spin.activeFocus ? theme.primary : theme.border
+        background: FieldSurface {
+            focused: spin.activeFocus
+            hovered: spin.hovered
         }
     }
 
     component SettingsPage: Item {
         id: settingsPage
+        readonly property int appearanceWidth: 306
         property string oldPrivacyPin: ""
         property string newPrivacyPin: ""
         property string confirmPrivacyPin: ""
@@ -19129,7 +19036,7 @@ ApplicationWindow {
 
             Rectangle {
                 Layout.fillHeight: true
-                Layout.preferredWidth: Math.max(184, Math.min(232, settingsPage.width * 0.20))
+                Layout.preferredWidth: Math.max(224, Math.min(248, settingsPage.width * 0.20))
                 Layout.topMargin: 2
                 Layout.bottomMargin: 2
                 radius: theme.panelRadius
@@ -19149,7 +19056,16 @@ ApplicationWindow {
                     width: target ? target.width : 0
                     height: target ? target.height : 0
                     radius: theme.controlRadius
-                    color: theme.actionFill
+                    color: theme.selectionTint
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: 5
+                        width: 3
+                        height: 18
+                        radius: 1.5
+                        color: theme.mediaFocus
+                    }
 
                     Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
                 }
@@ -19173,7 +19089,7 @@ ApplicationWindow {
 
                             Layout.fillWidth: true
                             implicitHeight: 44
-                            leftPadding: 14
+                            leftPadding: 18
                             rightPadding: 12
                             hoverEnabled: true
                             Accessible.name: modelData.title
@@ -19183,7 +19099,7 @@ ApplicationWindow {
 
                             contentItem: Label {
                                 text: settingsNavButton.modelData.title
-                                color: settingsNavButton.selected ? "white" : theme.text
+                                color: settingsNavButton.selected ? theme.mediaFocus : theme.text
                                 font.pixelSize: 14
                                 font.bold: settingsNavButton.selected
                                 verticalAlignment: Text.AlignVCenter
@@ -19197,7 +19113,7 @@ ApplicationWindow {
                                 radius: theme.controlRadius
                                 color: settingsNavButton.selected ? "transparent" : theme.elevatedHover
                                 border.width: settingsNavButton.visualFocus ? 2 : 0
-                                border.color: settingsNavButton.selected ? "white" : theme.primary
+                                border.color: theme.mediaFocus
                                 opacity: settingsNavButton.visualFocus || (settingsNavButton.hovered && !settingsNavButton.selected) ? 1 : 0
 
                                 Behavior on opacity { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
@@ -19262,6 +19178,7 @@ ApplicationWindow {
                 SettingRow {
                     label: t("settings.theme")
                     OptionSegmentedControl {
+                        Layout.preferredWidth: settingsPage.appearanceWidth
                         options: [
                             { label: t("option.system"), value: "system" },
                             { label: t("option.dark"), value: "dark" },
@@ -19275,7 +19192,7 @@ ApplicationWindow {
                 SettingRow {
                     label: t("settings.language")
                     ModernComboBox {
-                        Layout.preferredWidth: 220
+                        Layout.preferredWidth: settingsPage.appearanceWidth
                         textRole: "label"
                         valueRole: "value"
                         model: [
@@ -19292,7 +19209,7 @@ ApplicationWindow {
                     label: t("settings.interfaceFont")
                     ModernComboBox {
                         objectName: "interfaceFontPicker"
-                        Layout.preferredWidth: 220
+                        Layout.preferredWidth: settingsPage.appearanceWidth
                         Accessible.name: t("settings.interfaceFont")
                         model: [t("option.systemFont")].concat(Array.from(appViewModel.interfaceFontFamilies))
                         currentIndex: appViewModel.interfaceFontFamilies.indexOf(appViewModel.interfaceFontFamily) + 1
@@ -19306,6 +19223,7 @@ ApplicationWindow {
                     label: t("settings.embyHomeLayout")
 
                     HomeLayoutSelector {
+                        Layout.preferredWidth: settingsPage.appearanceWidth
                         selectedLayout: appViewModel.embyHomeLayout
                         onLayoutChosen: function(value) {
                             appViewModel.embyHomeLayout = value
@@ -19317,6 +19235,7 @@ ApplicationWindow {
                     label: t("settings.jellyfinHomeLayout")
 
                     HomeLayoutSelector {
+                        Layout.preferredWidth: settingsPage.appearanceWidth
                         selectedLayout: appViewModel.jellyfinHomeLayout
                         onLayoutChosen: function(value) {
                             appViewModel.jellyfinHomeLayout = value
@@ -19328,6 +19247,7 @@ ApplicationWindow {
                     label: t("settings.playerLayout")
 
                     HomeLayoutSelector {
+                        Layout.preferredWidth: settingsPage.appearanceWidth
                         selectedLayout: appViewModel.playerLayout
                         trendyLabel: t("option.playerTrendy")
                         traditionalLabel: t("option.playerTraditional")
@@ -19342,7 +19262,7 @@ ApplicationWindow {
                     label: t("settings.videoOutputBackend")
 
                     ModernComboBox {
-                        Layout.preferredWidth: 220
+                        Layout.preferredWidth: settingsPage.appearanceWidth
                         model: [t("option.videoOutputAuto"), t("option.videoOutputVulkan")]
                         currentIndex: appViewModel.preferVulkanVideoOutput ? 1 : 0
                         onActivated: function(index) {
@@ -19355,7 +19275,9 @@ ApplicationWindow {
                     label: t("settings.serviceCardSize")
 
                     RowLayout {
-                        Layout.preferredWidth: 220
+                        Layout.preferredWidth: settingsPage.appearanceWidth
+                        Layout.fillWidth: false
+                        Layout.preferredHeight: theme.controlHeight
                         spacing: 8
 
                         ModernSlider {
@@ -19382,7 +19304,8 @@ ApplicationWindow {
 
                 SettingRow {
                     label: t("settings.pageTransitions")
-                    ModernCheckBox {
+                    ModernSwitch {
+                        Accessible.name: parent.label
                         checked: appViewModel.pageTransitionsEnabled
                         onToggled: appViewModel.pageTransitionsEnabled = checked
                     }
@@ -19395,7 +19318,8 @@ ApplicationWindow {
 
                 SettingRow {
                     label: t("settings.minimizeToTray")
-                    ModernCheckBox {
+                    ModernSwitch {
+                        Accessible.name: parent.label
                         checked: appViewModel.minimizeToTray
                         enabled: trayController.trayAvailable
                         onToggled: appViewModel.minimizeToTray = checked
@@ -19568,7 +19492,8 @@ ApplicationWindow {
 
                 SettingRow {
                     label: t("updates.automatic")
-                    ModernCheckBox {
+                    ModernSwitch {
+                        Accessible.name: parent.label
                         checked: appViewModel.automaticUpdateCheck
                         onToggled: appViewModel.automaticUpdateCheck = checked
                     }
@@ -19907,7 +19832,8 @@ ApplicationWindow {
 
                 SettingRow {
                     label: t("webdav.showM3u8sIdentifier")
-                    ModernCheckBox {
+                    ModernSwitch {
+                        Accessible.name: parent.label
                         checked: appViewModel.webDavShowM3u8sIdentifier
                         onToggled: appViewModel.webDavShowM3u8sIdentifier = checked
                     }
@@ -19915,7 +19841,8 @@ ApplicationWindow {
 
                 SettingRow {
                     label: t("webdav.showM3u8sSourceFileName")
-                    ModernCheckBox {
+                    ModernSwitch {
+                        Accessible.name: parent.label
                         checked: appViewModel.webDavShowM3u8sSourceFileName
                         onToggled: appViewModel.webDavShowM3u8sSourceFileName = checked
                     }
@@ -19984,13 +19911,15 @@ ApplicationWindow {
         id: segmented
         property var options: []
         property string selectedValue: ""
-        readonly property color selectedTextColor: "#ffffff"
+        readonly property color selectedTextColor: theme.mediaFocus
         signal chosen(string value)
 
         Layout.preferredWidth: 220
-        Layout.preferredHeight: 40
+        Layout.preferredHeight: theme.controlHeight
         radius: theme.controlRadius
-        color: root.withAlpha(theme.text, darkTheme ? 0.09 : 0.065)
+        color: darkTheme ? theme.input : "#E5E5EB"
+        border.color: darkTheme ? theme.border : theme.controlEdge
+        opacity: enabled ? 1 : 0.55
 
         // Declared ahead of the segments so it paints under their labels: a segment is
         // transparent unless it is hovered, which is what lets the thumb show through.
@@ -20003,7 +19932,8 @@ ApplicationWindow {
             width: target ? target.width : 0
             height: target ? target.height : 0
             radius: theme.controlRadius - 3
-            color: theme.actionFill
+            color: darkTheme ? "#37373F" : "#FFFFFF"
+            border.color: root.withAlpha(theme.text, darkTheme ? 0.10 : 0.05)
 
             Behavior on x { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
         }
@@ -20034,6 +19964,7 @@ ApplicationWindow {
                                       / segmented.options.length)
                         : 0
                     Layout.fillHeight: true
+                    padding: 0
                     hoverEnabled: true
                     Accessible.name: modelData.label
                     onClicked: segmented.chosen(modelData.value)
@@ -20042,7 +19973,8 @@ ApplicationWindow {
 
                     contentItem: Label {
                         text: segmentButton.modelData.label
-                        color: segmentButton.selected ? segmented.selectedTextColor : theme.text
+                        color: segmentButton.selected ? segmented.selectedTextColor
+                            : segmentButton.hovered || !darkTheme ? theme.text : theme.muted
                         font.pixelSize: 13
                         font.bold: segmentButton.selected
                         horizontalAlignment: Text.AlignHCenter
@@ -20056,9 +19988,9 @@ ApplicationWindow {
 
                     background: Rectangle {
                         radius: theme.controlRadius - 3
-                        color: segmentButton.selected ? "transparent" : theme.elevatedHover
+                        color: segmentButton.selected ? "transparent" : theme.controlHover
                         border.width: segmentButton.visualFocus ? 2 : 0
-                        border.color: segmentButton.selected ? "white" : theme.primary
+                        border.color: theme.mediaFocus
                         opacity: segmentButton.visualFocus || (segmentButton.hovered && !segmentButton.selected) ? 1 : 0
 
                         Behavior on opacity { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }

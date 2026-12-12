@@ -2,7 +2,14 @@
 
 ## 桌面媒体界面更新
 
-`qml/Main.qml` 中的 `themePalette` 集中定义控件圆角、面板圆角、标题字号和深蓝色选中背景。字体沿用用户选定的 `interfaceFont`。以下约定优先于后文的历史记录。
+`qml/Main.qml` 中的 `themePalette` 集中定义控件尺寸、面板圆角、标题字号和交互配色。字体沿用用户选定的 `interfaceFont`。以下约定优先于后文的历史记录。
+
+- `ModernButton` 默认高度 38、圆角 10。`accent` 用暖橙色底和深色文字表示主操作，`danger` 用红色文字和浅红底表示危险操作。禁用时两种操作都使用中性底色。
+- `DialogAction` 从 `DialogButtonBox.buttonRole` 读取按钮角色，按应用语言显示确认、保存和取消。删除弹窗通过 `ModernDialog.destructive` 显示“删除”。
+- `FieldSurface` 为输入框、下拉框和数字框提供悬停和焦点描边。`ModernSpinBox` 为两侧的 `StepButton` 预留点击区域，中间的输入框负责编辑数值。
+- `ModernComboBox` 用勾号标记 `currentIndex`，背景跟随 `highlightedIndex`。方向键浏览长列表时滚动跟随高亮，Esc 关闭弹层并保留原值。截断的文字可悬停查看。
+- `ModernSwitch` 用于即时生效的开关，滑块跟随 `visualPosition` 拖动。只有行标题的开关用 `Accessible.name` 关联标签。多选场景使用 `ModernCheckBox`。
+- 验证时覆盖深色中文和浅色英文，检查 980 × 640 窗口、添加服务、外观设置、链接播放和定时策略。时间加减键应各自修改数值，切换语言后弹窗按钮跟随应用语言。
 
 - 服务卡片保留品牌光晕和扫光。悬停时以 180 ms 平滑放大到 1.025 倍，状态用彩色圆点配合高对比度文字。
 - 现代首页的白字落在深色渐变上，底边过渡到当前主题背景。传统首页复用海报焦点描边。

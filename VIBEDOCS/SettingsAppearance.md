@@ -43,17 +43,14 @@ use the same shared header back control. The toolbar no longer carries duplicate
 "Settings" and "Services" text actions alongside it; the shared back control is
 the single navigation exit, and the settings entry lives in the services page
 toolbar group. The traditional media home keeps its own icon-style settings
-action. The shared control owns its foreground-state colors so the arrow retains
-sufficient contrast against the translucent pressed background in both themes.
-Its light-theme arrow uses the primary accent instead of the normal black text
-color, while the button keeps a white surface with only subtle hover and pressed
-tints. Theme strings are converted to typed QML colors before alpha adjustments,
-preventing focused navigation buttons from rendering a black border.
+action. The header back button uses the shared `IconButton` states and the
+theme foreground. Keyboard focus uses `theme.mediaFocus` in both themes.
 
 ## Settings Page Layout
 
-The page is a `RowLayout` with a fixed 190px navigation panel and a scrolling
-content panel. `settingsPage.categories` maps each nav entry to the ids of the
+The page is a `RowLayout` with a 224–248px navigation panel and a scrolling
+content panel. The appearance controls share a 306px column to fit the English
+theme and video output labels. `settingsPage.categories` maps each nav entry to the ids of the
 `SettingsGroup`s that make up its content, and the content Repeater re-parents
 those groups out of their holder (`data: [modelData]`), so only the selected
 category's sections exist in the visible tree and hidden categories cost nothing.
