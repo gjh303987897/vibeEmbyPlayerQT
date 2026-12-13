@@ -6,8 +6,9 @@
 空行、缺少分隔符及空键返回空值，不调用负长度的 `QByteArray::first()`。
 
 调用方仍负责 stdout 的行缓冲、所需键选择和数值转换。还原器仅在整数转换
-成功且非负时更新帧数和时间；陌生字段忽略。进度输出不改变最终成功判断，
-最终结果仍依赖 FFmpeg 退出状态和输出文件。
+成功、时间非负且已知总时长时，使用 `out_time_us` 更新进度。FFmpeg 6.1
+在流复制时可能省略 `frame`。还原器通过 `-abort_on empty_output_stream`
+检查已映射的流是否有数据，并核对退出状态和输出文件大小。
 
 `AuditRegressionTest::malformedFfmpegProgressIsIgnored` 验证异常行及正常
 `out_time_us` 字段；既有打包、还原测试验证完整处理流程。

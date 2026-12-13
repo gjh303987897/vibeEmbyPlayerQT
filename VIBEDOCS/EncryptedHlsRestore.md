@@ -54,9 +54,11 @@ FFmpeg is driven by QProcess signals without blocking the UI thread.
    authenticated localhost HLS stream and writes one staged output file using
    `-c copy`, the first video and available audio/subtitle streams. Input protocols
    are limited to HTTP/TCP; only registered, validated proxy resources are served.
-6. On a normal zero exit, require reported video frames and a non-empty file,
-   then rename the staged file to its final name. If a destination appeared in
-   the meantime, fail safely without overwriting it.
+6. Require the first video stream via `-map 0:v:0`. FFmpeg checks that each
+   mapped stream supplies packets via `-abort_on empty_output_stream`. FFmpeg
+   6.1 can omit `frame` from stream-copy progress. A normal zero exit and a
+   non-empty staged file are required before renaming. If a destination appeared
+   in the meantime, fail safely without overwriting it.
 7. Revoke the proxy session and remove staging on every terminal path. Continue
    with the next queued item after an individual failure.
 

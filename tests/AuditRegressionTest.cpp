@@ -1127,10 +1127,11 @@ private slots:
         });
         // A previous quit may make exec return immediately. Completion must
         // not depend on processing another event in the loop being shut down.
-        std::jthread completion([&] {
+        std::thread completion([&release] {
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
             release.release();
         });
+        const auto joinCompletion = qScopeGuard([&completion] { completion.join(); });
         QTimer::singleShot(0, [] { QCoreApplication::exit(); });
         const auto result = Cli::awaitFuture(std::move(future));
         Q_UNUSED(result)

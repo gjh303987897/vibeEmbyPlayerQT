@@ -61,7 +61,6 @@ private:
     QByteArray m_progressBuffer;
     QByteArray m_diagnostics;
     qint64 m_durationUs { 0 };
-    qint64 m_frames { 0 };
     quint64 m_generation { 0 };
     int m_index { -1 };
     double m_itemProgress { 0 };

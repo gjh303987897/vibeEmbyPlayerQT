@@ -195,7 +195,9 @@ void EncryptedHlsRestorer::launch(EncryptedHlsPreparedStream prepared)
         return;
     }
     m_stagingPath = m_staging->filePath(QStringLiteral("restored.") + extension);
+    // FFmpeg 6.1 omits frame= during stream copy. Check packets at the muxer instead.
     QStringList arguments { QStringLiteral("-hide_banner"), QStringLiteral("-nostdin"), QStringLiteral("-n"),
+        QStringLiteral("-abort_on"), QStringLiteral("empty_output_stream"),
         QStringLiteral("-nostats"), QStringLiteral("-xerror"), QStringLiteral("-progress"), QStringLiteral("pipe:1"),
         QStringLiteral("-protocol_whitelist"), QStringLiteral("http,tcp"),
         QStringLiteral("-allowed_extensions"), QStringLiteral("ALL"), QStringLiteral("-f"), QStringLiteral("hls"),
@@ -224,13 +226,11 @@ void EncryptedHlsRestorer::readProgress()
         const auto line = m_progressBuffer.first(newline).trimmed();
         m_progressBuffer.remove(0, newline + 1);
         const auto field = FfmpegProgress::parseLine(line);
-        if (!field) continue;
+        if (!field || field->key != "out_time_us" || m_durationUs <= 0) continue;
         bool ok = false;
         const auto value = field->value.toLongLong(&ok);
         if (!ok || value < 0) continue;
-        if (field->key == "frame") m_frames = value;
-        if (field->key == "out_time_us" && m_durationUs > 0)
-            m_itemProgress = std::clamp(static_cast<double>(value) / m_durationUs, 0.0, 0.99);
+        m_itemProgress = std::clamp(static_cast<double>(value) / m_durationUs, 0.0, 0.99);
     }
     if (m_progressBuffer.size() > 65536) m_progressBuffer.clear();
     if (m_running) { m_watchdog.start(); emit stateChanged(); }
@@ -257,12 +257,12 @@ void EncryptedHlsRestorer::processFinished(int exitCode, QProcess::ExitStatus st
     readProgress();
     if (m_cancelRequested) { settleCurrent(QStringLiteral("canceled")); return; }
     if (!m_pendingError.isEmpty()) { failCurrent(m_pendingError); return; }
-    if (status != QProcess::NormalExit || exitCode != 0 || m_frames <= 0 || QFileInfo(m_stagingPath).size() <= 0) {
+    if (status != QProcess::NormalExit || exitCode != 0 || QFileInfo(m_stagingPath).size() <= 0) {
         // Detailed codec/muxer failures can include the loopback URL. Present a
         // stable actionable message, rather than leaking raw FFmpeg diagnostics.
         AppLogger::warning(QStringLiteral("encrypted-hls-restore"),
-                           QStringLiteral("FFmpeg restoration exit code: %1; exit status: %2; video frames: %3")
-                               .arg(exitCode).arg(static_cast<int>(status)).arg(m_frames));
+                           QStringLiteral("FFmpeg restoration exit code: %1; exit status: %2")
+                               .arg(exitCode).arg(static_cast<int>(status)));
         failCurrent(m_diagnostics.contains("No space left on device")
             ? QStringLiteral("The output disk is full. Free up space and retry.")
             : QStringLiteral("FFmpeg could not restore this package. Check that it is intact and try MKV for incompatible codecs."));
@@ -313,7 +313,6 @@ void EncryptedHlsRestorer::cleanupCurrent()
     m_progressBuffer.clear();
     m_diagnostics.clear();
     m_durationUs = 0;
-    m_frames = 0;
 }
 
 void EncryptedHlsRestorer::finishBatch()

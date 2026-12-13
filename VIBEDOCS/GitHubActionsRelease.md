@@ -37,6 +37,16 @@ recorded because both broke the matrix:
 - History fixtures must not use calendar dates; see `GlobalPlaybackHistory.md`. They pruned themselves
   out of the retention window and `ctest` failed once the build got past the link errors.
 
+For failed jobs, the workflow extracts Qt test names and source locations from
+`build/*-results.txt`. These reports collect output that CTest cannot see on stdout.
+`app_viewmodel_state` has a 180-second limit for its delayed network fixtures and
+software-rendered UI checks. The audit test uses a scoped `std::thread` join so the
+completion signal also works with Apple libc++ builds lacking `std::jthread`.
+
+Ubuntu 24.04 uses FFmpeg 6.1.1. Both `cli_integration` and `encrypted_hls_restorer`
+exercise stream copy with this version, which can omit the `frame` progress key.
+See [EncryptedHlsRestore.md](EncryptedHlsRestore.md) for the output checks.
+
 `encrypted_hls_playback_proxy` also exercises the real `PlayerController`, so
 its runtime dependencies and libmpv initialization requirements are CI gates:
 
@@ -54,6 +64,9 @@ its runtime dependencies and libmpv initialization requirements are CI gates:
   from mpv 0.38 and later. PlayerController uses named client API arguments for
   cache and resume options, preserving compatibility without disabling playback
   assertions or dropping the local cache limits.
+- Linux runners without a sound card use `SDL_AUDIODRIVER=dummy` for this test.
+  This lets mpv's SDL fallback play the audio while the test decodes and verifies
+  the embedded cover.
 
 References: [official Vulkan runtime](https://vulkan.lunarg.com/sdk/home/),
 [libmpv client API](https://github.com/mpv-player/mpv/blob/master/include/mpv/client.h),

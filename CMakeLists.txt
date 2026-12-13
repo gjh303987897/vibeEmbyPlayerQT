@@ -548,8 +548,8 @@ if(BUILD_TESTING)
         target_link_libraries(app_viewmodel_state_test PRIVATE dwmapi)
     endif()
     add_test(NAME app_viewmodel_state COMMAND app_viewmodel_state_test -o "${CMAKE_CURRENT_BINARY_DIR}/app-viewmodel-state-results.txt,txt")
-    # Includes ordered/delayed PlaybackInfo integration cases for both server types.
-    set_tests_properties(app_viewmodel_state PROPERTIES TIMEOUT 90
+    # The full suite includes delayed PlaybackInfo cases and software-rendered UI tests.
+    set_tests_properties(app_viewmodel_state PROPERTIES TIMEOUT 180
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>;QT_QUICK_BACKEND=software"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     add_executable(qml_utility_test tests/QmlUtilityTest.cpp src/app/ThemeSnapshotController.cpp src/app/FileDialogController.cpp
@@ -901,6 +901,10 @@ if(BUILD_TESTING)
     set_tests_properties(encrypted_hls_playback_proxy PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # mpv falls back to SDL on runners without an audio device. Keep cover decoding active.
+        set_tests_properties(encrypted_hls_playback_proxy PROPERTIES ENVIRONMENT "SDL_AUDIODRIVER=dummy")
+    endif()
 
     add_executable(tssl_backup_service_test
         tests/TsslBackupServiceTest.cpp
