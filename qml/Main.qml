@@ -11120,7 +11120,7 @@ ApplicationWindow {
                 font.weight: Font.DemiBold
             }
             Rectangle {
-                visible: streamCard.modelData.isDefault && !streamCard.modelData.video
+                visible: streamCard.modelData.isDefault
                 implicitWidth: defaultLabel.implicitWidth + 20
                 implicitHeight: 24
                 radius: height / 2

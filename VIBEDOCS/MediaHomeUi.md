@@ -231,7 +231,8 @@ Below the cast, `StreamInfoCard` renders each video and audio stream in
 `detailInfo.streams` for the current playback target. The horizontal list
 sizes its cards from the available width and the largest row count. It shows
 navigation arrows when more tracks are available. The default audio track
-appears first among the audio cards. Its checkmark reflects server metadata.
+appears first among the audio cards. Both video and audio cards show the
+same checkmark when the server sets `IsDefault` to true.
 Rows use translation keys and plain text values. Hover over a shortened value
 to read it in full. Missing fields are omitted and an empty list hides the section.
 
