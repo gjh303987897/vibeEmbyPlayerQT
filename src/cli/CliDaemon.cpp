@@ -19,13 +19,14 @@
 
 int Cli::runDaemon(const QString& profile)
 {
-    QLocalServer server;
-    server.setSocketOptions(QLocalServer::UserAccessOption);
     const auto root = profile.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) : QDir(profile).absolutePath();
     if (!QDir().mkpath(root)) return 1;
     QLockFile hostLock(QDir(root).filePath("cli-tasks.lock"));
     hostLock.setStaleLockTime(0);
     if (!hostLock.tryLock(0)) return 5;
+    // Destroy the listening pipe before a replacement worker can acquire the lock.
+    QLocalServer server;
+    server.setSocketOptions(QLocalServer::UserAccessOption);
     auto database = QSqlDatabase::addDatabase("QSQLITE","cli-tasks");
     database.setDatabaseName(QDir(root).filePath("cli_tasks.sqlite3"));
     database.setConnectOptions("QSQLITE_BUSY_TIMEOUT=3000");
@@ -222,6 +223,7 @@ int Cli::runDaemon(const QString& profile)
     QEventLoop loop;
     QObject::connect(QCoreApplication::instance(),&QCoreApplication::aboutToQuit,&loop,&QEventLoop::quit);
     loop.exec();
+    server.close();
     database.close();
     return 0;
 }

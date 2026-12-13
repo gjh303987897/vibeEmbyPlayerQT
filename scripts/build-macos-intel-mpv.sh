@@ -17,6 +17,20 @@ bin/micromamba create --no-rc -y -r "$work/mamba" -p "$prefix" -c conda-forge \
 curl -fsSL --retry 3 -o mpv.tar.gz https://codeload.github.com/mpv-player/mpv/tar.gz/refs/tags/v0.42.0
 echo "bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd  mpv.tar.gz" | shasum -a 256 -c -
 tar -xzf mpv.tar.gz
+# mpv 0.42 builds MetalLayer only with Vulkan, but View references it unconditionally.
+patch -d mpv-0.42.0 -p1 <<'PATCH'
+--- a/video/out/mac/view.swift
++++ b/video/out/mac/view.swift
+@@ -32,3 +32,5 @@
++        #if HAVE_VULKAN
+-        if let metalLayer = layer as? MetalLayer {
+-            return !metalLayer.isOpaque
+-        }
++        if let metalLayer = layer as? MetalLayer {
++            return !metalLayer.isOpaque
++        }
++        #endif
+PATCH
 export PATH="$prefix/bin:$PATH"
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig:$prefix/share/pkgconfig"
 # fontconfig requires expat.pc from the development package.

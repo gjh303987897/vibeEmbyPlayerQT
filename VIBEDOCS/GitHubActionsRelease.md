@@ -53,6 +53,10 @@ directory to its detached playback and scheduling hosts. Both hosts create a
 `tests/LocalTlsTestHelpers.h` binds the HTTPS fixtures to a loopback address
 returned for `localhost`, the DNS name in the test certificates. On macOS the
 fixtures prefer Qt's OpenSSL backend when available for their PEM keys.
+The audit fixture bypasses system proxy lookup and uses TLS 1.2 for the macOS
+ALPN server. Failure diagnostics include the certificate case and Qt backend.
+The SQLite lock test checks the configured 3000 ms timeout before exercising
+contention with a 250 ms timeout on its isolated reader.
 HTTP fixtures use explicit IPv4 addresses or bind to the resolved loopback for localhost URLs, including S3 backups.
 The UI heartbeat checks wait for timer events while a worker gate or database
 lock holds the operation open.
@@ -161,8 +165,9 @@ digests for micromamba and the mpv 0.42.0 source archive. It resolves binary
 dependencies including the `expat` development files for fontconfig, checks `pkg-config --cflags libass`, and builds libmpv with
 Cocoa and OpenGL enabled. During compilation the script temporarily moves the
 conda `unctrl.h` outside the header search path so Swift imports the matching
-Darwin declarations from the SDK. The exit trap restores the header. FFmpeg 7 is selected for compatibility with the
-unpatched mpv source. Only Ninja and FFmpeg are added to the job PATH.
+Darwin declarations from the SDK. The exit trap restores the header. The pinned mpv 0.42.0 Swift view references `MetalLayer` even when Meson omits
+its Vulkan sources. The Intel script guards that branch with `HAVE_VULKAN`
+and uses FFmpeg 7. Only Ninja and FFmpeg are added to the job PATH.
 
 Both jobs set `MPV_ROOT` and `OPENSSL_ROOT_DIR`. CMake requires both
 `include/mpv/client.h` and the library under `lib` in that prefix and shares

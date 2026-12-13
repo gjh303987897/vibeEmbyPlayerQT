@@ -428,13 +428,21 @@ private slots:
         // Isolate the busy timeout of the query from SQLite connection setup.
         SessionRepository reader("cli-lock-reader",path,SessionRepository::OpenMode::ReadOnly);
         QVERIFY(reader.loadServiceCards(false));
+        // Verify the production limit, then exercise contention with a shorter per-connection budget.
+        QSqlQuery timeout(QSqlDatabase::database("cli-lock-reader"));
+        QVERIFY(timeout.exec("PRAGMA busy_timeout"));
+        QVERIFY(timeout.next());
+        QCOMPARE(timeout.value(0).toInt(),3000);
+        timeout.finish();
+        QVERIFY(timeout.exec("PRAGMA busy_timeout = 250"));
+        timeout.finish();
         auto lock = QSqlDatabase::addDatabase("QSQLITE","cli-lock");
         lock.setDatabaseName(path); QVERIFY(lock.open());
         {
             QSqlQuery query(lock); QVERIFY(query.exec("BEGIN EXCLUSIVE"));
             QElapsedTimer elapsed; elapsed.start();
             QVERIFY(!reader.loadServiceCards(false));
-            QVERIFY(elapsed.elapsed() < 6000);
+            QVERIFY(elapsed.elapsed() < 3000);
             QVERIFY(query.exec("ROLLBACK"));
         }
         lock.close(); lock = {}; QSqlDatabase::removeDatabase("cli-lock");

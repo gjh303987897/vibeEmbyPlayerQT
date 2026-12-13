@@ -379,7 +379,8 @@ private slots:
         QCOMPARE(run({"daemon","stop"},directory.path()).code,0);
         QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(directory.filePath("cli-tasks.lock")),5000);
         auto interrupted = run({"task","show",taskId},directory.path());
-        QCOMPARE(interrupted.code,0); QCOMPARE(interrupted.json["data"].toObject()["state"].toString(),QString("interrupted"));
+        QCOMPARE(interrupted.code,0);
+        QCOMPARE(interrupted.json["data"].toObject()["state"].toString(),QString("interrupted"));
         endpoint.slowGet = false;
         endpoint.invalidRange = invalidReply;
         QCOMPARE(run({"task","resume",taskId},directory.path()).code,0);
@@ -877,7 +878,7 @@ private slots:
         QProcess generator;
         generator.start(ffmpeg,{"-v","error","-f","lavfi","-i","testsrc2=size=320x180:rate=25",
             "-f","lavfi","-i","sine=frequency=440","-f","lavfi","-i","sine=frequency=880",
-            "-map","0:v","-map","1:a","-map","2:a","-t","4","-c:v","libx264","-c:a","aac","-pix_fmt","yuv420p","-y",video});
+            "-map","0:v","-map","1:a","-map","2:a","-t","4","-movflags","+faststart","-c:v","libx264","-c:a","aac","-pix_fmt","yuv420p","-y",video});
         QVERIFY(generator.waitForFinished(15000)); QCOMPARE(generator.exitCode(),0);
         const auto backup = directory.filePath("backup.mp4"); QVERIFY(QFile::copy(video,backup));
         const auto playlist = directory.filePath("channels.m3u");
@@ -970,7 +971,7 @@ private slots:
         const auto taskId = scheduled.json["data"].toObject()["id"].toString();
         const auto stopScheduler = qScopeGuard([&] { run({"schedule","unwatch"},directory.path()); QTest::qWait(300); });
         QCOMPARE(run({"player","stop","--private","--pin-env","CLI_TEST_PIN"},directory.path()).code,0);
-        QTest::qWait(450);
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(directory.filePath("cli-player.lock")),5000);
         QCOMPARE(run({"schedule","run",taskId},directory.path()).code,0);
         bool playing = false;
         timer.restart();

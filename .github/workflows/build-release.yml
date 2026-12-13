@@ -306,6 +306,7 @@ jobs:
           audit=build/audit-regression-results.txt
           if [[ -f "$audit" ]]; then
             awk '/^INFO +: AuditRegressionTest::[A-Za-z0-9_]+\(\) entering/ {last=$3}
+                 /^QINFO +: AuditRegressionTest::playbackProxyValidatesRealCertificates\(.* TLS fixture / {print $4, $5, $6, $7, $8}
                  /^Totals:/ {complete=1}
                  END {if (!complete && last) print "Last audit case entered:", last}' "$audit"
           fi

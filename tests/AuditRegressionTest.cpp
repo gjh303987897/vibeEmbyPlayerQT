@@ -15,6 +15,7 @@
 #include "services/management/ServiceCardLoader.h"
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
+#include <QNetworkProxy>
 #include "services/iptv/IptvParser.h"
 #include "services/webdav/WebDavClient.h"
 #include "services/webdav/WebDavPlaybackProxy.h"
@@ -134,6 +135,9 @@ protected:
         socket->setPeerVerifyMode(QSslSocket::VerifyNone);
         if (!allowedProtocols.isEmpty()) {
             auto configuration = socket->sslConfiguration();
+#ifdef Q_OS_MACOS
+            configuration.setProtocol(QSsl::TlsV1_2);
+#endif
             configuration.setAllowedNextProtocols(allowedProtocols);
             socket->setSslConfiguration(configuration);
         }
@@ -202,6 +206,7 @@ private slots:
         QFETCH(bool, trustSelfSigned);
         QFETCH(bool, accepted);
         QVERIFY2(QSslSocket::supportsSsl(), "A Qt TLS backend is required for this regression test");
+        qInfo("TLS fixture %s backend %s", QTest::currentDataTag(), qPrintable(QSslSocket::activeBackend()));
         const auto fixtureDirectory = QFileInfo(QFINDTESTDATA("data/tls/valid.pem")).absolutePath();
         TlsEndpoint endpoint;
         endpoint.allowedProtocols = {QSslConfiguration::ALPNProtocolHTTP2, QSslConfiguration::NextProtocolHttp1_1};
@@ -539,6 +544,8 @@ private slots:
     void initTestCase()
     {
         QVERIFY(m_settings.isValid());
+        // All audit endpoints are local. Avoid system proxy discovery during TLS handshakes.
+        QNetworkProxy::setApplicationProxy(QNetworkProxy::NoProxy);
         LocalTlsTest::configureBackend();
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settings.path());
