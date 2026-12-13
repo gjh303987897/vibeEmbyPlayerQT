@@ -30,6 +30,7 @@ public:
 
     void preconnect(const QUrl& url, bool allowSelfSigned);
     void get(const QUrl& url, const QHash<QByteArray, QByteArray>& headers, bool allowSelfSigned, NetworkCallback callback);
+    void deleteResource(const QUrl& url, const QHash<QByteArray, QByteArray>& headers, bool allowSelfSigned, NetworkCallback callback);
     void postJson(const QUrl& url, const QHash<QByteArray, QByteArray>& headers, const QJsonObject& body, bool allowSelfSigned, NetworkCallback callback);
 
 signals:

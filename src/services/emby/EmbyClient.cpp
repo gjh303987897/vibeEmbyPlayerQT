@@ -517,7 +517,7 @@ void EmbyClient::fetchItemDetails(const UserSession& session,
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("Ids"), itemId);
     query.addQueryItem(QStringLiteral("Fields"),
-                       QStringLiteral("PrimaryImageAspectRatio,Overview,Genres,People,DateCreated,RunTimeTicks,CommunityRating,OfficialRating,BackdropImageTags,SeriesPrimaryImageTag,ParentId"));
+                       QStringLiteral("PrimaryImageAspectRatio,Overview,Genres,People,DateCreated,RunTimeTicks,CommunityRating,OfficialRating,BackdropImageTags,SeriesPrimaryImageTag,ParentId,OriginalTitle,ProductionLocations,MediaStreams,RecursiveItemCount"));
     query.addQueryItem(QStringLiteral("EnableImages"), QStringLiteral("true"));
     query.addQueryItem(QStringLiteral("EnableImageTypes"), QStringLiteral("Primary,Backdrop,Logo"));
     query.addQueryItem(QStringLiteral("EnableUserData"), QStringLiteral("true"));

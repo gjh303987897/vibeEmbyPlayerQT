@@ -15,6 +15,8 @@
 using LoginResult = std::expected<UserSession, NetworkError>;
 using LibraryResult = std::expected<std::vector<MediaLibrary>, NetworkError>;
 using ItemResult = std::expected<std::vector<MediaItem>, NetworkError>;
+enum class UserItemFlag { Favorite, Played };
+using FlagCallback = std::function<void(std::expected<bool, NetworkError>)>;
 
 struct PlaybackRequest {
     QUrl url;
@@ -67,6 +69,10 @@ public:
                                   std::function<void(ItemResult)> callback) = 0;
 
     virtual void fetchContinueWatching(const UserSession& session, int limit, std::function<void(ItemResult)> callback) = 0;
+
+    virtual void fetchNextUp(const UserSession& session, const QString& seriesId, std::function<void(ItemResult)> callback) = 0;
+    virtual void setItemFlag(const UserSession& session, const QString& itemId, UserItemFlag flag,
+                             bool enabled, FlagCallback callback) = 0;
 
     virtual void fetchSeriesSeasons(const UserSession& session,
                                     const QString& seriesId,

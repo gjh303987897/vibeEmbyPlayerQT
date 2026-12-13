@@ -259,14 +259,35 @@ Official reference: `https://api.jellyfin.org/openapi/jellyfin-openapi-stable.js
 Emby:
 
 - Endpoint: `GET /Users/{UserId}/Items`
-- Query: `Ids={ItemId}`, `Fields=PrimaryImageAspectRatio,Overview,Genres,People,DateCreated,RunTimeTicks,CommunityRating,OfficialRating,BackdropImageTags`, `EnableImages=true`, `EnableUserData=true`
+- Query includes `Ids={ItemId}`, `EnableImages=true`, `EnableUserData=true` and the detail fields below.
 
 Jellyfin:
 
 - Endpoint: `GET /Items/{itemId}`
-- Query: `userId`, `fields=PrimaryImageAspectRatio,Overview,Genres,People,DateCreated,RunTimeTicks,CommunityRating,OfficialRating,BackdropImageTags`
+- Query includes `userId` and the detail fields below.
 
 The shared parser maps title, type, year, overview, poster, backdrop, runtime, rating, genres, people and user progress.
+Detail requests include `OriginalTitle`, `ProductionLocations`, `MediaStreams`
+and `RecursiveItemCount`. `PremiereDate` retains the calendar date supplied
+by the server. The video range uses Emby's `ExtendedVideoType` or Jellyfin's
+`VideoRangeType`. Audio prefers the default stream. The series play target
+can fetch its own details when the episode list lacks media streams.
+
+### User flags
+
+Use POST to set and DELETE to clear. Emby uses
+`/Users/{UserId}/FavoriteItems/{Id}` and `/Users/{UserId}/PlayedItems/{Id}`.
+Jellyfin uses `/UserFavoriteItems/{itemId}` and `/UserPlayedItems/{itemId}`
+with `userId` in the query. The shared client uses authenticated requests
+with manual redirect handling. The view model applies the response only
+to the matching detail generation and refreshes continue watching after
+a watched change. `AppViewModelStateTest::detailActions` exercises both
+servers with local HTTP fixtures.
+
+References: [Emby user library](https://dev.emby.media/reference/RestAPI/UserLibraryService.html),
+[Emby play state](https://dev.emby.media/reference/RestAPI/PlaystateService.html),
+[Emby NextUp](https://dev.emby.media/reference/RestAPI/TvShowsService/getShowsNextup.html)
+and [Jellyfin OpenAPI](https://api.jellyfin.org/openapi/jellyfin-openapi-stable.json).
 
 ## Series Seasons And Episodes
 
@@ -288,7 +309,11 @@ ViewModel behavior:
 
 - Series details automatically load seasons after the item detail response succeeds.
 - Episode details opened from continue-watching also load seasons when the item detail response includes `SeriesId`.
-- The first returned season is selected by default.
+- Series prefer a matching in-progress episode, then `/Shows/NextUp` filtered
+  by series and user with a limit of one. Jellyfin enables resumable items.
+  The fallback prefers an unfinished regular season before specials.
+  Manual season changes invalidate previous requests. The primary action
+  opens the resolved episode through the existing PlaybackInfo flow.
 - For episode details, `ParentId` is used to select the current season first, with `ParentIndexNumber` as a fallback.
 - Selecting a season loads episodes for that season.
 - Clicking an episode opens the episode details page and reuses the existing playback URL / progress reporting flow.

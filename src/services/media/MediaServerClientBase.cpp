@@ -5,6 +5,9 @@
 
 #include <QJsonDocument>
 #include <QCoreApplication>
+#include <QDate>
+#include <QPointer>
+#include <QRegularExpression>
 #include <QJsonValue>
 #include <QFutureWatcher>
 #include <QUrlQuery>
@@ -33,6 +36,60 @@ QString stringListFromArray(const QJsonArray& array)
         }
     }
     return values.join(QStringLiteral(", "));
+}
+
+QStringList streamBadges(const QJsonObject& item)
+{
+    auto streams = item.value("MediaStreams").toArray(item.value("mediaStreams").toArray());
+    if (streams.isEmpty()) {
+        const auto sources = item.value("MediaSources").toArray(item.value("mediaSources").toArray());
+        if (sources.isEmpty()) return {};
+        const auto first = sources.first().toObject();
+        streams = first.value("MediaStreams").toArray(first.value("mediaStreams").toArray());
+    }
+    QJsonObject video;
+    QJsonObject audio;
+    for (const auto& entry : streams) {
+        const auto stream = entry.toObject();
+        const auto type = jsonStringAny(stream, {"Type", "type"}).toLower();
+        if (type == "video" && video.isEmpty() && !jsonBoolAny(stream, {"IsExternal", "isExternal"}))
+            video = stream;
+        if (type == "audio" && (audio.isEmpty() || jsonBoolAny(stream, {"IsDefault", "isDefault"})))
+            audio = stream;
+    }
+    QStringList badges;
+    const int width = jsonIntAny(video, {"Width", "width"});
+    const int height = jsonIntAny(video, {"Height", "height"});
+    if (width >= 7680 || height >= 4320) badges << "8K";
+    else if (width >= 3840 || height >= 2160) badges << "4K UHD";
+    else if (width >= 1920 || height >= 1080) badges << "1080p";
+    else if (width >= 1280 || height >= 720) badges << "720p";
+
+    const auto range = jsonStringAny(video, {"VideoRangeType", "videoRangeType", "ExtendedVideoType", "extendedVideoType"}).toUpper();
+    if (range == "DOLBYVISION" || (range.startsWith("DOVI") && range != "DOVIINVALID")) badges << "Dolby Vision";
+    else if (range == "HDR10PLUS") badges << "HDR10+";
+    else if (range == "HDR10") badges << "HDR10";
+    else if (range == "HLG" || range == "HYPERLOGGAMMA") badges << "HLG";
+    else if (jsonStringAny(video, {"VideoRange", "videoRange"}).toUpper() == "HDR") badges << "HDR";
+
+    auto codec = jsonStringAny(video, {"Codec", "codec"}).toUpper();
+    if (codec == "H264") codec = "H.264";
+    if (codec == "H265") codec = "HEVC";
+    if (!codec.isEmpty()) badges << codec.left(12);
+    const auto depth = jsonIntAny(video, {"BitDepth", "bitDepth"});
+    if (depth == 10 || depth == 12) badges << QStringLiteral("%1 bit").arg(depth);
+
+    auto sound = jsonStringAny(audio, {"Codec", "codec"}).toUpper();
+    const auto audioTitle = jsonStringAny(audio, {"DisplayTitle", "displayTitle", "Profile", "profile"});
+    if (audioTitle.contains("Atmos", Qt::CaseInsensitive)) sound = "Dolby Atmos";
+    else if (sound == "TRUEHD") sound = "TrueHD";
+    else if (sound == "EAC3") sound = "E-AC-3";
+    if (!sound.isEmpty()) {
+        const auto layout = jsonStringAny(audio, {"ChannelLayout", "channelLayout"}).section('(', 0, 0);
+        if (!layout.isEmpty() && layout.size() <= 6) sound += " " + layout;
+        badges << sound.left(20);
+    }
+    return badges;
 }
 
 QString primaryImageTag(const QJsonObject& object)
@@ -268,6 +325,61 @@ MediaServerClientBase::MediaServerClientBase(NetworkClient& networkClient, QObje
 {
 }
 
+void MediaServerClientBase::fetchNextUp(const UserSession& session, const QString& seriesId,
+                                        std::function<void(ItemResult)> callback)
+{
+    const bool emby = session.server.serviceType == ServiceType::Emby;
+    auto url = makeUrl(session.server.baseUrl, QStringLiteral("/Shows/NextUp"));
+    QUrlQuery query;
+    query.addQueryItem("UserId", session.userId);
+    query.addQueryItem("SeriesId", seriesId);
+    query.addQueryItem("Limit", "1");
+    query.addQueryItem("Fields", "ParentId,MediaStreams,Overview");
+    query.addQueryItem("EnableUserData", "true");
+    if (!emby) query.addQueryItem("enableResumable", "true");
+    url.setQuery(query);
+    const auto headers = authHeaders(emby ? "Emby" : "MediaBrowser", session.accessToken);
+    m_networkClient.get(url, headers, session.server.trustSelfSignedCertificate,
+        [guard = QPointer<MediaServerClientBase>(this), session, callback = std::move(callback)](NetworkResult result) {
+            if (!guard) return;
+            if (!result) return callback(std::unexpected(result.error()));
+            callback(parseItems(result->body, session.server.baseUrl, session.accessToken));
+        });
+}
+
+void MediaServerClientBase::setItemFlag(const UserSession& session, const QString& itemId, UserItemFlag flag,
+                                        bool enabled, FlagCallback callback)
+{
+    static const QRegularExpression identifier(QStringLiteral("\\A[A-Za-z0-9_-]+\\z"));
+    if (!identifier.match(itemId).hasMatch() || !identifier.match(session.userId).hasMatch())
+        return callback(std::unexpected(parseError(QStringLiteral("Invalid media or user ID"))));
+
+    const bool emby = session.server.serviceType == ServiceType::Emby;
+    const auto collection = flag == UserItemFlag::Favorite ? QStringLiteral("FavoriteItems") : QStringLiteral("PlayedItems");
+    const auto path = emby ? QStringLiteral("/Users/%1/%2/%3").arg(session.userId, collection, itemId)
+                           : QStringLiteral("/User%1/%2").arg(collection, itemId);
+    auto url = makeUrl(session.server.baseUrl, path);
+    if (!emby) {
+        QUrlQuery query;
+        query.addQueryItem("userId", session.userId);
+        url.setQuery(query);
+    }
+    const auto headers = authHeaders(emby ? "Emby" : "MediaBrowser", session.accessToken);
+    auto complete = [guard = QPointer<MediaServerClientBase>(this), callback = std::move(callback), enabled, flag](NetworkResult result) {
+        if (!guard) return;
+        if (!result) return callback(std::unexpected(result.error()));
+        if (result->body.trimmed().isEmpty()) return callback(enabled);
+        const auto data = QJsonDocument::fromJson(result->body);
+        if (!data.isObject()) return callback(std::unexpected(parseError(QStringLiteral("Invalid user data response"))));
+        callback(flag == UserItemFlag::Favorite ? jsonBoolAny(data.object(), {"IsFavorite", "isFavorite"}, enabled)
+                                              : jsonBoolAny(data.object(), {"Played", "played"}, enabled));
+    };
+    if (enabled)
+        m_networkClient.postJson(url, headers, {}, session.server.trustSelfSignedCertificate, std::move(complete));
+    else
+        m_networkClient.deleteResource(url, headers, session.server.trustSelfSignedCertificate, std::move(complete));
+}
+
 QUrl MediaServerClientBase::makeUrl(const QString& baseUrl, const QString& path)
 {
     const auto normalizedBaseUrl = normalizeBaseUrl(baseUrl);
@@ -306,6 +418,12 @@ MediaItem MediaServerClientBase::parseItem(const QJsonObject& object, const QStr
     item.itemType = jsonStringAny(object, { QStringLiteral("Type"), QStringLiteral("type") });
     item.folder = jsonBoolAny(object, { QStringLiteral("IsFolder"), QStringLiteral("isFolder") });
     item.productionYear = jsonStringAny(object, { QStringLiteral("ProductionYear"), QStringLiteral("productionYear") });
+    item.originalTitle = jsonStringAny(object, {"OriginalTitle", "originalTitle"}).trimmed();
+    const auto date = jsonStringAny(object, {"PremiereDate", "premiereDate"}).left(10);
+    item.premiereDate = QDate::fromString(date, Qt::ISODate).toString(Qt::ISODate);
+    item.productionLocations = stringListFromArray(object.value("ProductionLocations").toArray(object.value("productionLocations").toArray()));
+    item.streamBadges = streamBadges(object);
+    item.episodeCount = jsonIntAny(object, {"RecursiveItemCount", "recursiveItemCount"}, -1);
     item.seriesId = jsonStringAny(object, { QStringLiteral("SeriesId"), QStringLiteral("seriesId") });
     if (item.seriesId.isEmpty() && item.itemType.compare(QStringLiteral("Series"), Qt::CaseInsensitive) == 0) {
         item.seriesId = item.id;
@@ -349,6 +467,8 @@ MediaItem MediaServerClientBase::parseItem(const QJsonObject& object, const QStr
     const auto userData = object.value(QStringLiteral("UserData")).toObject();
     const auto lowerUserData = object.value(QStringLiteral("userData")).toObject();
     const auto effectiveUserData = userData.isEmpty() ? lowerUserData : userData;
+    item.favorite = jsonBoolAny(effectiveUserData, {"IsFavorite", "isFavorite"});
+    item.unplayedCount = jsonIntAny(effectiveUserData, {"UnplayedItemCount", "unplayedItemCount"}, -1);
     item.played = jsonBoolAny(effectiveUserData, { QStringLiteral("Played"), QStringLiteral("played") });
     item.playbackPositionTicks = jsonInt64Any(effectiveUserData,
                                               { QStringLiteral("PlaybackPositionTicks"), QStringLiteral("playbackPositionTicks") });

@@ -20,6 +20,9 @@ class MediaServerClientBase : public MediaServiceClient {
 
 public:
     explicit MediaServerClientBase(NetworkClient& networkClient, QObject* parent = nullptr);
+    void fetchNextUp(const UserSession& session, const QString& seriesId, std::function<void(ItemResult)> callback) override;
+    void setItemFlag(const UserSession& session, const QString& itemId, UserItemFlag flag,
+                     bool enabled, FlagCallback callback) override;
 
 protected:
     static QUrl makeUrl(const QString& baseUrl, const QString& path);

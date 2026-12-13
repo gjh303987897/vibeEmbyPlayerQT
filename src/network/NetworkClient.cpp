@@ -81,6 +81,12 @@ void NetworkClient::postJson(const QUrl& url,
          std::move(callback));
 }
 
+void NetworkClient::deleteResource(const QUrl& url, const QHash<QByteArray, QByteArray>& headers,
+                                   bool allowSelfSigned, NetworkCallback callback)
+{
+    send(QNetworkAccessManager::DeleteOperation, url, headers, {}, allowSelfSigned, std::move(callback));
+}
+
 void NetworkClient::send(QNetworkAccessManager::Operation operation,
                          const QUrl& url,
                          const QHash<QByteArray, QByteArray>& headers,
@@ -107,6 +113,10 @@ void NetworkClient::send(QNetworkAccessManager::Operation operation,
     case QNetworkAccessManager::GetOperation:
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
         reply = m_manager.get(request);
+        break;
+    case QNetworkAccessManager::DeleteOperation:
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+        reply = m_manager.deleteResource(request);
         break;
     case QNetworkAccessManager::PostOperation:
         // Do not turn authentication POSTs into GETs or forward their body to
@@ -163,9 +173,9 @@ void NetworkClient::send(QNetworkAccessManager::Operation operation,
             return;
         }
 
-        if (operation == QNetworkAccessManager::PostOperation && statusCode >= 300 && statusCode < 400) {
+        if (operation != QNetworkAccessManager::GetOperation && statusCode >= 300 && statusCode < 400) {
             callback(std::unexpected(NetworkError {NetworkErrorKind::Http,
-                QStringLiteral("POST endpoint redirected; configure the final server URL"), statusCode}));
+                QStringLiteral("Write endpoint redirected; configure the final server URL"), statusCode}));
             reply->deleteLater();
             return;
         }

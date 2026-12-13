@@ -211,6 +211,7 @@ public:
     QSslCertificate certificate;
     QSslKey privateKey;
     QList<QByteArray> streamRequests;
+    QHash<QString, QByteArray> detailResponses;
 
     PlaybackInfoEndpoint()
     {
@@ -228,6 +229,14 @@ public:
                     if (bytes.size() < end + 4 + length) return;
                     socket->setProperty("handled", true);
                     const QUrl url(QString::fromUtf8(bytes.split(' ').value(1)));
+                    if (!detailResponses.isEmpty()) {
+                        const auto key = QString::fromLatin1(bytes.split(' ').first()) + " " + url.path();
+                        if (detailResponses.contains(key)) {
+                            const auto body = detailResponses.value(key);
+                            reply(socket, body, body == "error");
+                            return;
+                        }
+                    }
                     if (url.path().endsWith("/PlaybackInfo")) {
                         pending.append(socket);
                         return;
@@ -645,6 +654,104 @@ private slots:
         QTRY_COMPARE(vm.currentView(), QString("player"));
         QCOMPARE(vm.currentPlaybackStartSeconds(), serverProgress ? 240.0 : 120.0);
     }
+    void detailActions_data()
+    {
+        QTest::addColumn<QString>("type");
+        QTest::addColumn<bool>("series");
+        for (const auto& type : {QString("Emby"), QString("Jellyfin")}) {
+            QTest::newRow(qPrintable(type + "-movie")) << type << false;
+            QTest::newRow(qPrintable(type + "-series")) << type << true;
+        }
+    }
+
+    void detailActions()
+    {
+        QFETCH(QString, type);
+        QFETCH(bool, series);
+        TsslViewModelProfile profile;
+        QTemporaryDir directory;
+        PlaybackInfoEndpoint endpoint;
+        QVERIFY(endpoint.listen(QHostAddress::LocalHost, 0));
+        const auto path = directory.filePath("details.db");
+        SessionRepository repository("details-seed", path);
+        QVERIFY(repository.initialize());
+        QVERIFY(repository.saveSession(endpoint.session(type)));
+        AppViewModel vm(nullptr, path);
+        vm.initialize();
+        QTRY_COMPARE(vm.services()->count(), 1);
+        vm.selectServiceCard(0);
+        vm.serviceCardTransitionExpanded();
+        QTRY_COMPARE(vm.currentView(), QString("home"));
+        QTRY_VERIFY(!vm.loading());
+        const bool emby = type == "Emby";
+        MediaItem item;
+        item.id = "movie-a";
+        item.name = "A";
+        item.itemType = series ? "Series" : "Movie";
+        const QByteArray streams = R"("MediaStreams":[{"Type":"Video","Width":3840,"Codec":"hevc","VideoRangeType":"DOVIWithHDR10"},
+            {"Type":"Audio","Codec":"eac3","ChannelLayout":"5.1"}])";
+        const QByteArray progress = R"("RunTimeTicks":36000000000,"UserData":{"PlaybackPositionTicks":1200000000})";
+        const QByteArray metadata = R"("CommunityRating":8.7,"OriginalTitle":"Original","PremiereDate":"2025-01-01T00:00:00Z")";
+        const auto body = QByteArray(R"({"Id":"movie-a","Name":"A","Type":")") + item.itemType.toUtf8() + "\"," + metadata
+            + (series ? QByteArray(R"(,"RecursiveItemCount":10,"UserData":{"UnplayedItemCount":4})") : "," + streams + "," + progress) + "}";
+        auto& responses = endpoint.detailResponses;
+        if (emby) responses["GET /Users/user/Items"] = "{\"Items\":[" + body + "]}";
+        else responses["GET /Items/movie-a"] = body;
+        responses["GET /Shows/movie-a/Seasons"] = R"({"Items":[{"Id":"s1","IndexNumber":1},{"Id":"s2","IndexNumber":2}]})";
+        const auto episodes = QByteArray(R"({"Items":[{"Id":"ep2","Name":"Episode","Type":"Episode","SeriesId":"movie-a",
+            "ParentId":"s2","ParentIndexNumber":2,"IndexNumber":2,)") + streams + "," + progress + "}]}";
+        responses["GET /Shows/NextUp"] = episodes;
+        responses["GET /Shows/movie-a/Episodes"] = episodes;
+        vm.recommendedItems()->setItems({item});
+        vm.openRecommendedItem(0);
+        QTRY_VERIFY(!vm.loading());
+        if (series) {
+            QTRY_COMPARE(vm.seriesEpisodes()->count(), 1);
+            QCOMPARE(vm.selectedSeasonId(), "s2");
+            QCOMPARE(vm.detailInfo()["watched"].toInt(), 6);
+            QCOMPARE(vm.detailInfo()["targetId"].toString(), "ep2");
+        }
+        QCOMPARE(vm.detailInfo()["position"].toInt(), 120);
+        QCOMPARE(vm.detailInfo()["rating"].toString(), "8.7");
+        QCOMPARE(vm.detailInfo()["original"].toString(), "Original");
+        QVERIFY(vm.selectedItemMeta().contains("2025-01-01"));
+        QCOMPARE(vm.detailInfo()["badges"].toStringList(), QStringList({"4K UHD", "Dolby Vision", "HEVC", "E-AC-3 5.1"}));
+        const QString prefix = emby ? "/Users/user/" : "/User";
+        responses["POST " + prefix + "FavoriteItems/movie-a"] = R"({"IsFavorite":true})";
+        responses["DELETE " + prefix + "FavoriteItems/movie-a"] = R"({"IsFavorite":false})";
+        vm.toggleFavorite();
+        QTRY_VERIFY(vm.detailInfo()["favorite"].toBool());
+        vm.toggleFavorite();
+        QTRY_VERIFY(!vm.detailInfo()["favorite"].toBool());
+        if (!series) {
+            responses["POST " + prefix + "PlayedItems/movie-a"] = "error";
+            vm.togglePlayed();
+            QTRY_VERIFY(vm.hasError());
+            QVERIFY(!vm.detailInfo()["played"].toBool());
+            vm.restartSelectedItem();
+            QTRY_COMPARE(endpoint.pending.size(), 1);
+            endpoint.release(0, true);
+            QTRY_VERIFY(!vm.loading());
+            QCOMPARE(vm.detailInfo()["position"].toInt(), 120);
+            vm.restartSelectedItem();
+        } else {
+            responses["POST " + prefix + "PlayedItems/movie-a"] = R"({"Played":true})";
+            responses["DELETE " + prefix + "PlayedItems/movie-a"] = R"({"Played":false})";
+            vm.togglePlayed();
+            QTRY_VERIFY(vm.detailInfo()["played"].toBool());
+            QCOMPARE(vm.detailInfo()["watched"].toInt(), 10);
+            vm.togglePlayed();
+            QTRY_VERIFY(!vm.detailInfo()["played"].toBool());
+            QTRY_COMPARE(vm.seriesEpisodes()->count(), 1);
+            vm.playSelectedItem();
+        }
+        QTRY_COMPARE(endpoint.pending.size(), series ? 1 : 2);
+        endpoint.release(series ? 0 : 1);
+        QTRY_COMPARE(vm.currentView(), QString("player"));
+        QCOMPARE(vm.selectedItemId(), series ? "ep2" : "movie-a");
+        QCOMPARE(vm.currentPlaybackStartSeconds(), series ? 120.0 : 0.0);
+    }
+
     void httpsMediaServerPlaybackRoute_data()
     {
         QTest::addColumn<QString>("type");

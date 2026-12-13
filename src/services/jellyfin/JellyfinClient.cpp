@@ -324,7 +324,7 @@ void JellyfinClient::fetchItemDetails(const UserSession& session,
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("userId"), session.userId);
     query.addQueryItem(QStringLiteral("fields"),
-                       QStringLiteral("PrimaryImageAspectRatio,Overview,Genres,People,DateCreated,RunTimeTicks,CommunityRating,OfficialRating,BackdropImageTags,SeriesPrimaryImageTag,ParentId"));
+                       QStringLiteral("PrimaryImageAspectRatio,Overview,Genres,People,DateCreated,SeriesPrimaryImageTag,ParentId,OriginalTitle,ProductionLocations,MediaStreams,RecursiveItemCount"));
     url.setQuery(query);
 
     const auto headers = authHeaders(QStringLiteral("MediaBrowser"), session.accessToken);

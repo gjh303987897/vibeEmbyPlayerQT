@@ -247,6 +247,7 @@ class AppViewModel final : public QObject {
     Q_PROPERTY(QString selectedItemBackdropUrl READ selectedItemBackdropUrl NOTIFY selectedItemChanged)
     Q_PROPERTY(QStringList selectedItemBackdropUrls READ selectedItemBackdropUrls NOTIFY selectedItemChanged)
     Q_PROPERTY(QString selectedItemMeta READ selectedItemMeta NOTIFY selectedItemChanged)
+    Q_PROPERTY(QVariantMap detailInfo READ detailInfo NOTIFY selectedItemChanged)
     Q_PROPERTY(QString selectedItemSeasonEpisode READ selectedItemSeasonEpisode NOTIFY selectedItemChanged)
     Q_PROPERTY(QString selectedItemPeople READ selectedItemPeople NOTIFY selectedItemChanged)
     Q_PROPERTY(PersonListModel* selectedItemPeopleModel READ selectedItemPeopleModel CONSTANT)
@@ -563,6 +564,7 @@ public:
     QString selectedItemBackdropUrl() const;
     QStringList selectedItemBackdropUrls() const;
     QString selectedItemMeta() const;
+    QVariantMap detailInfo() const;
     QString selectedItemSeasonEpisode() const;
     QString selectedItemPeople() const;
     PersonListModel* selectedItemPeopleModel();
@@ -812,6 +814,9 @@ public:
     Q_INVOKABLE void selectSeason(int row);
     Q_INVOKABLE void openEpisode(int row);
     Q_INVOKABLE void playSelectedItem();
+    Q_INVOKABLE void restartSelectedItem();
+    Q_INVOKABLE void toggleFavorite();
+    Q_INVOKABLE void togglePlayed();
     Q_INVOKABLE void reportPlaybackStarted();
     Q_INVOKABLE void reportPlaybackProgress(double positionSeconds, double durationSeconds, bool paused);
     Q_INVOKABLE void reportPlaybackStopped(double positionSeconds);
@@ -1062,6 +1067,9 @@ private:
     bool isNavigableMediaFolder(const MediaItem& item) const;
     void clearSeriesDetails();
     void loadSeriesSeasons();
+    void chooseInitialSeason(const MediaItem& preferred);
+    void playDetailTarget(bool restart);
+    void toggleItemFlag(UserItemFlag flag);
     void loadSeasonEpisodes(const MediaItem& season);
     void clearCurrentPlayback(double stopPositionSeconds = -1.0);
     void invalidateMediaServerPlaybackRequest();
@@ -1188,6 +1196,8 @@ private:
     std::vector<std::pair<QString, QString>> m_mediaParentHistory;
     std::optional<MediaItem> m_selectedItem;
     std::optional<MediaItem> m_selectedSeason;
+    std::optional<MediaItem> m_seriesTarget;
+    int m_flagRequestGeneration { -1 };
     QUrl m_currentPlaybackUrl;
     quint64 m_mediaServerPlaybackRequestGeneration { 0 };
     bool m_mediaServerPlaybackRequestPending { false };

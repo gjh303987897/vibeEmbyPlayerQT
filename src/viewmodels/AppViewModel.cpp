@@ -375,14 +375,11 @@ QString sizeText(qint64 bytes)
 QString itemMeta(const MediaItem& item)
 {
     QStringList parts;
-    if (!item.productionYear.isEmpty()) {
-        parts.push_back(item.productionYear);
-    }
+    const auto date = item.premiereDate.isEmpty() ? item.productionYear : item.premiereDate;
+    if (!date.isEmpty()) parts << date;
+    if (!item.productionLocations.isEmpty()) parts << item.productionLocations;
     if (!item.runTime.isEmpty()) {
         parts.push_back(item.runTime);
-    }
-    if (!item.communityRating.isEmpty()) {
-        parts.push_back(QStringLiteral("★ %1").arg(item.communityRating));
     }
     if (!item.officialRating.isEmpty()) {
         parts.push_back(item.officialRating);
@@ -1123,6 +1120,21 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("details.seasonsEpisodes"), QStringLiteral("Seasons & Episodes") },
         { QStringLiteral("details.noSeasons"), QStringLiteral("No seasons available") },
         { QStringLiteral("details.castCrew"), QStringLiteral("Cast & Crew") },
+        {"details.rating", "Community rating"},
+        {"details.director", "Director"},
+        {"details.cast", "Starring"},
+        {"details.expand", "Read more"},
+        {"details.collapse", "Show less"},
+        {"details.restart", "Start over"},
+        {"details.favorite", "Add to favorites"},
+        {"details.unfavorite", "Remove from favorites"},
+        {"details.watched", "Mark as watched"},
+        {"details.unwatched", "Mark as unwatched"},
+        {"details.watchedSeries", "Mark all episodes as watched"},
+        {"details.unwatchedSeries", "Mark all episodes as unwatched"},
+        {"details.left", "%1 left"},
+        {"details.seriesCount", "%1 / %2 episodes watched"},
+        {"details.seasonCount", "This season · %1 / %2 watched"},
         { QStringLiteral("details.noCast"), QStringLiteral("No cast information available") },
         { QStringLiteral("player.subtitles"), QStringLiteral("Subtitles") },
         { QStringLiteral("player.loadSubtitle"), QStringLiteral("Load external subtitle") },
@@ -1722,6 +1734,21 @@ const QHash<QString, QString>& chineseTexts()
         { QStringLiteral("details.seasonsEpisodes"), QStringLiteral("季与剧集") },
         { QStringLiteral("details.noSeasons"), QStringLiteral("暂无季集信息") },
         { QStringLiteral("details.castCrew"), QStringLiteral("演职人员") },
+        {"details.rating", "社区评分"},
+        {"details.director", "导演"},
+        {"details.cast", "主演"},
+        {"details.expand", "展开简介"},
+        {"details.collapse", "收起简介"},
+        {"details.restart", "从头播放"},
+        {"details.favorite", "加入收藏"},
+        {"details.unfavorite", "取消收藏"},
+        {"details.watched", "标记已看"},
+        {"details.unwatched", "标记未看"},
+        {"details.watchedSeries", "整部剧标记已看"},
+        {"details.unwatchedSeries", "整部剧标记未看"},
+        {"details.left", "剩余 %1"},
+        {"details.seriesCount", "已看 %1 / %2 集"},
+        {"details.seasonCount", "本季已看 %1 / %2 集"},
         { QStringLiteral("details.noCast"), QStringLiteral("暂无演职人员信息") },
         { QStringLiteral("player.subtitles"), QStringLiteral("字幕") },
         { QStringLiteral("player.loadSubtitle"), QStringLiteral("加载外挂字幕") },
@@ -4238,6 +4265,58 @@ QStringList AppViewModel::selectedItemBackdropUrls() const
 QString AppViewModel::selectedItemMeta() const
 {
     return m_selectedItem ? itemMeta(*m_selectedItem) : QString {};
+}
+
+QVariantMap AppViewModel::detailInfo() const
+{
+    if (!m_selectedItem) return {};
+    const auto& item = *m_selectedItem;
+    const bool series = isSeriesItem(item);
+    const auto& target = series ? m_seriesTarget : m_selectedItem;
+    QStringList directors;
+    QStringList cast;
+    for (const auto& person : item.peopleList) {
+        if (person.type.compare("Director", Qt::CaseInsensitive) == 0 && directors.size() < 2)
+            directors << person.name;
+        if (person.type.compare("Actor", Qt::CaseInsensitive) == 0 && cast.size() < 3)
+            cast << person.name;
+    }
+    int total = -1;
+    int watched = 0;
+    const bool fullCount = series && item.episodeCount > 0 && item.unplayedCount >= 0
+                           && item.unplayedCount <= item.episodeCount;
+    if (fullCount) {
+        total = item.episodeCount;
+        watched = total - item.unplayedCount;
+    } else if (selectedItemHasSeriesEpisodes()) {
+        total = m_seriesEpisodes.count();
+        for (int row = 0; row < total; ++row) {
+            const auto episode = m_seriesEpisodes.itemAt(row);
+            if (episode && episode->played) ++watched;
+        }
+    }
+    const auto ticks = target ? std::max<qint64>(0, target->playbackPositionTicks) : 0;
+    const auto duration = target ? target->runTimeTicks : 0;
+    const auto position = duration > 0 && ticks >= duration ? 0 : ticks;
+    return {
+        {"original", item.originalTitle == item.name ? QString {} : item.originalTitle},
+        {"rating", item.communityRating},
+        {"directors", directors.join(", ")},
+        {"cast", cast.join(", ")},
+        {"badges", target ? target->streamBadges : QStringList {}},
+        {"favorite", item.favorite},
+        {"played", item.played},
+        {"pending", m_flagRequestGeneration == m_episodeDetailRequestGeneration},
+        {"playable", target.has_value()},
+        {"episode", series && target ? formatSeasonEpisode(target->parentIndexNumber, target->indexNumber) : QString {}},
+        {"targetId", target ? target->id : QString {}},
+        {"position", position / 10'000'000},
+        {"duration", duration / 10'000'000},
+        {"resume", position > 0 || (series && watched > 0 && watched < total)},
+        {"fullCount", fullCount},
+        {"watched", watched},
+        {"total", total}
+    };
 }
 
 QString AppViewModel::selectedItemSeasonEpisode() const
@@ -9851,6 +9930,7 @@ bool AppViewModel::isNavigableMediaFolder(const MediaItem& item) const
 
 void AppViewModel::clearSeriesDetails()
 {
+    m_seriesTarget.reset();
     const auto wasEpisodeSwitching = m_episodeSwitching;
     ++m_episodeDetailRequestGeneration;
     ++m_seriesRequestGeneration;
@@ -9878,9 +9958,8 @@ void AppViewModel::loadSeriesSeasons()
     }
 
     const auto seriesId = m_selectedItem->seriesId.isEmpty() ? m_selectedItem->id : m_selectedItem->seriesId;
-    const auto currentSeasonId = isEpisodeItem(*m_selectedItem) ? m_selectedItem->parentId : QString {};
-    const auto currentSeasonNumber = isEpisodeItem(*m_selectedItem) ? m_selectedItem->parentIndexNumber : QString {};
     const auto generation = ++m_seriesRequestGeneration;
+    m_seriesTarget.reset();
     m_selectedSeason.reset();
     m_seriesSeasons.clear();
     m_seriesEpisodes.clear();
@@ -9889,7 +9968,7 @@ void AppViewModel::loadSeriesSeasons()
     AppLogger::info(QStringLiteral("series"), QStringLiteral("Fetching seasons for selected series"));
     client->fetchSeriesSeasons(*m_session,
                                seriesId,
-                               [this, generation, currentSeasonId, currentSeasonNumber](ItemResult result) {
+                               [this, generation, seriesId, client](ItemResult result) {
         if (generation != m_seriesRequestGeneration) {
             return;
         }
@@ -9911,23 +9990,53 @@ void AppViewModel::loadSeriesSeasons()
         const auto count = static_cast<int>(seasons.size());
         AppLogger::info(QStringLiteral("series"), QStringLiteral("Fetched %1 seasons").arg(count));
         m_seriesSeasons.setItems(std::move(seasons));
-        if (count > 0) {
-            auto selectedRow = 0;
-            for (auto row = 0; row < m_seriesSeasons.count(); ++row) {
-                const auto season = m_seriesSeasons.itemAt(row);
-                if (!season) {
-                    continue;
-                }
-                const auto idMatches = !currentSeasonId.isEmpty() && season->id == currentSeasonId;
-                const auto numberMatches = !currentSeasonNumber.isEmpty() && season->indexNumber == currentSeasonNumber;
-                if (idMatches || numberMatches) {
-                    selectedRow = row;
-                    break;
-                }
+        if (!m_selectedItem || !m_session) return;
+        if (!selectedItemIsSeries()) return chooseInitialSeason(*m_selectedItem);
+        if (m_selectedItem->played) return chooseInitialSeason({});
+        for (int row = 0; row < m_continueItems.count(); ++row) {
+            const auto recent = m_continueItems.itemAt(row);
+            if (recent && recent->seriesId == seriesId && isEpisodeItem(*recent)
+                && !recent->played && recent->playbackPositionTicks > 0) {
+                chooseInitialSeason(*recent);
+                return;
             }
-            selectSeason(selectedRow);
         }
+        client->fetchNextUp(*m_session, seriesId, [this, generation, seriesId](ItemResult next) {
+            if (generation != m_seriesRequestGeneration || !selectedItemIsSeries()) return;
+            if (!next) AppLogger::warning("series", "NextUp unavailable, using season progress");
+            if (next && !next->empty() && !next->front().id.isEmpty() && isEpisodeItem(next->front())
+                && (next->front().seriesId.isEmpty() || next->front().seriesId == seriesId))
+                chooseInitialSeason(next->front());
+            else
+                chooseInitialSeason({});
+        });
     });
+}
+
+void AppViewModel::chooseInitialSeason(const MediaItem& preferred)
+{
+    int firstRegular = -1;
+    int firstUnfinished = -1;
+    int match = -1;
+    for (int row = 0; row < m_seriesSeasons.count(); ++row) {
+        const auto season = m_seriesSeasons.itemAt(row);
+        if (!season) continue;
+        if ((!preferred.parentId.isEmpty() && preferred.parentId == season->id)
+            || (!preferred.parentIndexNumber.isEmpty() && preferred.parentIndexNumber == season->indexNumber)) {
+            match = row;
+            break;
+        }
+        if (season->indexNumber == "0") continue;
+        if (firstRegular < 0) firstRegular = row;
+        if (firstUnfinished < 0 && !season->played && season->unplayedCount != 0) firstUnfinished = row;
+    }
+    if (match < 0) match = firstUnfinished >= 0 ? firstUnfinished : std::max(0, firstRegular);
+    selectSeason(match);
+    if (selectedItemIsSeries() && !preferred.id.isEmpty()) {
+        m_seriesTarget = preferred;
+        applyMissingEpisodeContext(*m_seriesTarget, seriesContextFor(*m_selectedItem));
+        emit selectedItemChanged();
+    }
 }
 
 void AppViewModel::loadSeasonEpisodes(const MediaItem& season)
@@ -9974,7 +10083,42 @@ void AppViewModel::loadSeasonEpisodes(const MediaItem& season)
             return left.name.localeAwareCompare(right.name) < 0;
         });
         AppLogger::info(QStringLiteral("series"), QStringLiteral("Fetched %1 episodes").arg(static_cast<int>(episodes.size())));
+        if (selectedItemIsSeries() && !episodes.empty()) {
+            auto target = m_seriesTarget ? std::ranges::find(episodes, m_seriesTarget->id, &MediaItem::id) : episodes.end();
+            if (!m_seriesTarget || target == episodes.end() || m_seriesTarget->playbackPositionTicks <= 0) {
+                const auto partial = std::ranges::find_if(episodes, [](const MediaItem& item) {
+                    return !item.played && item.playbackPositionTicks > 0;
+                });
+                if (partial != episodes.end()) target = partial;
+            }
+            if (target == episodes.end()) target = std::ranges::find(episodes, false, &MediaItem::played);
+            if (target == episodes.end()) target = episodes.begin();
+            if (m_seriesTarget && m_seriesTarget->id == target->id) {
+                if (target->playbackPositionTicks <= 0 && !target->played)
+                    target->playbackPositionTicks = m_seriesTarget->playbackPositionTicks;
+                if (target->streamBadges.isEmpty()) target->streamBadges = m_seriesTarget->streamBadges;
+            }
+            m_seriesTarget = *target;
+            applyMissingEpisodeContext(*m_seriesTarget, seriesContextFor(*m_selectedItem));
+            m_seriesTarget->parentId = m_selectedSeason->id;
+            m_seriesTarget->parentIndexNumber = m_selectedSeason->indexNumber;
+            m_seriesTarget->seasonName = m_selectedSeason->name;
+        }
         m_seriesEpisodes.setItems(std::move(episodes));
+        emit selectedItemChanged();
+        // Request stream metadata only for the one episode offered by the play button.
+        if (selectedItemIsSeries() && m_seriesTarget && m_seriesTarget->streamBadges.isEmpty() && m_session) {
+            clientFor(m_session->server.serviceType)->fetchItemDetails(*m_session, m_seriesTarget->id,
+                [this, generation](std::expected<MediaItem, NetworkError> detail) {
+                    if (generation != m_seriesRequestGeneration || !selectedItemIsSeries()
+                        || !detail || !m_seriesTarget || m_seriesTarget->id != detail->id) return;
+                    m_seriesTarget->streamBadges = detail->streamBadges;
+                    if (!detail->peopleList.empty()) m_seriesTarget->peopleList = std::move(detail->peopleList);
+                    if (detail->runTimeTicks > 0) m_seriesTarget->runTimeTicks = detail->runTimeTicks;
+                    if (detail->playbackPositionTicks > 0) m_seriesTarget->playbackPositionTicks = detail->playbackPositionTicks;
+                    emit selectedItemChanged();
+                });
+        }
     });
 }
 
@@ -10209,9 +10353,11 @@ void AppViewModel::selectSeason(int row)
     }
 
     ++m_seriesRequestGeneration;
+    m_seriesTarget.reset();
     m_selectedSeason = *season;
     emit selectedSeasonChanged();
     loadSeasonEpisodes(*season);
+    emit selectedItemChanged();
 }
 
 void AppViewModel::openEpisode(int row)
@@ -10271,16 +10417,81 @@ void AppViewModel::openEpisode(int row)
     });
 }
 
+void AppViewModel::toggleFavorite()
+{
+    toggleItemFlag(UserItemFlag::Favorite);
+}
+
+void AppViewModel::togglePlayed()
+{
+    toggleItemFlag(UserItemFlag::Played);
+}
+
+void AppViewModel::toggleItemFlag(UserItemFlag flag)
+{
+    if (!m_session || !m_selectedItem || m_loading || m_currentView != "details"
+        || m_flagRequestGeneration == m_episodeDetailRequestGeneration) return;
+    auto* client = clientFor(m_session->server.serviceType);
+    if (!client) return;
+    const auto id = m_selectedItem->id;
+    const auto generation = m_episodeDetailRequestGeneration;
+    const bool enabled = flag == UserItemFlag::Favorite ? !m_selectedItem->favorite : !m_selectedItem->played;
+    m_flagRequestGeneration = generation;
+    clearError();
+    emit selectedItemChanged();
+    client->setItemFlag(*m_session, id, flag, enabled, [this, generation, flag, id](std::expected<bool, NetworkError> result) {
+        if (generation != m_episodeDetailRequestGeneration || !m_selectedItem || m_selectedItem->id != id) return;
+        m_flagRequestGeneration = -1;
+        if (!result) {
+            AppLogger::warning("details", "User item update failed");
+            setError(displayNetworkError(result.error()));
+        } else if (flag == UserItemFlag::Favorite) {
+            m_selectedItem->favorite = *result;
+        } else {
+            m_selectedItem->played = *result;
+            m_selectedItem->playedPercentage = *result ? 100.0 : 0.0;
+            m_selectedItem->playbackPositionTicks = 0;
+            m_recentPlaybackProgress.remove(id);
+            for (auto* model : {&m_items, &m_seriesEpisodes, &m_serverSearchResults, &m_continueItems, &m_recommendedItems})
+                model->updatePlaybackProgress(id, 0, m_selectedItem->playedPercentage, *result);
+            if (selectedItemIsSeries()) {
+                m_selectedItem->unplayedCount = *result ? 0 : m_selectedItem->episodeCount;
+                for (int row = 0; row < m_continueItems.count(); ++row) {
+                    const auto episode = m_continueItems.itemAt(row);
+                    if (episode && episode->seriesId == id) {
+                        m_recentPlaybackProgress.remove(episode->id);
+                        m_continueItems.updatePlaybackProgress(episode->id, 0, m_selectedItem->playedPercentage, *result);
+                    }
+                }
+                loadSeriesSeasons();
+            }
+            refreshContinueWatching(true);
+        }
+        emit selectedItemChanged();
+    });
+}
+
 void AppViewModel::playSelectedItem()
+{
+    playDetailTarget(false);
+}
+
+void AppViewModel::restartSelectedItem()
+{
+    playDetailTarget(true);
+}
+
+void AppViewModel::playDetailTarget(bool restart)
 {
     if (!m_session || !m_selectedItem) {
         setError(QStringLiteral("Select a playable media item first"));
         return;
     }
-    if (selectedItemIsSeries()) {
+    if (selectedItemIsSeries() && !m_seriesTarget) {
         setError(QStringLiteral("Select an episode to play"));
         return;
     }
+    if (m_flagRequestGeneration == m_episodeDetailRequestGeneration) return;
 
     auto* client = clientFor(m_session->server.serviceType);
     if (!client) {
@@ -10290,8 +10501,12 @@ void AppViewModel::playSelectedItem()
 
     invalidateMediaServerPlaybackRequest();
     const auto generation = m_mediaServerPlaybackRequestGeneration;
-    const auto itemId = m_selectedItem->id;
-    const auto itemName = m_selectedItem->name;
+    const auto detailId = m_selectedItem->id;
+    auto target = selectedItemIsSeries() ? *m_seriesTarget : *m_selectedItem;
+    if (restart || (target.runTimeTicks > 0 && target.playbackPositionTicks >= target.runTimeTicks)) {
+        target.playbackPositionTicks = 0;
+        target.playedPercentage = 0;
+    }
     const auto playbackServer = m_session->server;
     const auto userId = m_session->userId;
     m_mediaServerPlaybackRequestPending = true;
@@ -10300,11 +10515,11 @@ void AppViewModel::playSelectedItem()
     setLoading(true);
     AppLogger::info(QStringLiteral("player"), QStringLiteral("Fetching playback info for selected media item"));
     client->fetchPlaybackUrl(*m_session,
-                             *m_selectedItem,
-                             [this, generation, itemId, itemName, playbackServer, userId](PlaybackUrlResult result) {
+                             target,
+                             [this, generation, detailId, target, playbackServer, userId](PlaybackUrlResult result) {
         if (generation != m_mediaServerPlaybackRequestGeneration || !m_session || !m_selectedItem
             || m_session->server.id != playbackServer.id || m_session->userId != userId
-            || m_selectedItem->id != itemId) {
+            || m_selectedItem->id != detailId) {
             return;
         }
         m_mediaServerPlaybackRequestPending = false;
@@ -10312,7 +10527,7 @@ void AppViewModel::playSelectedItem()
         if (!result) {
             setForegroundPlaybackActive(false);
             const auto message = displayNetworkError(result.error());
-            AppLogger::warning(QStringLiteral("player"), QStringLiteral("Fetch playback URL failed for %1: %2").arg(itemName, message));
+            AppLogger::warning(QStringLiteral("player"), QStringLiteral("Fetch playback URL failed for %1: %2").arg(target.name, message));
             setError(message);
             return;
         }
@@ -10333,6 +10548,11 @@ void AppViewModel::playSelectedItem()
             if (!m_webDavPlaybackStreamId.isEmpty()) m_webDavPlaybackProxy.revoke(m_webDavPlaybackStreamId);
             m_webDavPlaybackStreamId = playbackUrl.path().section(QLatin1Char('/'), 1, 1);
             AppLogger::info(QStringLiteral("player"), QStringLiteral("Media server playback is using the validated HTTPS proxy"));
+        }
+        if (selectedItemIsSeries() || m_selectedItem->playbackPositionTicks != target.playbackPositionTicks) {
+            m_selectedItem = target;
+            syncSelectedPeople();
+            emit selectedItemChanged();
         }
         m_currentPlaybackUrl = playbackUrl;
         m_playbackOrigin = PlaybackOrigin::MediaServer;

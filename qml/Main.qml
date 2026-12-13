@@ -2935,208 +2935,6 @@ ApplicationWindow {
         onRejected: root.pendingScheduledDeleteRow = -1
     }
 
-    Dialog {
-        id: overviewDialog
-        modal: true
-        focus: true
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        anchors.centerIn: parent
-        padding: 0
-        width: Math.min(root.width - 56, 720)
-        height: Math.min(root.height - 72, 600)
-
-        Overlay.modal: Rectangle {
-            color: root.withAlpha("#000000", darkTheme ? 0.72 : 0.32)
-        }
-
-        enter: Transition {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 160; easing.type: Easing.OutCubic }
-            NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: 180; easing.type: Easing.OutCubic }
-        }
-
-        exit: Transition {
-            NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 120; easing.type: Easing.InCubic }
-            NumberAnimation { property: "scale"; from: 1; to: 0.98; duration: 120; easing.type: Easing.InCubic }
-        }
-
-        background: Rectangle {
-            color: theme.surface
-            radius: 22
-            border.color: theme.border
-            border.width: 1
-        }
-
-        contentItem: ColumnLayout {
-            spacing: 0
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 92
-                radius: 22
-                color: darkTheme ? theme.elevated : theme.bg
-
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: 1
-                    color: theme.border
-                }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 24
-                    anchors.rightMargin: 18
-                    spacing: 12
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 3
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: t("dialog.overviewTitle")
-                            color: theme.text
-                            font.pixelSize: 26
-                            font.bold: true
-                            elide: Text.ElideRight
-                        }
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: appViewModel.selectedItemName
-                            color: theme.muted
-                            font.pixelSize: 13
-                            elide: Text.ElideRight
-                        }
-                    }
-
-                    Button {
-                        id: overviewHeaderCloseButton
-                        implicitWidth: 38
-                        implicitHeight: 38
-                        text: "\u00d7"
-                        font.pixelSize: 22
-                        font.bold: true
-                        onClicked: overviewDialog.close()
-
-                        contentItem: Label {
-                            text: overviewHeaderCloseButton.text
-                            color: overviewHeaderCloseButton.enabled ? theme.text : theme.subtle
-                            font: overviewHeaderCloseButton.font
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-
-                        background: Rectangle {
-                            radius: 19
-                            color: overviewHeaderCloseButton.down
-                                ? root.withAlpha(theme.primary, darkTheme ? 0.32 : 0.18)
-                                : overviewHeaderCloseButton.hovered
-                                    ? root.withAlpha(theme.primary, darkTheme ? 0.18 : 0.1)
-                                    : "transparent"
-                            border.color: overviewHeaderCloseButton.hovered ? theme.primary : theme.border
-                        }
-                    }
-                }
-            }
-
-            ScrollView {
-                id: overviewScroll
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.leftMargin: 24
-                Layout.rightMargin: 24
-                Layout.topMargin: 22
-                Layout.bottomMargin: 22
-                clip: true
-
-                ScrollBar.vertical: ScrollBar {
-                    policy: ScrollBar.AsNeeded
-
-                    contentItem: Rectangle {
-                        implicitWidth: 6
-                        radius: 3
-                        color: parent.pressed
-                            ? theme.primary
-                            : parent.hovered
-                                ? root.withAlpha(theme.primary, 0.72)
-                                : root.withAlpha(theme.muted, darkTheme ? 0.48 : 0.34)
-                    }
-                }
-
-                BodyText {
-                    width: overviewScroll.availableWidth
-                    text: appViewModel.selectedItemOverview.length > 0 ? appViewModel.selectedItemOverview : t("details.noOverview")
-                    color: theme.text
-                    font.pixelSize: 16
-                    wrapMode: Text.WordWrap
-                    lineHeight: 1.35
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 74
-                radius: 22
-                color: darkTheme ? theme.elevated : theme.bg
-
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    height: 1
-                    color: theme.border
-                }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 24
-                    anchors.rightMargin: 24
-                    spacing: 12
-
-                    Label {
-                        Layout.fillWidth: true
-                        visible: appViewModel.selectedItemSeasonEpisode.length > 0
-                        text: appViewModel.selectedItemSeasonEpisode
-                        color: theme.muted
-                        font.pixelSize: 13
-                        elide: Text.ElideRight
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    Button {
-                        id: overviewCloseButton
-                        implicitHeight: 40
-                        leftPadding: 22
-                        rightPadding: 22
-                        text: t("action.dismiss")
-                        font.pixelSize: 14
-                        font.bold: true
-                        onClicked: overviewDialog.close()
-
-                        contentItem: Label {
-                            text: overviewCloseButton.text
-                            color: "#ffffff"
-                            font: overviewCloseButton.font
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-
-                        background: Rectangle {
-                            radius: 10
-                            color: overviewCloseButton.down
-                                ? Qt.darker(theme.primary, 1.12)
-                                : overviewCloseButton.hovered ? theme.primaryHover : theme.primary
-                            border.color: overviewCloseButton.hovered ? theme.primaryHover : theme.primary
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     Item {
         id: windowHeader
         anchors.left: parent.left
@@ -6390,15 +6188,61 @@ ApplicationWindow {
         }
     }
 
-    component PosterAtmosphere: Item {
-        id: wash
+    component PosterPalette: Item {
+        id: palette
         required property Item artwork
-        required property real heroHeight
         property var tones: []
         readonly property int duration: appViewModel.pageTransitionsEnabled ? 480 : 0
         property color leftTint: posterTint(0)
         property color centerTint: posterTint(1)
         property color rightTint: posterTint(2)
+        function posterTint(index) {
+            if (!tones.length)
+                return theme.bg
+            const tone = tones[index]
+            if (darkTheme)
+                return tone
+            // Keep the hue visible on a bright surface, even for dark artwork.
+            const saturation = Math.min(0.86, tone.hsvSaturation * 1.35)
+            return Qt.hsla(Math.max(0, tone.hsvHue), saturation, 0.73, 1)
+        }
+
+        Behavior on leftTint { ColorAnimation { duration: palette.duration; easing.type: Easing.InOutCubic } }
+        Behavior on centerTint { ColorAnimation { duration: palette.duration; easing.type: Easing.InOutCubic } }
+        Behavior on rightTint { ColorAnimation { duration: palette.duration; easing.type: Easing.InOutCubic } }
+
+        // The ListView can recycle the same delegate for another poster while a
+        // grab is in flight. Only the current image may update the background.
+        function sample() {
+            const image = artwork
+            if (!image || image.status === Image.Error || image.status === Image.Null) {
+                tones = []
+                return
+            }
+            if (!visible || image.status !== Image.Ready || !image.width || !image.height)
+                return
+
+            const url = image.source
+            if (!image.grabToImage(function(result) {
+                if (image && image === palette.artwork && image.source === url && image.status === Image.Ready)
+                    palette.tones = appViewModel.featuredColors(result.image)
+            }, Qt.size(96, 48))) {
+                tones = []
+            }
+        }
+
+        onArtworkChanged: Qt.callLater(sample)
+        onVisibleChanged: if (visible) Qt.callLater(sample)
+        Connections {
+            target: palette.artwork
+            function onStatusChanged() { Qt.callLater(palette.sample) }
+            function onSourceChanged() { Qt.callLater(palette.sample) }
+        }
+    }
+
+    component PosterAtmosphere: PosterPalette {
+        id: wash
+        required property real heroHeight
         readonly property color shadowTint: Qt.tint("#0c0d11", root.withAlpha(leftTint, 0.13))
         // Reserve contrast for the synopsis above the action button.
         readonly property real textFadeHeight: 134
@@ -6432,49 +6276,6 @@ ApplicationWindow {
                     GradientStop { position: 1; color: wash.edgeOverlay }
                 }
             }
-        }
-
-        function posterTint(index) {
-            if (!tones.length)
-                return theme.bg
-            const tone = tones[index]
-            if (darkTheme)
-                return tone
-            // Keep the hue visible on a bright surface, even for dark artwork.
-            const saturation = Math.min(0.86, tone.hsvSaturation * 1.35)
-            return Qt.hsla(Math.max(0, tone.hsvHue), saturation, 0.73, 1)
-        }
-
-        Behavior on leftTint { ColorAnimation { duration: wash.duration; easing.type: Easing.InOutCubic } }
-        Behavior on centerTint { ColorAnimation { duration: wash.duration; easing.type: Easing.InOutCubic } }
-        Behavior on rightTint { ColorAnimation { duration: wash.duration; easing.type: Easing.InOutCubic } }
-
-        // The ListView can recycle the same delegate for another poster while a
-        // grab is in flight. Only the current image may update the background.
-        function sample() {
-            const image = artwork
-            if (!image || image.status === Image.Error || image.status === Image.Null) {
-                tones = []
-                return
-            }
-            if (!visible || image.status !== Image.Ready || !image.width || !image.height)
-                return
-
-            const url = image.source
-            if (!image.grabToImage(function(result) {
-                if (image && image === wash.artwork && image.source === url && image.status === Image.Ready)
-                    wash.tones = appViewModel.featuredColors(result.image)
-            }, Qt.size(96, 48))) {
-                tones = []
-            }
-        }
-
-        onArtworkChanged: Qt.callLater(sample)
-        onVisibleChanged: if (visible) Qt.callLater(sample)
-        Connections {
-            target: wash.artwork
-            function onStatusChanged() { Qt.callLater(wash.sample) }
-            function onSourceChanged() { Qt.callLater(wash.sample) }
         }
 
         Rectangle {
@@ -11164,6 +10965,34 @@ ApplicationWindow {
         }
     }
 
+    component DetailAction: Button {
+        id: detailAction
+        property bool highlightedState: false
+        property string hint: ""
+        hoverEnabled: true
+        implicitHeight: 46
+        implicitWidth: Math.max(46, implicitContentWidth + 28)
+        font.pixelSize: 19
+        Accessible.name: hint || text
+        ToolTip.visible: hint.length > 0 && (hovered || visualFocus)
+        ToolTip.text: hint
+        opacity: enabled ? 1 : 0.55
+        contentItem: Label {
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            text: detailAction.text
+            color: detailAction.highlightedState ? theme.mediaFocus : theme.text
+            font: detailAction.font
+        }
+        background: Rectangle {
+            radius: height / 2
+            color: root.withAlpha(detailAction.highlightedState ? theme.mediaFocus : theme.text,
+                detailAction.down ? 0.24 : detailAction.hovered ? 0.17 : 0.09)
+            border.color: detailAction.visualFocus ? theme.mediaFocus : root.withAlpha(theme.text, 0.13)
+            Behavior on color { ColorAnimation { duration: 120 } }
+        }
+    }
+
     component DetailPage: Item {
         id: detailPage
         clip: true
@@ -11174,8 +11003,15 @@ ApplicationWindow {
                 && backdropRotationIndex < backgroundImageUrls.length
             ? backgroundImageUrls[backdropRotationIndex]
             : ""
-        readonly property real heroHeight: Math.max(390, Math.min(670, height * 0.61))
-        readonly property color pageBackground: theme.bg
+        readonly property var info: appViewModel.detailInfo
+        property bool expanded: false
+        readonly property real heroHeight: Math.max(445, Math.min(730, height * 0.68))
+        readonly property color pageBackground: Qt.tint(theme.bg,
+            root.withAlpha(detailPalette.centerTint, darkTheme ? 0.40 : 0.46))
+        PosterPalette {
+            id: detailPalette
+            artwork: detailPage.activeBackdropLayer === 0 ? detailBackdropA : detailBackdropB
+        }
         readonly property color heroPrimaryText: theme.text
         readonly property color heroSecondaryText: darkTheme ? "#DDDDE1" : "#36363D"
         property string activeBackdropUrl: ""
@@ -11271,7 +11107,9 @@ ApplicationWindow {
                 return
             }
             lastAnimatedItemId = appViewModel.selectedItemId
-            detailContentFade.restart()
+            expanded = false
+            detailFlick.contentY = 0
+            if (appViewModel.pageTransitionsEnabled) detailContentFade.restart()
         }
 
         onBackgroundImageUrlsChanged: {
@@ -11321,7 +11159,7 @@ ApplicationWindow {
 
         Rectangle {
             anchors.fill: parent
-            color: detailPage.pageBackground
+            color: theme.bg
         }
 
         Popup {
@@ -11426,12 +11264,22 @@ ApplicationWindow {
             id: detailFlick
             anchors.fill: parent
             contentWidth: width
-            contentHeight: detailColumn.implicitHeight
+            contentHeight: detailColumn.implicitHeight + 28
             boundsBehavior: Flickable.StopAtBounds
             clip: true
 
             ScrollBar.vertical: ScrollBar {
                 policy: ScrollBar.AsNeeded
+            }
+
+            Rectangle {
+                y: detailHero.height - 1
+                width: detailFlick.width
+                height: Math.max(320, detailFlick.height * 0.64)
+                gradient: Gradient {
+                    GradientStop { position: 0; color: detailPage.pageBackground }
+                    GradientStop { position: 1; color: theme.bg }
+                }
             }
 
             ColumnLayout {
@@ -11442,7 +11290,7 @@ ApplicationWindow {
                 Item {
                     id: detailHero
                     Layout.fillWidth: true
-                    Layout.preferredHeight: detailPage.heroHeight
+                    Layout.preferredHeight: Math.max(detailPage.heroHeight, detailHeroContent.implicitHeight + 112)
                     clip: true
 
                     Image {
@@ -11455,7 +11303,7 @@ ApplicationWindow {
                         opacity: detailPage.activeBackdropLayer === 0 ? 1 : 0
 
                         Behavior on opacity {
-                            NumberAnimation { duration: 520; easing.type: Easing.InOutCubic }
+                            NumberAnimation { duration: detailPalette.duration; easing.type: Easing.InOutCubic }
                         }
 
                         onStatusChanged: {
@@ -11477,7 +11325,7 @@ ApplicationWindow {
                         opacity: detailPage.activeBackdropLayer === 1 ? 1 : 0
 
                         Behavior on opacity {
-                            NumberAnimation { duration: 520; easing.type: Easing.InOutCubic }
+                            NumberAnimation { duration: detailPalette.duration; easing.type: Easing.InOutCubic }
                         }
 
                         onStatusChanged: {
@@ -11493,7 +11341,7 @@ ApplicationWindow {
                         anchors.left: parent.left
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
-                        width: parent.width * 0.86
+                        width: parent.width
                         gradient: Gradient {
                             orientation: Gradient.Horizontal
                             GradientStop {
@@ -11501,8 +11349,8 @@ ApplicationWindow {
                                 color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.94 : 0.96)
                             }
                             GradientStop {
-                                position: 0.42
-                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.72 : 0.82)
+                                position: 0.48
+                                color: root.withAlpha(detailPage.pageBackground, darkTheme ? 0.78 : 0.86)
                             }
                             GradientStop { position: 1.0; color: root.withAlpha(detailPage.pageBackground, 0.0) }
                         }
@@ -11550,14 +11398,14 @@ ApplicationWindow {
                         anchors.bottom: parent.bottom
                         anchors.leftMargin: theme.mediaGutter
                         anchors.bottomMargin: 28
-                        width: Math.min(620, detailPage.width * 0.52)
-                        spacing: detailPage.heroHeight < 450 ? 8 : 12
+                        width: Math.min(690, detailPage.width * 0.58)
+                        spacing: detailPage.height < 790 ? 8 : 11
 
                         Item {
                             Layout.fillWidth: true
                             Layout.preferredHeight: appViewModel.selectedItemLogoUrl.length > 0
                                     && detailTitleLogo.status !== Image.Error
-                                ? Math.round(detailPage.heroHeight * 0.20)
+                                ? Math.round(detailPage.heroHeight * 0.16)
                                 : detailTitleText.implicitHeight
 
                             Image {
@@ -11620,36 +11468,193 @@ ApplicationWindow {
 
                         Label {
                             Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            text: detailPage.info.original || ""
                             visible: text.length > 0
-                            text: appViewModel.selectedItemMeta
-                            color: detailPage.heroPrimaryText
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
+                            color: detailPage.heroSecondaryText
+                            font.pixelSize: 16
                             elide: Text.ElideRight
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+                            visible: !!detailPage.info.rating || appViewModel.selectedItemMeta.length > 0
+                            Label {
+                                id: ratingLabel
+                                visible: !!detailPage.info.rating
+                                text: "★ " + (detailPage.info.rating || "")
+                                color: darkTheme ? "#FFD179" : "#874700"
+                                font.pixelSize: 19
+                                font.bold: true
+                                Accessible.name: t("details.rating") + " " + text
+                                ToolTip.visible: ratingHover.hovered
+                                ToolTip.text: t("details.rating")
+                                HoverHandler { id: ratingHover }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                textFormat: Text.PlainText
+                                text: appViewModel.selectedItemMeta
+                                color: detailPage.heroPrimaryText
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: implicitHeight
+                            spacing: 7
+                            visible: badgeList.count > 0
+                            Repeater {
+                                id: badgeList
+                                model: detailPage.info.badges || []
+                                delegate: Rectangle {
+                                    required property string modelData
+                                    width: badgeLabel.implicitWidth + 16
+                                    height: 24
+                                    radius: 6
+                                    color: root.withAlpha(theme.text, 0.065)
+                                    border.color: root.withAlpha(theme.text, 0.24)
+                                    Label {
+                                        id: badgeLabel
+                                        anchors.centerIn: parent
+                                        textFormat: Text.PlainText
+                                        text: parent.modelData
+                                        color: theme.text
+                                        font.pixelSize: 12
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
+                            }
+                        }
+
+                        Label {
+                            id: synopsis
+                            Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            text: appViewModel.selectedItemOverview || t("details.noOverview")
+                            color: detailPage.heroSecondaryText
+                            font.pixelSize: 16
+                            lineHeight: 1.16
+                            wrapMode: Text.Wrap
+                            maximumLineCount: detailPage.expanded ? 2147483647 : 3
+                            elide: detailPage.expanded ? Text.ElideNone : Text.ElideRight
+                        }
+
+                        Button {
+                            id: expandSynopsis
+                            visible: synopsis.truncated || detailPage.expanded
+                            padding: 0
+                            background: null
+                            text: t(detailPage.expanded ? "details.collapse" : "details.expand")
+                            contentItem: Label {
+                                text: expandSynopsis.text
+                                color: theme.mediaFocus
+                                font.pixelSize: 14
+                                font.bold: true
+                                font.underline: expandSynopsis.hovered || expandSynopsis.visualFocus
+                            }
+                            onClicked: {
+                                detailPage.expanded = !detailPage.expanded
+                                if (!detailPage.expanded) detailFlick.contentY = 0
+                            }
                         }
 
                         Label {
                             Layout.fillWidth: true
-                            text: appViewModel.selectedItemOverview || t("details.noOverview")
+                            textFormat: Text.PlainText
+                            visible: text.length > 0
+                            text: [detailPage.info.directors ? t("details.director") + "  " + detailPage.info.directors : "",
+                                   detailPage.info.cast ? t("details.cast") + "  " + detailPage.info.cast : ""].filter(Boolean).join("     ")
+                            font.pixelSize: 14
                             color: detailPage.heroSecondaryText
-                            font.pixelSize: 15
-                            lineHeight: 1.16
-                            wrapMode: Text.WordWrap
-                            maximumLineCount: detailPage.heroHeight < 450 ? 2 : 3
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
                             elide: Text.ElideRight
                         }
 
-                        MediaActionButton {
-                            id: detailPlayButton
-                            visible: !appViewModel.selectedItemIsSeries
-                            enabled: !appViewModel.loading
-                            Layout.topMargin: 6
-                            Layout.minimumWidth: 190
-                            Layout.preferredHeight: 50
-                            text: "▶   " + (appViewModel.selectedItemPlayedPercentage > 0
-                                ? t("action.continue") + "    " + Math.round(appViewModel.selectedItemPlayedPercentage) + "%"
-                                : t("action.play"))
-                            onClicked: appViewModel.playSelectedItem()
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: 540
+                            Layout.topMargin: 4
+                            spacing: 10
+                            visible: detailPage.info.total > 0 || detailPage.info.position > 0
+                            Label {
+                                visible: detailPage.info.total > 0
+                                text: t(detailPage.info.fullCount ? "details.seriesCount" : "details.seasonCount")
+                                    .arg(detailPage.info.watched || 0).arg(detailPage.info.total || 0)
+                                color: theme.text
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                            }
+                            Label {
+                                visible: detailPage.info.position > 0
+                                text: root.formatPlaybackTime(detailPage.info.position)
+                                color: theme.text
+                                font.pixelSize: 14
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 4
+                                radius: 2
+                                color: root.withAlpha(theme.text, 0.16)
+                                visible: detailPage.info.total > 0 || detailPage.info.duration > 0
+                                Rectangle {
+                                    height: parent.height
+                                    radius: 2
+                                    width: parent.width * (detailPage.info.position > 0 && detailPage.info.duration > 0
+                                        ? detailPage.info.position / detailPage.info.duration
+                                        : (detailPage.info.watched || 0) / Math.max(1, detailPage.info.total || 0))
+                                    color: theme.mediaFocus
+                                }
+                            }
+                            Label {
+                                visible: detailPage.info.position > 0 && detailPage.info.duration > 0
+                                text: t("details.left").arg(root.formatPlaybackTime(detailPage.info.duration - detailPage.info.position))
+                                color: detailPage.heroSecondaryText
+                                font.pixelSize: 14
+                            }
+                        }
+
+                        RowLayout {
+                            spacing: 10
+                            Layout.topMargin: 5
+                            enabled: !appViewModel.loading && !detailPage.info.pending
+                            MediaActionButton {
+                                id: detailPlayButton
+                                enabled: !!detailPage.info.playable
+                                Layout.minimumWidth: 156
+                                Layout.preferredHeight: 48
+                                text: "▶   " + t(detailPage.info.resume ? "action.continue" : "action.play")
+                                    + (detailPage.info.episode ? "   " + detailPage.info.episode : "")
+                                onClicked: appViewModel.playSelectedItem()
+                            }
+                            DetailAction {
+                                visible: detailPage.info.position > 0
+                                text: "↻  " + t("details.restart")
+                                font.pixelSize: 14
+                                font.bold: true
+                                onClicked: appViewModel.restartSelectedItem()
+                            }
+                            DetailAction {
+                                highlightedState: !!detailPage.info.favorite
+                                text: highlightedState ? "♥" : "♡"
+                                hint: t(highlightedState ? "details.unfavorite" : "details.favorite")
+                                onClicked: appViewModel.toggleFavorite()
+                            }
+                            DetailAction {
+                                highlightedState: !!detailPage.info.played
+                                text: highlightedState ? "✓" : "○"
+                                hint: appViewModel.selectedItemIsSeries
+                                    ? t(highlightedState ? "details.unwatchedSeries" : "details.watchedSeries")
+                                    : t(highlightedState ? "details.unwatched" : "details.watched")
+                                onClicked: appViewModel.togglePlayed()
+                            }
                         }
                     }
                 }
@@ -11706,7 +11711,7 @@ ApplicationWindow {
                         reuseItems: true
 
                         delegate: Rectangle {
-                            readonly property bool currentEpisode: model.itemId === appViewModel.selectedItemId
+                            readonly property bool currentEpisode: model.itemId === detailPage.info.targetId
                             width: 38
                             height: 38
                             radius: width / 2
@@ -11744,7 +11749,7 @@ ApplicationWindow {
                         property bool selectionPositionInitialized: false
 
                         function revealSelectedEpisode(animated) {
-                            var selectedRow = appViewModel.seriesEpisodes.indexOfItemId(appViewModel.selectedItemId)
+                            var selectedRow = appViewModel.seriesEpisodes.indexOfItemId(detailPage.info.targetId || "")
                             if (selectedRow < 0 || width <= 0 || contentWidth <= 0) {
                                 return
                             }
@@ -11807,7 +11812,7 @@ ApplicationWindow {
                             overview: model.overview
                             imageUrl: model.imageUrl
                             progress: model.playedPercentage
-                            selected: model.itemId === appViewModel.selectedItemId
+                            selected: model.itemId === detailPage.info.targetId
                             onActivated: appViewModel.openEpisode(index)
                         }
                     }
@@ -11893,14 +11898,6 @@ ApplicationWindow {
                 onClicked: detailSearchPopup.open()
             }
 
-            HeroToolbarButton {
-                iconText: "\u2026"
-                text: t("action.more")
-                ToolTip.visible: hovered
-                ToolTip.text: t("action.more")
-                Accessible.name: t("action.more")
-                onClicked: overviewDialog.open()
-            }
         }
     }
 

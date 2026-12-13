@@ -18,7 +18,7 @@ The trendy home follows a cinematic, vertically scrollable structure:
    identity, and translucent icon-and-text search and refresh controls
    (`HeroToolbarButton` uses a dark translucent background over artwork).
    The detail page reuses the same pills for its floating overlay actions
-   (back at top-left; search and more at top-right), replacing the earlier
+   (back at top-left and search at top-right), replacing the earlier
    solid circular back button and icon-only capsule. The detail search popup
    replays the home search expand-from-button transition (220ms grow out of
    the pill, 150ms collapse back, x/y anchored to the button via mapToItem).
@@ -195,6 +195,25 @@ use a 12-pixel mask radius so wide covers retain visibly rounded corners.
 `MediaActionButton` and `WatchProgress` use the `mediaAccent` token (#FFAA45).
 The player uses it for elapsed video time in both control layouts. The details
 view groups title, episode, metadata, overview and playback on the left.
+
+### Movie and series details
+
+`PosterPalette` samples the active backdrop at 96 × 48 after it loads. Home
+and details share this sampler. Details blend the middle tint into the theme
+behind the synopsis and fade it into the episode and cast rows. The hero grows
+with the content when a three-line synopsis expands. Selecting a different
+title collapses the previous synopsis.
+
+`AppViewModel.detailInfo` exposes the community rating, original title,
+directors, principal cast, playback target and its media badges. The date and
+country share the metadata row. Missing stream fields omit their badges.
+Episode counts use the whole series when the server supplies consistent
+counts. The fallback explicitly labels the selected season.
+
+Verify a narrow window with a long synopsis, switch themes, and check the
+episode highlighted in the rail against the play button. The heart toggles
+favorites. The watched control applies to the open movie, episode or entire
+series. Start over acts on the episode named on the primary button.
 The series title falls back to the item name when the server supplies no logo
 or series name. The rating star appears only when the item has a rating.
 

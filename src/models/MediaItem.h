@@ -12,6 +12,13 @@ struct MediaItem {
     QString name;
     QString itemType;
     QString productionYear;
+    QString originalTitle;
+    QString premiereDate;
+    QString productionLocations;
+    QStringList streamBadges;
+    int episodeCount { -1 };
+    int unplayedCount { -1 };
+    bool favorite { false };
     QString seriesId;
     QString seriesName;
     QString seriesImageTag;
