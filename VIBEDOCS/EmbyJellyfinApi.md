@@ -273,6 +273,15 @@ by the server. The video range uses Emby's `ExtendedVideoType` or Jellyfin's
 `VideoRangeType`. Audio prefers the default stream. The series play target
 can fetch its own details when the episode list lacks media streams.
 
+`MediaItem::streams` keeps the display fields of video and audio tracks
+from `MediaStreams`, falling back to the first `MediaSources` entry.
+The detail cards and hero badges share this data. Frame rate prefers
+`AverageFrameRate` and falls back to `RealFrameRate`. Missing `IsExternal`
+and `IsInterlaced` flags remain unknown. The view model formats per-stream
+bitrates using decimal Mbps and kbps and sample rates in Hz.
+Field references are the [Emby MediaStream model](https://dev.emby.media/reference/pluginapi/MediaBrowser.Model.Entities.MediaStream.html)
+and [Jellyfin SDK MediaStream](https://typescript-sdk.jellyfin.org/interfaces/generated-client.MediaStream.html).
+
 ### User flags
 
 Use POST to set and DELETE to clear. Emby uses

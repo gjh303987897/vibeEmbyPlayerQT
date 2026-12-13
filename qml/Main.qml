@@ -11061,6 +11061,119 @@ ApplicationWindow {
         }
     }
 
+    component StreamInfoCard: Rectangle {
+        id: streamCard
+        required property var modelData
+        readonly property color tint: theme.mediaFocus
+        radius: theme.panelRadius
+        color: root.withAlpha(theme.surface, 0.88)
+        border.color: root.withAlpha(theme.text, 0.10)
+
+        RowLayout {
+            id: streamHeading
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 20 }
+            height: 26
+            spacing: 10
+
+            Canvas {
+                Layout.preferredWidth: 24
+                Layout.preferredHeight: 24
+                property color ink: streamCard.tint
+                property bool video: streamCard.modelData.video
+                onInkChanged: requestPaint()
+                onVideoChanged: requestPaint()
+                onPaint: {
+                    const pen = getContext("2d")
+                    pen.clearRect(0, 0, 24, 24)
+                    pen.strokeStyle = ink
+                    pen.lineWidth = 1.8
+                    pen.lineCap = "round"
+                    pen.lineJoin = "round"
+                    pen.beginPath()
+                    if (video) {
+                        pen.roundedRect(1.5, 5.5, 14, 13, 3, 3)
+                        pen.moveTo(15.5, 10)
+                        pen.lineTo(22, 6)
+                        pen.lineTo(22, 18)
+                        pen.lineTo(15.5, 14)
+                    } else {
+                        pen.moveTo(2, 9)
+                        pen.lineTo(6, 9)
+                        pen.lineTo(11, 5)
+                        pen.lineTo(11, 19)
+                        pen.lineTo(6, 15)
+                        pen.lineTo(2, 15)
+                        pen.closePath()
+                        pen.moveTo(15, 9)
+                        pen.quadraticCurveTo(18, 12, 15, 15)
+                        pen.moveTo(18.5, 5.5)
+                        pen.quadraticCurveTo(25, 12, 18.5, 18.5)
+                    }
+                    pen.stroke()
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: streamCard.modelData.video ? t("webdav.video") : t("webdav.audio")
+                color: theme.text
+                font.pixelSize: 18
+                font.weight: Font.DemiBold
+            }
+            Rectangle {
+                visible: streamCard.modelData.isDefault && !streamCard.modelData.video
+                implicitWidth: defaultLabel.implicitWidth + 20
+                implicitHeight: 24
+                radius: height / 2
+                color: theme.selectionTint
+                Label {
+                    id: defaultLabel
+                    anchors.centerIn: parent
+                    text: "✓  " + t("webdav.modeDefault")
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    color: streamCard.tint
+                }
+            }
+        }
+        Rectangle {
+            anchors { left: streamHeading.left; right: streamHeading.right; top: streamHeading.bottom; topMargin: 14 }
+            height: 1
+            color: streamCard.border.color
+        }
+        Column {
+            anchors { left: streamHeading.left; right: streamHeading.right; top: streamHeading.bottom; topMargin: 25 }
+            Repeater {
+                model: streamCard.modelData.rows
+                delegate: RowLayout {
+                    required property var modelData
+                    width: parent.width
+                    height: 29
+                    spacing: 14
+                    Label {
+                        Layout.preferredWidth: 114
+                        text: t(modelData.label)
+                        color: theme.muted
+                        font.pixelSize: 14
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: modelData.value ?? t(modelData.flag ? "stream.yes" : "stream.no")
+                        textFormat: Text.PlainText
+                        color: theme.text
+                        font.pixelSize: 14
+                        elide: Text.ElideRight
+                        HoverHandler { id: streamHover }
+                        ToolTip.visible: truncated && streamHover.hovered
+                        ToolTip.delay: 350
+                        ToolTip.text: "<span>" + text.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</span>"
+                    }
+                }
+            }
+        }
+    }
+
     component DetailPage: Item {
         id: detailPage
         clip: true
@@ -11924,6 +12037,93 @@ ApplicationWindow {
                         }
                     }
                 }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: theme.mediaGutter
+                    Layout.rightMargin: theme.mediaGutter
+                    Layout.bottomMargin: 20
+                    visible: streamRail.count > 0
+                    spacing: 14
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        SectionHeader {
+                            Layout.fillWidth: true
+                            title: t("details.mediaInfo")
+                        }
+                        DetailAction {
+                            visible: streamRail.count > streamRail.columns
+                            enabled: !streamRail.atXBeginning
+                            implicitWidth: 34
+                            implicitHeight: 34
+                            text: "‹"
+                            hint: t("details.previousStream")
+                            onClicked: streamRail.step(-1)
+                        }
+                        DetailAction {
+                            visible: streamRail.count > streamRail.columns
+                            enabled: !streamRail.atXEnd
+                            implicitWidth: 34
+                            implicitHeight: 34
+                            text: "›"
+                            hint: t("details.nextStream")
+                            onClicked: streamRail.step(1)
+                        }
+                    }
+                    ListView {
+                        id: streamRail
+                        readonly property int columns: Math.max(1, Math.min(count, Math.floor((width + spacing) / 366)))
+                        readonly property real cardWidth: Math.min(640, (width + spacing) / columns - spacing)
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 90 + (detailPage.info.streamRowCount || 0) * 29
+                        orientation: ListView.Horizontal
+                        boundsBehavior: Flickable.StopAtBounds
+                        snapMode: ListView.SnapToItem
+                        spacing: 16
+                        clip: true
+                        model: detailPage.info.streams || []
+                        delegate: StreamInfoCard {
+                            width: streamRail.cardWidth
+                            height: streamRail.height
+                        }
+                        function step(direction) {
+                            const stride = cardWidth + spacing
+                            const index = Math.round((contentX - originX) / stride) + direction
+                            const target = Math.max(0, Math.min(index, count - columns))
+                            railSlide.stop()
+                            if (!appViewModel.pageTransitionsEnabled) {
+                                positionViewAtIndex(target, ListView.Beginning)
+                                return
+                            }
+                            railSlide.to = originX + target * stride
+                            railSlide.start()
+                        }
+                        onMovementStarted: railSlide.stop()
+                        onCardWidthChanged: railSlide.stop()
+                        onModelChanged: railSlide.stop()
+                        NumberAnimation {
+                            id: railSlide
+                            target: streamRail
+                            property: "contentX"
+                            duration: 240
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            anchors.top: parent.top
+            width: parent.width
+            height: 106
+            opacity: Math.min(1, Math.max(0, (detailFlick.contentY - detailHero.height * 0.5) / 96))
+            visible: opacity > 0
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: theme.bg }
+                GradientStop { position: 0.56; color: root.withAlpha(theme.bg, 0.97) }
+                GradientStop { position: 1.0; color: root.withAlpha(theme.bg, 0) }
             }
         }
 

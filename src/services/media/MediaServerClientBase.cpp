@@ -38,7 +38,25 @@ QString stringListFromArray(const QJsonArray& array)
     return values.join(QStringLiteral(", "));
 }
 
-QStringList streamBadges(const QJsonObject& item)
+QString videoRange(const QJsonObject& stream)
+{
+    const auto range = jsonStringAny(stream, {"VideoRangeType", "videoRangeType", "ExtendedVideoType", "extendedVideoType"}).toUpper();
+    if (range == "DOLBYVISION" || (range.startsWith("DOVI") && range != "DOVIINVALID")) return "Dolby Vision";
+    if (range == "HDR10PLUS") return "HDR10+";
+    if (range == "HDR10" || range == "SDR") return range;
+    if (range == "HLG" || range == "HYPERLOGGAMMA") return "HLG";
+    const auto fallback = jsonStringAny(stream, {"VideoRange", "videoRange"}).toUpper();
+    return fallback == "HDR" || fallback == "SDR" ? fallback : QString{};
+}
+
+std::optional<bool> streamFlag(const QJsonObject& stream, const QString& key, const QString& alternate)
+{
+    const auto value = stream.value(key).isBool() ? stream.value(key) : stream.value(alternate);
+    if (!value.isBool()) return std::nullopt;
+    return value.toBool();
+}
+
+QList<MediaStreamInfo> mediaStreams(const QJsonObject& item)
 {
     auto streams = item.value("MediaStreams").toArray(item.value("mediaStreams").toArray());
     if (streams.isEmpty()) {
@@ -47,45 +65,73 @@ QStringList streamBadges(const QJsonObject& item)
         const auto first = sources.first().toObject();
         streams = first.value("MediaStreams").toArray(first.value("mediaStreams").toArray());
     }
-    QJsonObject video;
-    QJsonObject audio;
+    QList<MediaStreamInfo> result;
     for (const auto& entry : streams) {
         const auto stream = entry.toObject();
         const auto type = jsonStringAny(stream, {"Type", "type"}).toLower();
-        if (type == "video" && video.isEmpty() && !jsonBoolAny(stream, {"IsExternal", "isExternal"}))
-            video = stream;
-        if (type == "audio" && (audio.isEmpty() || jsonBoolAny(stream, {"IsDefault", "isDefault"})))
-            audio = stream;
+        if (type != "video" && type != "audio") continue;
+        MediaStreamInfo info;
+        info.video = type == "video";
+        info.isDefault = jsonBoolAny(stream, {"IsDefault", "isDefault"});
+        info.external = streamFlag(stream, "IsExternal", "isExternal");
+        info.displayTitle = jsonStringAny(stream, {"DisplayTitle", "displayTitle"}).simplified();
+        info.title = jsonStringAny(stream, {"Title", "title"}).simplified();
+        info.codec = jsonStringAny(stream, {"Codec", "codec"}).trimmed().toUpper();
+        info.profile = jsonStringAny(stream, {"Profile", "profile"});
+        info.bitRate = jsonInt64Any(stream, {"BitRate", "bitRate"});
+        info.bitDepth = jsonIntAny(stream, {"BitDepth", "bitDepth"});
+        if (info.video) {
+            info.width = jsonIntAny(stream, {"Width", "width"});
+            info.height = jsonIntAny(stream, {"Height", "height"});
+            info.frameRate = jsonDoubleAny(stream, {"AverageFrameRate", "averageFrameRate"});
+            if (info.frameRate <= 0) info.frameRate = jsonDoubleAny(stream, {"RealFrameRate", "realFrameRate"});
+            info.range = videoRange(stream);
+            info.level = jsonDoubleAny(stream, {"Level", "level"});
+            info.aspectRatio = jsonStringAny(stream, {"AspectRatio", "aspectRatio"});
+            info.interlaced = streamFlag(stream, "IsInterlaced", "isInterlaced");
+            info.primaries = jsonStringAny(stream, {"ColorPrimaries", "colorPrimaries"});
+            info.colorSpace = jsonStringAny(stream, {"ColorSpace", "colorSpace"});
+            info.transfer = jsonStringAny(stream, {"ColorTransfer", "colorTransfer"});
+            info.pixelFormat = jsonStringAny(stream, {"PixelFormat", "pixelFormat"});
+        } else {
+            info.language = jsonStringAny(stream, {"DisplayLanguage", "displayLanguage", "LocalizedLanguage", "localizedLanguage", "Language", "language"});
+            info.layout = jsonStringAny(stream, {"ChannelLayout", "channelLayout"});
+            info.channels = jsonIntAny(stream, {"Channels", "channels"});
+            info.sampleRate = jsonIntAny(stream, {"SampleRate", "sampleRate"});
+        }
+        result.append(std::move(info));
     }
+    return result;
+}
+
+QStringList streamBadges(const QList<MediaStreamInfo>& streams)
+{
+    const auto video = std::ranges::find_if(streams, [](const auto& s) { return s.video && !s.external.value_or(false); });
+    auto audio = std::ranges::find_if(streams, [](const auto& s) { return !s.video && s.isDefault; });
+    if (audio == streams.end()) audio = std::ranges::find(streams, false, &MediaStreamInfo::video);
     QStringList badges;
-    const int width = jsonIntAny(video, {"Width", "width"});
-    const int height = jsonIntAny(video, {"Height", "height"});
-    if (width >= 7680 || height >= 4320) badges << "8K";
-    else if (width >= 3840 || height >= 2160) badges << "4K UHD";
-    else if (width >= 1920 || height >= 1080) badges << "1080p";
-    else if (width >= 1280 || height >= 720) badges << "720p";
+    if (video != streams.end()) {
+        if (video->width >= 7680 || video->height >= 4320) badges << "8K";
+        else if (video->width >= 3840 || video->height >= 2160) badges << "4K UHD";
+        else if (video->width >= 1920 || video->height >= 1080) badges << "1080p";
+        else if (video->width >= 1280 || video->height >= 720) badges << "720p";
+        if (!video->range.isEmpty() && video->range != "SDR") badges << video->range;
+        auto codec = video->codec;
+        if (codec == "H264") codec = "H.264";
+        if (codec == "H265") codec = "HEVC";
+        if (!codec.isEmpty()) badges << codec.left(12);
+        if (video->bitDepth == 10 || video->bitDepth == 12)
+            badges << QStringLiteral("%1 bit").arg(video->bitDepth);
+    }
 
-    const auto range = jsonStringAny(video, {"VideoRangeType", "videoRangeType", "ExtendedVideoType", "extendedVideoType"}).toUpper();
-    if (range == "DOLBYVISION" || (range.startsWith("DOVI") && range != "DOVIINVALID")) badges << "Dolby Vision";
-    else if (range == "HDR10PLUS") badges << "HDR10+";
-    else if (range == "HDR10") badges << "HDR10";
-    else if (range == "HLG" || range == "HYPERLOGGAMMA") badges << "HLG";
-    else if (jsonStringAny(video, {"VideoRange", "videoRange"}).toUpper() == "HDR") badges << "HDR";
-
-    auto codec = jsonStringAny(video, {"Codec", "codec"}).toUpper();
-    if (codec == "H264") codec = "H.264";
-    if (codec == "H265") codec = "HEVC";
-    if (!codec.isEmpty()) badges << codec.left(12);
-    const auto depth = jsonIntAny(video, {"BitDepth", "bitDepth"});
-    if (depth == 10 || depth == 12) badges << QStringLiteral("%1 bit").arg(depth);
-
-    auto sound = jsonStringAny(audio, {"Codec", "codec"}).toUpper();
-    const auto audioTitle = jsonStringAny(audio, {"DisplayTitle", "displayTitle", "Profile", "profile"});
+    if (audio == streams.end()) return badges;
+    auto sound = audio->codec;
+    const auto& audioTitle = audio->displayTitle.isEmpty() ? audio->profile : audio->displayTitle;
     if (audioTitle.contains("Atmos", Qt::CaseInsensitive)) sound = "Dolby Atmos";
     else if (sound == "TRUEHD") sound = "TrueHD";
     else if (sound == "EAC3") sound = "E-AC-3";
     if (!sound.isEmpty()) {
-        const auto layout = jsonStringAny(audio, {"ChannelLayout", "channelLayout"}).section('(', 0, 0);
+        const auto layout = audio->layout.section('(', 0, 0);
         if (!layout.isEmpty() && layout.size() <= 6) sound += " " + layout;
         badges << sound.left(20);
     }
@@ -422,7 +468,8 @@ MediaItem MediaServerClientBase::parseItem(const QJsonObject& object, const QStr
     const auto date = jsonStringAny(object, {"PremiereDate", "premiereDate"}).left(10);
     item.premiereDate = QDate::fromString(date, Qt::ISODate).toString(Qt::ISODate);
     item.productionLocations = stringListFromArray(object.value("ProductionLocations").toArray(object.value("productionLocations").toArray()));
-    item.streamBadges = streamBadges(object);
+    item.streams = mediaStreams(object);
+    item.streamBadges = streamBadges(item.streams);
     item.episodeCount = jsonIntAny(object, {"RecursiveItemCount", "recursiveItemCount"}, -1);
     item.seriesId = jsonStringAny(object, { QStringLiteral("SeriesId"), QStringLiteral("seriesId") });
     if (item.seriesId.isEmpty() && item.itemType.compare(QStringLiteral("Series"), Qt::CaseInsensitive) == 0) {

@@ -688,8 +688,13 @@ private slots:
         item.id = "movie-a";
         item.name = "A";
         item.itemType = series ? "Series" : "Movie";
-        const QByteArray streams = R"("MediaStreams":[{"Type":"Video","Width":3840,"Codec":"hevc","VideoRangeType":"DOVIWithHDR10"},
-            {"Type":"Audio","Codec":"eac3","ChannelLayout":"5.1"}])";
+        const QByteArray streams = R"("MediaStreams":[{"Type":"Video","Width":3840,"Height":2160,"Codec":"hevc","VideoRangeType":"DOVIWithHDR10",
+            "AverageFrameRate":23.976025,"DisplayTitle":"4K HEVC Dolby Vision","BitRate":24500000,"Profile":"Main 10","Level":150,
+            "AspectRatio":"16:9","IsInterlaced":false,"ColorPrimaries":"bt2020","ColorSpace":"bt2020nc","ColorTransfer":"smpte2084","PixelFormat":"yuv420p10le"},
+            {"type":"audio","codec":"aac","language":"jpn","displayTitle":"Japanese AAC Stereo - Director commentary and production notes","channelLayout":"stereo","channels":2,"sampleRate":44100,"bitRate":192000},
+            {"Type":"Subtitle","Language":"eng"},
+            {"Type":"Audio","Codec":"eac3","ChannelLayout":"5.1","IsDefault":true,"IsExternal":false,"Language":"English",
+             "DisplayTitle":"English EAC3 5.1","Title":"English","SampleRate":48000,"Channels":6,"BitRate":625000}])";
         const QByteArray progress = R"("RunTimeTicks":36000000000,"UserData":{"PlaybackPositionTicks":1200000000})";
         const QByteArray metadata = R"("CommunityRating":8.7,"OriginalTitle":"Original","PremiereDate":"2025-01-01T00:00:00Z")";
         const auto body = QByteArray(R"({"Id":"movie-a","Name":"A","Type":")") + item.itemType.toUtf8() + "\"," + metadata
@@ -716,6 +721,25 @@ private slots:
         QCOMPARE(vm.detailInfo()["original"].toString(), "Original");
         QVERIFY(vm.selectedItemMeta().contains("2025-01-01"));
         QCOMPARE(vm.detailInfo()["badges"].toStringList(), QStringList({"4K UHD", "Dolby Vision", "HEVC", "E-AC-3 5.1"}));
+        const auto cards = vm.detailInfo()["streams"].toList();
+        QCOMPARE(cards.size(), 3);
+        QVERIFY(cards.at(0).toMap()["video"].toBool());
+        QVERIFY(cards.at(1).toMap()["isDefault"].toBool());
+        const auto fields = [](const QVariant& card) {
+            QVariantMap values;
+            const auto rows = card.toMap()["rows"].toList();
+            for (const auto& entry : rows) {
+                const auto row = entry.toMap();
+                values.insert(row["label"].toString(), row.value("value", row["flag"]));
+            }
+            return values;
+        };
+        QCOMPARE(fields(cards.at(0))["player.frameRate"].toString(), "23.976 fps");
+        QCOMPARE(fields(cards.at(0))["player.bitrate"].toString(), "24.5 Mbps");
+        QCOMPARE(fields(cards.at(1))["stream.sampleRate"].toString(), "48000 Hz");
+        QCOMPARE(fields(cards.at(1))["stream.external"], QVariant(false));
+        QCOMPARE(fields(cards.at(2))["settings.language"].toString(), "jpn");
+        QVERIFY(!fields(cards.at(2)).contains("stream.external"));
         const QString prefix = emby ? "/Users/user/" : "/User";
         responses["POST " + prefix + "FavoriteItems/movie-a"] = R"({"IsFavorite":true})";
         responses["DELETE " + prefix + "FavoriteItems/movie-a"] = R"({"IsFavorite":false})";

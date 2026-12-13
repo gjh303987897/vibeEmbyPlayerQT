@@ -4,7 +4,35 @@
 
 #include <QString>
 #include <QStringList>
+#include <optional>
 #include <vector>
+
+struct MediaStreamInfo {
+    bool video {};
+    bool isDefault {};
+    QString displayTitle;
+    QString title;
+    QString codec;
+    QString profile;
+    qint64 bitRate {};
+    int bitDepth {};
+    int width {};
+    int height {};
+    double frameRate {};
+    QString range;
+    double level {};
+    QString aspectRatio;
+    std::optional<bool> interlaced;
+    QString primaries;
+    QString colorSpace;
+    QString transfer;
+    QString pixelFormat;
+    QString language;
+    QString layout;
+    int channels {};
+    int sampleRate {};
+    std::optional<bool> external;
+};
 
 struct MediaItem {
     QString id;
@@ -16,6 +44,7 @@ struct MediaItem {
     QString premiereDate;
     QString productionLocations;
     QStringList streamBadges;
+    QList<MediaStreamInfo> streams;
     int episodeCount { -1 };
     int unplayedCount { -1 };
     bool favorite { false };

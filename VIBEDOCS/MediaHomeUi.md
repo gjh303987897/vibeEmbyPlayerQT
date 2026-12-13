@@ -225,6 +225,20 @@ series. Start over acts on the episode named on the primary button.
 The series title falls back to the item name when the server supplies no logo
 or series name. The rating star appears only when the item has a rating.
 
+#### Media information
+
+Below the cast, `StreamInfoCard` renders each video and audio stream in
+`detailInfo.streams` for the current playback target. The horizontal list
+sizes its cards from the available width and the largest row count. It shows
+navigation arrows when more tracks are available. The default audio track
+appears first among the audio cards. Its checkmark reflects server metadata.
+Rows use translation keys and plain text values. Hover over a shortened value
+to read it in full. Missing fields are omitted and an empty list hides the section.
+
+Check a movie with multiple audio languages at 980 px and at desktop width,
+then switch seasons and confirm the information follows the highlighted
+episode. `AppViewModelStateTest::detailActions` covers both services.
+
 Design references include the [Firecore direct-mode examples](https://firecore.com/blog/infuse-77-direct-mode)
 and [Infuse 8 detail layouts](https://firecore.com/blog/infuse-8-now-available).
 Server fields follow the [Emby items response](https://dev.emby.media/reference/RestAPI/ItemsService/getUsersByUseridItems.html)

@@ -1120,6 +1120,27 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("details.seasonsEpisodes"), QStringLiteral("Seasons & Episodes") },
         { QStringLiteral("details.noSeasons"), QStringLiteral("No seasons available") },
         { QStringLiteral("details.castCrew"), QStringLiteral("Cast & Crew") },
+        { "details.mediaInfo", "Media information" },
+        { "details.previousStream", "Previous stream" },
+        { "details.nextStream", "Next stream" },
+        { "stream.title", "Title" },
+        { "stream.embedded", "Embedded title" },
+        { "stream.range", "Dynamic range" },
+        { "stream.profile", "Profile" },
+        { "stream.level", "Level" },
+        { "stream.aspect", "Aspect ratio" },
+        { "stream.interlaced", "Interlaced" },
+        { "stream.primaries", "Color primaries" },
+        { "stream.space", "Color space" },
+        { "stream.transfer", "Color transfer" },
+        { "stream.depth", "Bit depth" },
+        { "stream.pixel", "Pixel format" },
+        { "stream.layout", "Channel layout" },
+        { "stream.channels", "Channels" },
+        { "stream.sampleRate", "Sample rate" },
+        { "stream.external", "External" },
+        { "stream.yes", "Yes" },
+        { "stream.no", "No" },
         {"details.rating", "Community rating"},
         {"details.director", "Director"},
         {"details.cast", "Starring"},
@@ -1734,6 +1755,27 @@ const QHash<QString, QString>& chineseTexts()
         { QStringLiteral("details.seasonsEpisodes"), QStringLiteral("季与剧集") },
         { QStringLiteral("details.noSeasons"), QStringLiteral("暂无季集信息") },
         { QStringLiteral("details.castCrew"), QStringLiteral("演职人员") },
+        { "details.mediaInfo", "媒体信息" },
+        { "details.previousStream", "上一条媒体流" },
+        { "details.nextStream", "下一条媒体流" },
+        { "stream.title", "标题" },
+        { "stream.embedded", "内嵌标题" },
+        { "stream.range", "动态范围" },
+        { "stream.profile", "编码配置" },
+        { "stream.level", "编码等级" },
+        { "stream.aspect", "宽高比" },
+        { "stream.interlaced", "隔行扫描" },
+        { "stream.primaries", "色彩原色" },
+        { "stream.space", "色彩空间" },
+        { "stream.transfer", "传递函数" },
+        { "stream.depth", "位深" },
+        { "stream.pixel", "像素格式" },
+        { "stream.layout", "声道布局" },
+        { "stream.channels", "声道数" },
+        { "stream.sampleRate", "采样率" },
+        { "stream.external", "外部音轨" },
+        { "stream.yes", "是" },
+        { "stream.no", "否" },
         {"details.rating", "社区评分"},
         {"details.director", "导演"},
         {"details.cast", "主演"},
@@ -4267,6 +4309,48 @@ QString AppViewModel::selectedItemMeta() const
     return m_selectedItem ? itemMeta(*m_selectedItem) : QString {};
 }
 
+namespace {
+QVariantList streamRows(const MediaStreamInfo& stream)
+{
+    QVariantList rows;
+    const auto add = [&](const QString& label, const QString& value) {
+        if (!value.trimmed().isEmpty()) rows.append(QVariantMap{{"label", label}, {"value", value}});
+    };
+    const auto flag = [&](const QString& label, std::optional<bool> value) {
+        if (value) rows.append(QVariantMap{{"label", label}, {"flag", *value}});
+    };
+    add("stream.title", stream.displayTitle.isEmpty() ? stream.title : stream.displayTitle);
+    if (!stream.displayTitle.isEmpty() && stream.title != stream.displayTitle)
+        add("stream.embedded", stream.title);
+    if (!stream.video) add("settings.language", stream.language);
+    add("player.codec", stream.codec);
+    if (stream.width > 0 && stream.height > 0)
+        add("player.resolution", QStringLiteral("%1 × %2").arg(stream.width).arg(stream.height));
+    if (stream.frameRate > 0 && std::isfinite(stream.frameRate))
+        add("player.frameRate", QString::number(stream.frameRate, 'g', 5) + " fps");
+    if (stream.bitRate >= 1'000'000)
+        add("player.bitrate", QString::number(stream.bitRate / 1'000'000.0, 'g', 4) + " Mbps");
+    else if (stream.bitRate > 0)
+        add("player.bitrate", QString::number(stream.bitRate / 1000.0, 'g', 4) + " kbps");
+    add("stream.range", stream.range);
+    add("stream.profile", stream.profile);
+    if (stream.level > 0 && std::isfinite(stream.level)) add("stream.level", QString::number(stream.level));
+    add("stream.aspect", stream.aspectRatio);
+    add("stream.primaries", stream.primaries);
+    add("stream.space", stream.colorSpace);
+    add("stream.transfer", stream.transfer);
+    if (stream.bitDepth > 0) add("stream.depth", QString::number(stream.bitDepth) + " bit");
+    add("stream.pixel", stream.pixelFormat);
+    add("stream.layout", stream.layout);
+    if (stream.channels > 0) add("stream.channels", QString::number(stream.channels));
+    if (stream.sampleRate > 0) add("stream.sampleRate", QString::number(stream.sampleRate) + " Hz");
+    if (rows.isEmpty()) return {};
+    flag("stream.interlaced", stream.interlaced);
+    if (!stream.video) flag("stream.external", stream.external);
+    return rows;
+}
+}
+
 QVariantMap AppViewModel::detailInfo() const
 {
     if (!m_selectedItem) return {};
@@ -4298,12 +4382,29 @@ QVariantMap AppViewModel::detailInfo() const
     const auto ticks = target ? std::max<qint64>(0, target->playbackPositionTicks) : 0;
     const auto duration = target ? target->runTimeTicks : 0;
     const auto position = duration > 0 && ticks >= duration ? 0 : ticks;
+    QVariantList cards;
+    qsizetype maxRows = 0;
+    if (target) {
+        QVariantList audio;
+        for (const auto& stream : target->streams) {
+            const auto rows = streamRows(stream);
+            if (rows.isEmpty()) continue;
+            maxRows = std::max(maxRows, rows.size());
+            const QVariantMap card{{"video", stream.video}, {"isDefault", stream.isDefault}, {"rows", rows}};
+            if (stream.video) cards.append(card);
+            else if (stream.isDefault) audio.prepend(card);
+            else audio.append(card);
+        }
+        cards.append(audio);
+    }
     return {
         {"original", item.originalTitle == item.name ? QString {} : item.originalTitle},
         {"rating", item.communityRating},
         {"directors", directors.join(", ")},
         {"cast", cast.join(", ")},
         {"badges", target ? target->streamBadges : QStringList {}},
+        {"streams", cards},
+        {"streamRowCount", maxRows},
         {"favorite", item.favorite},
         {"played", item.played},
         {"pending", m_flagRequestGeneration == m_episodeDetailRequestGeneration},
@@ -10096,7 +10197,10 @@ void AppViewModel::loadSeasonEpisodes(const MediaItem& season)
             if (m_seriesTarget && m_seriesTarget->id == target->id) {
                 if (target->playbackPositionTicks <= 0 && !target->played)
                     target->playbackPositionTicks = m_seriesTarget->playbackPositionTicks;
-                if (target->streamBadges.isEmpty()) target->streamBadges = m_seriesTarget->streamBadges;
+                if (target->streams.isEmpty()) {
+                    target->streams = m_seriesTarget->streams;
+                    target->streamBadges = m_seriesTarget->streamBadges;
+                }
             }
             m_seriesTarget = *target;
             applyMissingEpisodeContext(*m_seriesTarget, seriesContextFor(*m_selectedItem));
@@ -10107,12 +10211,13 @@ void AppViewModel::loadSeasonEpisodes(const MediaItem& season)
         m_seriesEpisodes.setItems(std::move(episodes));
         emit selectedItemChanged();
         // Request stream metadata only for the one episode offered by the play button.
-        if (selectedItemIsSeries() && m_seriesTarget && m_seriesTarget->streamBadges.isEmpty() && m_session) {
+        if (selectedItemIsSeries() && m_seriesTarget && m_seriesTarget->streams.isEmpty() && m_session) {
             clientFor(m_session->server.serviceType)->fetchItemDetails(*m_session, m_seriesTarget->id,
                 [this, generation](std::expected<MediaItem, NetworkError> detail) {
                     if (generation != m_seriesRequestGeneration || !selectedItemIsSeries()
                         || !detail || !m_seriesTarget || m_seriesTarget->id != detail->id) return;
                     m_seriesTarget->streamBadges = detail->streamBadges;
+                    m_seriesTarget->streams = std::move(detail->streams);
                     if (!detail->peopleList.empty()) m_seriesTarget->peopleList = std::move(detail->peopleList);
                     if (detail->runTimeTicks > 0) m_seriesTarget->runTimeTicks = detail->runTimeTicks;
                     if (detail->playbackPositionTicks > 0) m_seriesTarget->playbackPositionTicks = detail->playbackPositionTicks;
