@@ -113,9 +113,12 @@ void Cli::serveRequests(QLocalServer& server, std::function<Result(const QJsonOb
                 if (guard) {
                     guard->write(QJsonDocument(resultObject(result)).toJson(QJsonDocument::Compact) + '\n');
                     guard->flush();
-                    // The worker can exit as soon as cancellation unwinds its event loop.
-                    if (guard && document.object().value("action") == "daemon stop" && guard->bytesToWrite() > 0)
-                        guard->waitForBytesWritten(2000);
+                    // A completed Windows pipe write can still be unread when the worker exits.
+                    // The client closes its end after parsing the newline-delimited response.
+                    if (guard && document.object().value("action") == "daemon stop" &&
+                        guard->state() == QLocalSocket::ConnectedState) {
+                        guard->waitForDisconnected(2000);
+                    }
                     if (guard) guard->disconnectFromServer();
                 }
             };

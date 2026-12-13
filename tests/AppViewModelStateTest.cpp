@@ -1803,7 +1803,12 @@ private slots:
         endpoint.allowUploads = true;
         QTRY_COMPARE(endpoint.uploads, 3);
         QTRY_COMPARE(vm.activeTransferCount(), 0);
-        if (leavePage) vm.openSettings();
+        if (leavePage) {
+            vm.openSettings();
+        } else {
+            QTRY_COMPARE(endpoint.lists, 3);
+        }
+        // Observe a further debounce interval to catch duplicate or stale refreshes.
         QTest::qWait(400);
         QCOMPARE(endpoint.lists, leavePage ? 2 : 3);
         QCOMPARE(vm.currentView(), QString(leavePage ? "settings" : "webdav"));

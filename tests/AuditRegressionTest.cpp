@@ -84,7 +84,6 @@ public:
             }
         });
     }
-    QUrl url() const { return QUrl(QStringLiteral("http://localhost:%1/").arg(serverPort())); }
     QUrl ipv4Url() const { return QUrl(QStringLiteral("http://127.0.0.1:%1/").arg(serverPort())); }
     static void respond(QTcpSocket* socket, QByteArray body, QByteArray status = "200 OK", QByteArray headers = {})
     {
@@ -99,7 +98,7 @@ TsslBackupTarget s3Target(const Endpoint& endpoint)
 {
     TsslBackupTarget target;
     target.type = TsslBackupTarget::Type::S3;
-    target.s3Endpoint = endpoint.url();
+    target.s3Endpoint = QUrl(QStringLiteral("http://localhost:%1/").arg(endpoint.serverPort()));
     target.s3Bucket = "test-bucket";
     target.s3Region = "us-east-1";
     target.s3AccessKey = "fake-access";
@@ -810,7 +809,7 @@ private slots:
         };
         QTemporaryDir directory;
         SessionRepository repository(uniqueId(), directory.filePath("db.sqlite")); QVERIFY(repository.initialize());
-        auto server = serverConfig(); server.baseUrl = endpoint.url().toString();
+        auto server = serverConfig(); server.baseUrl = endpoint.ipv4Url().toString();
         QVERIFY(repository.saveSession(UserSession {.server = server, .userId = "user", .username = "test", .accessToken = "fake", .createdAt = QDateTime::currentDateTimeUtc()}));
         NetworkClient network; EmbyClient client(network);
         auto manager = std::make_unique<ScheduledPlaybackManager>(client, repository);
@@ -831,7 +830,7 @@ private slots:
         QVERIFY(consumer.waitForConnected(1000));
         QTRY_VERIFY(downstream.hasPendingConnections());
         auto* producer = downstream.nextPendingConnection();
-        QNetworkAccessManager manager; auto* reply = manager.get(QNetworkRequest(endpoint.url()));
+        QNetworkAccessManager manager; auto* reply = manager.get(QNetworkRequest(endpoint.ipv4Url()));
         QPointer<QNetworkReply> guard(reply);
         qint64 received = 0, peak = 0;
         new BoundedReplyWriter(reply, producer, [] {}, [&](qint64 bytes) {
@@ -869,7 +868,7 @@ private slots:
         endpoint.handler = [body](QTcpSocket* socket, const QByteArray&) { Endpoint::respond(socket, body); };
         NetworkClient network; EmbyClient client(network);
         UserSession session {.server = serverConfig(), .userId = "user", .accessToken = "fake"};
-        session.server.baseUrl = endpoint.url().toString();
+        session.server.baseUrl = endpoint.ipv4Url().toString();
         std::optional<ItemResult> result;
         client.searchVideoItems(session, "query", 0, 10, [&](auto value) { result = std::move(value); });
         QTRY_VERIFY(result.has_value());
@@ -882,7 +881,7 @@ private slots:
         endpoint.handler = [](QTcpSocket*, const QByteArray&) {};
         NetworkClient client;
         std::optional<NetworkResult> result;
-        client.get(endpoint.url(), {}, false, [&](auto value) { result = std::move(value); });
+        client.get(endpoint.ipv4Url(), {}, false, [&](auto value) { result = std::move(value); });
         QTRY_COMPARE(endpoint.requests.size(), 1);
         client.cancelRequests();
         QTRY_VERIFY(result.has_value());
@@ -890,9 +889,9 @@ private slots:
         QCOMPARE(result->error().kind, NetworkErrorKind::Canceled);
         WebDavClient dav;
         auto server = serverConfig(); server.serviceType = ServiceType::WebDAV;
-        server.baseUrl = endpoint.url().toString();
+        server.baseUrl = endpoint.ipv4Url().toString();
         std::optional<WebDavListResult> listing;
-        dav.listDirectory(server, {}, endpoint.url(), [&](auto value) { listing = std::move(value); });
+        dav.listDirectory(server, {}, endpoint.ipv4Url(), [&](auto value) { listing = std::move(value); });
         QTRY_COMPARE(endpoint.requests.size(), 2);
         dav.cancelRequests();
         QTRY_VERIFY(listing.has_value());
@@ -906,7 +905,7 @@ private slots:
         };
         NetworkClient client;
         std::optional<NetworkResult> result;
-        client.postJson(endpoint.url(), {}, {{"Password", "fake"}}, false, [&](auto value) { result = std::move(value); });
+        client.postJson(endpoint.ipv4Url(), {}, {{"Password", "fake"}}, false, [&](auto value) { result = std::move(value); });
         QTRY_VERIFY(result.has_value());
         QVERIFY(!*result);
         QCOMPARE(result->error().httpStatus, 302);
@@ -923,7 +922,7 @@ private slots:
     void s3RejectsInvalidOrStalledPagination()
     {
         QFETCH(QByteArray, body); QFETCH(int, requests);
-        Endpoint endpoint; QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+        Endpoint endpoint; QVERIFY(LocalTlsTest::listen(endpoint));
         endpoint.handler = [body](QTcpSocket* socket, const QByteArray&) { Endpoint::respond(socket, body); };
         TsslBackupService service;
         std::optional<TsslBackupRestoreResult> result;
@@ -935,7 +934,7 @@ private slots:
     }
     void s3RetriesAreBounded()
     {
-        Endpoint endpoint; QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+        Endpoint endpoint; QVERIFY(LocalTlsTest::listen(endpoint));
         endpoint.handler = [](QTcpSocket* socket, const QByteArray&) { Endpoint::respond(socket, {}, "503 Unavailable"); };
         TsslBackupService service;
         std::optional<TsslBackupRestoreResult> result;
@@ -961,12 +960,12 @@ private slots:
             }
         };
         auto server = serverConfig(); server.serviceType = ServiceType::WebDAV;
-        server.baseUrl = endpoint.url().toString();
+        server.baseUrl = endpoint.ipv4Url().toString();
         WebDavClient client;
         for (const auto operation : {WebDavClient::Mutation::Remove, WebDavClient::Mutation::Move, WebDavClient::Mutation::Copy}) {
             std::optional<WebDavVoidResult> result;
-            client.mutate(server, "fake-password", operation, endpoint.url().resolved(QUrl("source")),
-                endpoint.url().resolved(QUrl("target")), false, [&](auto value) { result = std::move(value); });
+            client.mutate(server, "fake-password", operation, endpoint.ipv4Url().resolved(QUrl("source")),
+                endpoint.ipv4Url().resolved(QUrl("target")), false, [&](auto value) { result = std::move(value); });
             QTRY_VERIFY(result.has_value());
             QVERIFY2(result->has_value(), qPrintable(result->has_value() ? QString() : result->error().message));
         }
@@ -1009,7 +1008,7 @@ private slots:
         };
         TransferManager manager;
         auto server = serverConfig(); server.serviceType = ServiceType::WebDAV;
-        const auto id = manager.enqueueDownload(server, {}, endpoint.url(), path, payload.size(), true, "\"stable\"");
+        const auto id = manager.enqueueDownload(server, {}, endpoint.ipv4Url(), path, payload.size(), true, "\"stable\"");
         if (!networkFailure) {
             QTRY_VERIFY_WITH_TIMEOUT(QFileInfo(path).size() >= 8192, 3000);
             manager.pauseTask(id);
@@ -1040,7 +1039,7 @@ private slots:
         };
         TransferManager manager;
         auto server = serverConfig(); server.serviceType = ServiceType::WebDAV;
-        manager.enqueueDownload(server, {}, endpoint.url(), path, 6, true, "\"original\"");
+        manager.enqueueDownload(server, {}, endpoint.ipv4Url(), path, 6, true, "\"original\"");
         QTRY_COMPARE_WITH_TIMEOUT(manager.failedCount(), 1, 3000);
         QCOMPARE(readFile(path), QByteArray("old"));
         QCOMPARE(endpoint.requests.size(), 1);
@@ -1049,7 +1048,7 @@ private slots:
     void backupTimeoutTracksProgress()
     {
         QFETCH(bool, totalDeadline);
-        Endpoint endpoint; QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+        Endpoint endpoint; QVERIFY(LocalTlsTest::listen(endpoint));
         endpoint.handler = [](QTcpSocket* socket, const QByteArray& request) {
             if (request.contains("list-type=2")) {
                 Endpoint::respond(socket, "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>test.tssl</Key></Contents></ListBucketResult>");
@@ -1220,7 +1219,7 @@ private slots:
         };
         WebDavPlaybackProxy proxy;
         auto server = serverConfig(); server.serviceType = ServiceType::WebDAV;
-        const auto url = proxy.streamUrlFor(server, {}, endpoint.url());
+        const auto url = proxy.streamUrlFor(server, {}, endpoint.ipv4Url());
         for (int i = 0; i < 10; ++i) {
             QTcpSocket socket;
             socket.connectToHost(url.host(), url.port());

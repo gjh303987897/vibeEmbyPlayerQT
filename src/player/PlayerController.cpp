@@ -17,7 +17,6 @@
 #include <QStringList>
 #include <cmath>
 #include <clocale>
-#include <cstring>
 #include <initializer_list>
 #include <utility>
 #include <optional>
@@ -1759,7 +1758,8 @@ void PlayerController::captureAudioCover()
     }
 
     ++m_audioCoverCaptureAttempts;
-    const char* args[] = { "screenshot-raw", "video", "rgba", nullptr };
+    // mpv 0.37 accepts only the capture mode and returns BGR0.
+    const char* args[] = { "screenshot-raw", "video", nullptr };
     m_audioCoverRequest = ++m_audioCoverRequestCounter;
     const auto status = mpv_command_async(m_mpv, m_audioCoverRequest, args);
     if (status < 0) {
@@ -1803,14 +1803,14 @@ void PlayerController::receiveAudioCover(const mpv_node& result)
     const auto absoluteStride = std::abs(stride);
     const auto requiredBytes = height > 0 ? absoluteStride * (height - 1LL) + rowBytes : 0;
     if (width <= 0 || height <= 0 || width > maxCoverDimension || height > maxCoverDimension ||
-        format != QStringLiteral("rgba") || !bytes || !bytes->data || stride == 0 ||
+        format != QStringLiteral("bgr0") || !bytes || !bytes->data || stride == 0 ||
         absoluteStride < rowBytes || requiredBytes <= 0 || requiredBytes > maxCoverBytes ||
         static_cast<quint64>(requiredBytes) > static_cast<quint64>(bytes->size)) {
         handleAudioCoverCaptureFailure(QStringLiteral("invalid screenshot data"));
         return;
     }
 
-    QImage cover(width, height, QImage::Format_RGBA8888);
+    QImage cover(width, height, QImage::Format_RGB32);
     if (cover.isNull()) {
         handleAudioCoverCaptureFailure(QStringLiteral("unable to allocate cover image"));
         return;
@@ -1819,7 +1819,11 @@ void PlayerController::receiveAudioCover(const mpv_node& result)
     const auto* source = static_cast<const uchar*>(bytes->data);
     for (int y = 0; y < height; ++y) {
         const auto* sourceRow = source + static_cast<qint64>(y) * stride;
-        std::memcpy(cover.scanLine(y), sourceRow, static_cast<size_t>(rowBytes));
+        auto* pixels = reinterpret_cast<QRgb*>(cover.scanLine(y));
+        for (int x = 0; x < width; ++x) {
+            const auto* bgr = sourceRow + x * 4;
+            pixels[x] = qRgb(bgr[2], bgr[1], bgr[0]);
+        }
     }
 
     constexpr auto maxStoredCoverSize = 1024;

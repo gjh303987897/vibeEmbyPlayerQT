@@ -12,13 +12,15 @@ curl -fsSL --retry 3 -o micromamba.tar.bz2 \
 echo "17b20c4271d65c030a5c86788f5ca86eb575187209f626edabdb8c6a875c6838  micromamba.tar.bz2" | shasum -a 256 -c -
 tar -xjf micromamba.tar.bz2 bin/micromamba
 bin/micromamba create --no-rc -y -r "$work/mamba" -p "$prefix" -c conda-forge \
-  'ffmpeg=7' 'libplacebo>=7.387' libass 'openssl=3' meson ninja pkg-config p7zip zlib libiconv
+  'ffmpeg=7' 'libplacebo>=7.387' libass expat 'openssl=3' meson ninja pkg-config p7zip zlib libiconv
 
 curl -fsSL --retry 3 -o mpv.tar.gz https://codeload.github.com/mpv-player/mpv/tar.gz/refs/tags/v0.42.0
 echo "bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd  mpv.tar.gz" | shasum -a 256 -c -
 tar -xzf mpv.tar.gz
 export PATH="$prefix/bin:$PATH"
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig:$prefix/share/pkgconfig"
+# fontconfig requires expat.pc from the development package.
+pkg-config --cflags libass >/dev/null
 meson setup build mpv-0.42.0 --prefix="$prefix" --buildtype=release --wrap-mode=nodownload \
   -Dlibmpv=true -Dcplayer=false -Dcocoa=enabled -Dgl-cocoa=enabled -Dmanpage-build=disabled
 meson install -C build

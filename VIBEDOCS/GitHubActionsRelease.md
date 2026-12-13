@@ -37,7 +37,7 @@ recorded because both broke the matrix:
 - History fixtures must not use calendar dates; see `GlobalPlaybackHistory.md`. They pruned themselves
   out of the retention window and `ctest` failed once the build got past the link errors.
 
-For failed jobs, the workflow extracts Qt test names and source locations from
+On failure the CTest step preserves its exit code and extracts Qt test names and source locations from
 `build/*-results.txt`. Only locations following a failure or fatal message are
 reported because Qt also records locations for skipped tests.
 `app_viewmodel_state` has a 180-second limit for its delayed network fixtures and
@@ -51,7 +51,7 @@ directory to its detached playback and scheduling hosts. Both hosts create a
 `tests/LocalTlsTestHelpers.h` binds the HTTPS fixtures to a loopback address
 returned for `localhost`, the DNS name in the test certificates. On macOS the
 fixtures prefer Qt's OpenSSL backend when available for their PEM keys.
-The WebDAV HTTP fixtures use the IPv4 address of their listeners directly.
+HTTP fixtures use explicit IPv4 addresses or bind to the resolved loopback for localhost URLs, including S3 backups.
 The UI heartbeat checks wait for timer events while a worker gate or database
 lock holds the operation open.
 
@@ -156,7 +156,7 @@ Apple Silicon CI uses Homebrew's `mpv` and `openssl@3` prefixes. Intel CI uses
 `scripts/build-macos-intel-mpv.sh` because the Intel runner otherwise spends
 the job budget compiling Homebrew dependencies. The script verifies SHA-256
 digests for micromamba and the mpv 0.42.0 source archive. It resolves binary
-dependencies from conda-forge in a temporary prefix and builds libmpv with
+dependencies including the `expat` development files for fontconfig, checks `pkg-config --cflags libass`, and builds libmpv with
 Cocoa and OpenGL enabled. FFmpeg 7 is selected for compatibility with the
 unpatched mpv source. Only Ninja and FFmpeg are added to the job PATH.
 

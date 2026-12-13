@@ -1,3 +1,4 @@
+#include "LocalTlsTestHelpers.h"
 #include "services/backup/TsslBackupService.h"
 #include "services/backup/TsslBackupArchive.h"
 #include "services/backup/TsslImportWorkflow.h"
@@ -227,7 +228,7 @@ void TsslBackupServiceTest::uploadsFilesSequentiallyWithoutBlocking()
     QVERIFY(writeBytes(first, QByteArrayLiteral("before worker")));
     QVERIFY(writeBytes(second, QByteArrayLiteral("second package")));
     BackupEndpoint endpoint;
-    QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+    QVERIFY(LocalTlsTest::listen(endpoint));
     TsslBackupService service;
     QSignalSpy progress(&service, &TsslBackupService::progressChanged);
     std::optional<TsslBackupResult> result;
@@ -266,7 +267,7 @@ void TsslBackupServiceTest::signsS3PayloadPreparedInBackground()
     const auto path = directory.filePath(QStringLiteral("package.tssl"));
     QVERIFY(writeBytes(path, QByteArrayLiteral("old contents")));
     BackupEndpoint endpoint;
-    QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+    QVERIFY(LocalTlsTest::listen(endpoint));
     TsslBackupTarget target;
     target.type = TsslBackupTarget::Type::S3;
     target.format = TsslBackupTarget::Format::Files;
@@ -301,7 +302,7 @@ void TsslBackupServiceTest::cancelsDuringFilePreparationAndCanRestart()
     const auto path = directory.filePath(QStringLiteral("package.tssl"));
     QVERIFY(writeBytes(path, QByteArrayLiteral("package")));
     BackupEndpoint endpoint;
-    QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+    QVERIFY(LocalTlsTest::listen(endpoint));
     TsslBackupService service;
     std::optional<TsslBackupResult> canceled;
     std::optional<TsslBackupResult> restarted;
@@ -328,7 +329,7 @@ void TsslBackupServiceTest::destructionDuringFilePreparationIsSafe()
     const auto path = directory.filePath(QStringLiteral("package.tssl"));
     QVERIFY(writeBytes(path, QByteArrayLiteral("package")));
     BackupEndpoint endpoint;
-    QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+    QVERIFY(LocalTlsTest::listen(endpoint));
     bool callbackInvoked = false;
     {
         WorkerGate gate;
@@ -364,7 +365,7 @@ void TsslBackupServiceTest::rejectsUnreadableOrInvalidFiles()
         QVERIFY(file.resize(size));
     }
     BackupEndpoint endpoint;
-    QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+    QVERIFY(LocalTlsTest::listen(endpoint));
     TsslBackupService service;
     std::optional<TsslBackupResult> result;
     service.backup(endpoint.webDavTarget(), { path }, [&](TsslBackupResult value) { result = std::move(value); });
@@ -393,7 +394,7 @@ void TsslBackupServiceTest::restoresWebDavPackagesWithProgress()
         { QByteArrayLiteral("/dav/backups/second.TSSL"), secondPackage.toJson() },
     };
     BackupEndpoint endpoint;
-    QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+    QVERIFY(LocalTlsTest::listen(endpoint));
     TsslBackupService service;
     QSignalSpy progress(&service, &TsslBackupService::restoreProgressChanged);
     QSignalSpy uploads(&service, &TsslBackupService::progressChanged);
@@ -438,7 +439,7 @@ void TsslBackupServiceTest::restoresWebDavPackagesWithProgress()
 void TsslBackupServiceTest::parsesWebDavListingInBackgroundAndCanCancel()
 {
     BackupEndpoint endpoint;
-    QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+    QVERIFY(LocalTlsTest::listen(endpoint));
     endpoint.responseHandler = [](QTcpSocket* socket, const PutRequest&) {
         BackupEndpoint::respond(socket, "207 Multi-Status", webDavListing(false));
     };
@@ -471,7 +472,7 @@ void TsslBackupServiceTest::cancelsStalledRestoreAndCanRestart()
 {
     QFETCH(bool, stallDownload);
     BackupEndpoint endpoint;
-    QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+    QVERIFY(LocalTlsTest::listen(endpoint));
     endpoint.responseHandler = [stallDownload](QTcpSocket* socket, const PutRequest& request) {
         if (stallDownload && request.method == "PROPFIND") {
             BackupEndpoint::respond(socket, "207 Multi-Status", webDavListing());
@@ -525,7 +526,7 @@ void TsslBackupServiceTest::reportsWebDavListingErrors()
     QFETCH(QByteArray, body);
     QFETCH(QString, errorText);
     BackupEndpoint endpoint;
-    QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+    QVERIFY(LocalTlsTest::listen(endpoint));
     endpoint.responseHandler = [status, body](QTcpSocket* socket, const PutRequest&) {
         BackupEndpoint::respond(socket, status, body);
     };
@@ -543,7 +544,7 @@ void TsslBackupServiceTest::reportsWebDavListingErrors()
 void TsslBackupServiceTest::destructionDuringRestoreParsingIsSafe()
 {
     BackupEndpoint endpoint;
-    QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+    QVERIFY(LocalTlsTest::listen(endpoint));
     endpoint.responseHandler = [](QTcpSocket* socket, const PutRequest&) {
         BackupEndpoint::respond(socket, "207 Multi-Status", webDavListing());
     };
@@ -586,7 +587,7 @@ void TsslBackupServiceTest::archivesMultiplePackagesInOneRequest()
         files.append(QDir(store.storageDirectory()).filePath(QString::fromLatin1(package.rootManifestDigest.toHex()) + ".tssl"));
     }
     BackupEndpoint endpoint;
-    QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+    QVERIFY(LocalTlsTest::listen(endpoint));
     auto target = endpoint.webDavTarget();
     target.format = TsslBackupTarget::Format::Zip;
     if (s3) {
@@ -656,7 +657,7 @@ void TsslBackupServiceTest::restoresMixedArchivesAndLegacyFiles()
     QVERIFY(archiveFile.open(QIODevice::ReadOnly));
     const auto zip = archiveFile.readAll();
     BackupEndpoint endpoint;
-    QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+    QVERIFY(LocalTlsTest::listen(endpoint));
     endpoint.responseHandler = [&](QTcpSocket* socket, const PutRequest& request) {
         if (request.method == "PROPFIND") {
             auto xml = webDavListing(false);
@@ -711,7 +712,7 @@ void TsslBackupServiceTest::cancelsArchivePreparationAndRestarts()
     const auto file = directory.filePath(QStringLiteral("package.tssl"));
     QVERIFY(writeBytes(file, package.toJson()));
     BackupEndpoint endpoint;
-    QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+    QVERIFY(LocalTlsTest::listen(endpoint));
     auto target = endpoint.webDavTarget();
     target.format = TsslBackupTarget::Format::Zip;
     TsslBackupService service;
@@ -735,7 +736,7 @@ void TsslBackupServiceTest::cancelsArchivePreparationAndRestarts()
 void TsslBackupServiceTest::rejectsOversizedArchiveDownload()
 {
     BackupEndpoint endpoint;
-    QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+    QVERIFY(LocalTlsTest::listen(endpoint));
     const auto name = TsslBackupArchive::newFileName();
     endpoint.responseHandler = [&](QTcpSocket* socket, const PutRequest& request) {
         if (request.method == "PROPFIND") {

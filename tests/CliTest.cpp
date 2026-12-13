@@ -425,11 +425,13 @@ private slots:
         const auto path = directory.filePath("vibeplayer.sqlite3");
         SessionRepository repository("cli-lock-writer",path);
         QVERIFY(repository.initialize());
+        // Isolate the busy timeout of the query from SQLite connection setup.
+        SessionRepository reader("cli-lock-reader",path,SessionRepository::OpenMode::ReadOnly);
+        QVERIFY(reader.loadServiceCards(false));
         auto lock = QSqlDatabase::addDatabase("QSQLITE","cli-lock");
         lock.setDatabaseName(path); QVERIFY(lock.open());
         {
             QSqlQuery query(lock); QVERIFY(query.exec("BEGIN EXCLUSIVE"));
-            SessionRepository reader("cli-lock-reader",path,SessionRepository::OpenMode::ReadOnly);
             QElapsedTimer elapsed; elapsed.start();
             QVERIFY(!reader.loadServiceCards(false));
             QVERIFY(elapsed.elapsed() < 6000);

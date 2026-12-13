@@ -1,3 +1,4 @@
+#include "LocalTlsTestHelpers.h"
 #include "cli/CliCommand.h"
 #include "cli/CliConsole.h"
 #include "cli/CliEngine.h"
@@ -697,8 +698,12 @@ private slots:
                 endpoint.directories.insert("/dav/backups/");
                 options += QStringList {"--service",id,"--path","backups","--password-env","CLI_TEST_PASSWORD"};
             }
-            if (target == "s3") options += QStringList {"--s3-endpoint",endpoint.s3(),"--s3-bucket","bucket","--s3-region","us-east-1",
+            if (target == "s3") {
+                endpoint.close();
+                QVERIFY(LocalTlsTest::listen(endpoint));
+                options += QStringList {"--s3-endpoint",endpoint.s3(),"--s3-bucket","bucket","--s3-region","us-east-1",
                 "--s3-prefix","backups","--s3-access-key","test-access","--s3-secret-env","CLI_TEST_SECRET","--s3-session-token-env","CLI_TEST_S3_TOKEN"};
+            }
             const auto backup = run(QStringList {"tssl","backup"} + options,directory.path());
             QVERIFY2(backup.code == 0,(target.toUtf8() + ": " + backup.errors).constData());
             QCOMPARE(backup.json["data"].toObject()["backedUp"].toInt(),1);
