@@ -91,6 +91,7 @@ and the existing details/navigation commands.
   incubation (`status !== Ready`) and the empty-models first fetch.
 
 - The featured entry advances every ten seconds and is limited to eight dots.
+  Selecting a dot restarts the ten-second interval.
 - Featured backdrop images use Qt's shared image cache so the same URL can be
   reused when the carousel returns to an entry.
 - The primary featured action opens the existing details flow; it does not
@@ -121,7 +122,7 @@ and the existing details/navigation commands.
 ## Poster-driven home background
 
 The trendy Emby and Jellyfin home pages share `PosterAtmosphere` in
-`qml/Main.qml`. The carousel exposes the current delegate's artwork. When the
+`qml/Main.qml`. The carousel exposes the incoming delegate's artwork. When the
 image becomes ready, `grabToImage` requests a 96 × 48 sample of that image
 alone. The overlay, text and controls are outside the sampled item. The
 sample reuses the loaded artwork and requires no additional server request.
@@ -135,10 +136,9 @@ them into the page background behind the continue and library rails.
 left, center and right colors and theme overlay used by the lower gradient.
 The shader uses smoothstep easing and starts the fade later behind the
 synopsis, limiting it to the bottom 134 logical pixels on the left. It draws
-directly over the artwork without sampling a second texture. The carousel
-realigns its current delegate after width changes so both gradients use
-the same horizontal origin. An empty carousel uses the same fade over its
-placeholder.
+directly over the artwork without sampling a second texture. Both slides
+fill the same clipped area. The gradient stays fixed over the slides as
+the images scale, keeping its horizontal origin aligned with the rails.
 
 The Qt Quick software backend uses a five-stop vertical gradient that
 meets the lower gradient at the center tint. `PosterImage` draws the
@@ -152,11 +152,19 @@ The light gradient retains 82% of the tint at the hero edge, then
 It fades to the theme background at the bottom. The continue count,
 empty state and metadata use `mediaMuted` for contrast on tinted surfaces.
 
-The image fades in over 420 ms and the colors interpolate over 480 ms.
-Both follow the page transitions preference. A grab result is accepted
-only when its delegate, source and ready state still match. Empty or failed
-images return to the theme background. A model replacement or reset returns
-the carousel and its indicator to the first item after delegate teardown.
+Only the current and incoming slides have image sources. The current slide
+stays visible while the incoming image loads and `PosterPalette` samples it.
+On the software renderer, a minimum incoming opacity of 1/255 keeps the image
+available to `grabToImage`. A sample is accepted only when the image, source
+and ready state still match.
+
+The sample starts an 840 ms crossfade and three color animations with the same
+InOutCubic easing. The outgoing image grows to 101.8% while the incoming image
+settles from 104.5%. At the midpoint the caption, details action and active dot
+switch together. A click during the dissolve updates the next destination.
+Disabling page transitions makes the switch immediate once the sample arrives.
+Empty or failed images return to the theme background. A model replacement or
+reset returns the carousel and its indicator to the first item.
 
 For visual verification, switch among contrasting posters, quickly select
 several dots, scroll to the library, navigate away and back, and replace

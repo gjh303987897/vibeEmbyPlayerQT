@@ -4871,6 +4871,7 @@ ApplicationWindow {
                         ? trendySearchButton.height : 46
 
                     Timer {
+                        id: featuredTimer
                         interval: 10000
                         repeat: true
                         running: homePage.visible && homePage.trendyLayout
@@ -4881,8 +4882,10 @@ ApplicationWindow {
                         }
                     }
 
-                    // Allow ListView to release delegates from the old model first.
-                    function resetFeatured() { featuredIndex = 0 }
+                    function resetFeatured() {
+                        featuredIndex = 0
+                        if (featuredTimer.running) featuredTimer.restart()
+                    }
                     onFeaturedModelChanged: Qt.callLater(resetFeatured)
                     Connections {
                         target: homePage.featuredModel
@@ -5037,7 +5040,10 @@ ApplicationWindow {
                                 id: atmosphere
                                 anchors.fill: parent
                                 heroHeight: homeHero.height
-                                artwork: heroList.currentItem ? heroList.currentItem.artwork : null
+                                artwork: homeHero.incoming ? homeHero.incoming.artwork
+                                    : homeHero.current ? homeHero.current.artwork : null
+                                transitionMs: 840
+                                onSampleReady: homeHero.reveal()
                             }
 
                             Item {
@@ -5048,175 +5054,227 @@ ApplicationWindow {
                                 height: homePage.featuredCount === 0 ? 218 : Math.max(346, Math.min(620, homePage.height * 0.58))
                                 clip: true
 
-                                ListView {
-                                    id: heroList
+                                property Item current: null
+                                property Item incoming: null
+                                property real blend: 0
+                                readonly property Item caption: current && blend < 0.5 ? current : incoming || current
+                                readonly property var entry: caption ? caption.entry : ({})
+
+                                // Keep both layers stable during a dissolve. Rapid clicks only
+                                // change the destination of the next handoff.
+                                function requestPoster() {
+                                    if (!visible || dissolve.running) return
+                                    const next = slides.itemAt(homePage.featuredIndex)
+                                    incoming = next === current ? null : next
+                                }
+
+                                function reveal() {
+                                    if (!incoming || dissolve.running) return
+                                    if (atmosphere.duration > 0) dissolve.start()
+                                    else finishPoster()
+                                }
+
+                                function finishPoster() {
+                                    current = incoming
+                                    incoming = null
+                                    blend = 0
+                                    Qt.callLater(requestPoster)
+                                }
+
+                                onVisibleChanged: if (visible) Qt.callLater(requestPoster)
+                                Connections {
+                                    target: homePage
+                                    function onFeaturedIndexChanged() { homeHero.requestPoster() }
+                                }
+                                NumberAnimation {
+                                    id: dissolve
+                                    target: homeHero
+                                    property: "blend"
+                                    from: 0
+                                    to: 1
+                                    duration: atmosphere.duration
+                                    easing.type: Easing.InOutCubic
+                                    onFinished: homeHero.finishPoster()
+                                }
+
+                                Item {
                                     anchors.fill: parent
-                                    orientation: ListView.Horizontal
-                                    interactive: false
-                                    model: homePage.featuredModel
-                                    currentIndex: homePage.featuredIndex
-                                    cacheBuffer: Math.round(width / 2)
-                                    reuseItems: true
-                                    pixelAligned: true
-                                    onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Beginning)
-                                    onWidthChanged: Qt.callLater(alignPoster)
-
-                                    function alignPoster() {
-                                        if (currentIndex >= 0) {
-                                            forceLayout()
-                                            positionViewAtIndex(currentIndex, ListView.Beginning)
+                                    Repeater {
+                                        id: slides
+                                        model: homePage.featuredModel
+                                        onItemAdded: Qt.callLater(homeHero.requestPoster)
+                                        onItemRemoved: (index, item) => {
+                                            if (item !== homeHero.current && item !== homeHero.incoming) return
+                                            dissolve.stop()
+                                            homeHero.current = null
+                                            homeHero.incoming = null
+                                            homeHero.blend = 0
+                                            Qt.callLater(homeHero.requestPoster)
                                         }
-                                    }
 
-                                    delegate: Item {
-                                        property alias artwork: heroArtwork
-                                        width: heroList.width
-                                        height: heroList.height
-
-                                        Item {
+                                        delegate: Item {
+                                            id: slide
+                                            readonly property int row: index
+                                            readonly property var entry: model
+                                            readonly property bool entering: homeHero.incoming === slide
+                                            readonly property bool active: homeHero.current === slide
+                                            property alias artwork: heroArtwork
                                             anchors.fill: parent
-                                            opacity: parent.ListView.isCurrentItem && heroArtwork.status === Image.Ready ? 1 : 0
-                                            Behavior on opacity {
-                                                enabled: appViewModel.pageTransitionsEnabled
-                                                NumberAnimation { duration: 420; easing.type: Easing.OutCubic }
-                                            }
+                                            z: entering ? 1 : 0
+                                            // An opaque base avoids a dark flash at mid-transition.
+                                            // Fade the base out only if the new artwork is missing.
+                                            // The software renderer skips fully transparent subtrees,
+                                            // including the image node needed for palette sampling.
+                                            opacity: entering ? Math.max(atmosphere.softwareFade ? 1 / 255 : 0, homeHero.blend)
+                                                : active && homeHero.incoming && homeHero.incoming.artwork.status !== Image.Ready
+                                                    ? 1 - homeHero.blend : 1
+                                            scale: entering ? 1 + 0.045 * (1 - homeHero.blend)
+                                                : active ? 1 + 0.018 * homeHero.blend : 1
+
                                             Image {
                                                 id: heroArtwork
                                                 anchors.fill: parent
                                                 sourceSize.width: 1920
-                                                source: model.backdropImageUrl || model.continueImageUrl || ""
+                                                source: slide.active || slide.entering
+                                                    ? model.backdropImageUrl || model.continueImageUrl || "" : ""
                                                 fillMode: Image.PreserveAspectCrop
                                                 asynchronous: true
                                                 cache: true
                                             }
                                         }
+                                    }
+                                }
 
-                                        Rectangle {
-                                            anchors.fill: parent
-                                            gradient: Gradient {
-                                                orientation: Gradient.Horizontal
-                                                GradientStop { position: 0.0; color: root.withAlpha(atmosphere.shadowTint, 0.94) }
-                                                GradientStop { position: 0.43; color: root.withAlpha(atmosphere.shadowTint, 0.61) }
-                                                GradientStop { position: 0.9; color: root.withAlpha(atmosphere.shadowTint, 0) }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    gradient: Gradient {
+                                        orientation: Gradient.Horizontal
+                                        GradientStop { position: 0.0; color: root.withAlpha(atmosphere.shadowTint, 0.94) }
+                                        GradientStop { position: 0.43; color: root.withAlpha(atmosphere.shadowTint, 0.61) }
+                                        GradientStop { position: 0.9; color: root.withAlpha(atmosphere.shadowTint, 0) }
+                                    }
+                                }
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    gradient: Gradient {
+                                        GradientStop { position: 0.0; color: "#660c0d11" }
+                                        GradientStop { position: 0.48; color: "#040c0d11" }
+                                        GradientStop { position: 0.74; color: root.withAlpha(atmosphere.shadowTint, 0.22) }
+                                        GradientStop { position: 1.0; color: root.withAlpha(atmosphere.shadowTint, 0.48) }
+                                    }
+                                }
+
+                                Loader {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: atmosphere.fadeHeight
+                                    sourceComponent: atmosphere.fadeComponent
+                                }
+
+                                ColumnLayout {
+                                    id: heroCaption
+                                    visible: !!homeHero.caption
+                                    opacity: homeHero.current ? Math.abs(1 - 2 * homeHero.blend) : homeHero.blend
+                                    transform: Translate {
+                                        y: (homeHero.caption === homeHero.current ? -10 : 14) * (1 - heroCaption.opacity)
+                                    }
+                                    anchors.left: parent.left
+                                    anchors.bottom: parent.bottom
+                                    anchors.leftMargin: theme.mediaGutter
+                                    anchors.bottomMargin: 40
+                                    width: Math.min(600, parent.width * 0.50)
+                                    spacing: homeHero.height < 410 ? 8 : 12
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: homeHero.entry.seriesName || homeHero.entry.name || ""
+                                        color: "#ffffff"
+                                        font.pixelSize: Math.round(Math.max(36, Math.min(56, homeHero.width * 0.041)))
+                                        font.bold: true
+                                        font.letterSpacing: -0.6
+                                        wrapMode: Text.WordWrap
+                                        maximumLineCount: homeHero.height < 480 ? 1 : 2
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        visible: !!homeHero.entry.name && !!homeHero.entry.seriesName
+                                            && homeHero.entry.name !== homeHero.entry.seriesName
+                                        text: homeHero.entry.name || ""
+                                        color: "#edf1f6"
+                                        font.pixelSize: 17
+                                        font.bold: true
+                                        elide: Text.ElideRight
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 9
+
+                                        Label {
+                                            visible: !!homeHero.entry.communityRating
+                                            text: "★ " + homeHero.entry.communityRating
+                                            color: theme.mediaAccent
+                                            font.pixelSize: 14
+                                            font.bold: true
+                                        }
+                                        Label {
+                                            visible: !!homeHero.entry.productionYear
+                                            text: homeHero.entry.productionYear || ""
+                                            color: "#e7ebf1"
+                                            font.pixelSize: 14
+                                        }
+                                        Label {
+                                            visible: !!homeHero.entry.officialRating
+                                            text: homeHero.entry.officialRating || ""
+                                            color: "#e7ebf1"
+                                            font.pixelSize: 12
+                                            leftPadding: 7
+                                            rightPadding: 7
+                                            background: Rectangle {
+                                                radius: 5
+                                                color: "#33000000"
+                                                border.color: "#80ffffff"
                                             }
                                         }
-
-                                        Rectangle {
-                                            anchors.fill: parent
-                                            gradient: Gradient {
-                                                GradientStop { position: 0.0; color: "#660c0d11" }
-                                                GradientStop { position: 0.48; color: "#040c0d11" }
-                                                GradientStop { position: 0.74; color: root.withAlpha(atmosphere.shadowTint, 0.22) }
-                                                GradientStop { position: 1.0; color: root.withAlpha(atmosphere.shadowTint, 0.48) }
-                                            }
+                                        Label {
+                                            visible: !!homeHero.entry.runTime
+                                            text: homeHero.entry.runTime || ""
+                                            color: "#e7ebf1"
+                                            font.pixelSize: 14
                                         }
-
-                                        Loader {
-                                            anchors.bottom: parent.bottom
-                                            width: parent.width
-                                            height: atmosphere.fadeHeight
-                                            sourceComponent: atmosphere.fadeComponent
+                                        Label {
+                                            visible: appViewModel.formatSeasonEpisode(
+                                                homeHero.entry.parentIndexNumber || "", homeHero.entry.indexNumber || "").length > 0
+                                            text: appViewModel.formatSeasonEpisode(
+                                                homeHero.entry.parentIndexNumber || "", homeHero.entry.indexNumber || "")
+                                            color: "#e7ebf1"
+                                            font.pixelSize: 14
                                         }
+                                    }
 
-                                        ColumnLayout {
-                                            anchors.left: parent.left
-                                            anchors.bottom: parent.bottom
-                                            anchors.leftMargin: theme.mediaGutter
-                                            anchors.bottomMargin: 40
-                                            width: Math.min(600, parent.width * 0.50)
-                                            spacing: homeHero.height < 410 ? 8 : 12
+                                    Label {
+                                        Layout.fillWidth: true
+                                        visible: !!homeHero.entry.overview
+                                        text: homeHero.entry.overview || ""
+                                        color: "#E0E1E5"
+                                        font.pixelSize: 14
+                                        lineHeight: 1.18
+                                        wrapMode: Text.WordWrap
+                                        maximumLineCount: homeHero.height < 480 ? 2 : 3
+                                        elide: Text.ElideRight
+                                    }
 
-                                            Label {
-                                                Layout.fillWidth: true
-                                                text: model.seriesName || model.name || ""
-                                                color: "#ffffff"
-                                                font.pixelSize: Math.round(Math.max(36, Math.min(56, homeHero.width * 0.041)))
-                                                font.bold: true
-                                                font.letterSpacing: -0.6
-                                                wrapMode: Text.WordWrap
-                                                maximumLineCount: homeHero.height < 480 ? 1 : 2
-                                                elide: Text.ElideRight
-                                            }
-
-                                            Label {
-                                                Layout.fillWidth: true
-                                                visible: !!model.name && !!model.seriesName
-                                                    && model.name !== model.seriesName
-                                                text: model.name || ""
-                                                color: "#edf1f6"
-                                                font.pixelSize: 17
-                                                font.bold: true
-                                                elide: Text.ElideRight
-                                            }
-
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 9
-
-                                                Label {
-                                                    visible: !!model.communityRating
-                                                    text: "★ " + model.communityRating
-                                                    color: theme.mediaAccent
-                                                    font.pixelSize: 14
-                                                    font.bold: true
-                                                }
-                                                Label {
-                                                    visible: !!model.productionYear
-                                                    text: model.productionYear || ""
-                                                    color: "#e7ebf1"
-                                                    font.pixelSize: 14
-                                                }
-                                                Label {
-                                                    visible: !!model.officialRating
-                                                    text: model.officialRating || ""
-                                                    color: "#e7ebf1"
-                                                    font.pixelSize: 12
-                                                    leftPadding: 7
-                                                    rightPadding: 7
-                                                    background: Rectangle {
-                                                        radius: 5
-                                                        color: "#33000000"
-                                                        border.color: "#80ffffff"
-                                                    }
-                                                }
-                                                Label {
-                                                    visible: !!model.runTime
-                                                    text: model.runTime || ""
-                                                    color: "#e7ebf1"
-                                                    font.pixelSize: 14
-                                                }
-                                                Label {
-                                                    visible: appViewModel.formatSeasonEpisode(
-                                                        model.parentIndexNumber, model.indexNumber).length > 0
-                                                    text: appViewModel.formatSeasonEpisode(
-                                                        model.parentIndexNumber, model.indexNumber)
-                                                    color: "#e7ebf1"
-                                                    font.pixelSize: 14
-                                                }
-                                            }
-
-                                            Label {
-                                                Layout.fillWidth: true
-                                                visible: !!model.overview
-                                                text: model.overview || ""
-                                                color: "#E0E1E5"
-                                                font.pixelSize: 14
-                                                lineHeight: 1.18
-                                                wrapMode: Text.WordWrap
-                                                maximumLineCount: homeHero.height < 480 ? 2 : 3
-                                                elide: Text.ElideRight
-                                            }
-
-                                            MediaActionButton {
-                                                Layout.topMargin: 6
-                                                text: t("action.viewDetails")
-                                                onClicked: {
-                                                    if (homePage.showingRecommendations) {
-                                                        appViewModel.openRecommendedItem(index)
-                                                    } else {
-                                                        appViewModel.openContinueItem(index)
-                                                    }
-                                                }
+                                    MediaActionButton {
+                                        Layout.topMargin: 6
+                                        text: t("action.viewDetails")
+                                        onClicked: {
+                                            if (homePage.showingRecommendations) {
+                                                appViewModel.openRecommendedItem(homeHero.caption.row)
+                                            } else {
+                                                appViewModel.openContinueItem(homeHero.caption.row)
                                             }
                                         }
                                     }
@@ -5355,17 +5413,28 @@ ApplicationWindow {
                                         model: Math.min(8, homePage.featuredCount)
 
                                         Rectangle {
-                                            width: index === homePage.featuredIndex ? 22 : 6
+                                            readonly property bool selected: !!homeHero.caption && index === homeHero.caption.row
+                                            width: selected ? 22 : 6
                                             height: 6
                                             radius: 3
-                                            color: index === homePage.featuredIndex ? theme.mediaAccent : "#aaffffff"
+                                            color: selected ? theme.mediaAccent : "#aaffffff"
 
-                                            Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                            Behavior on width {
+                                                enabled: appViewModel.pageTransitionsEnabled
+                                                NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                                            }
+                                            Behavior on color {
+                                                enabled: appViewModel.pageTransitionsEnabled
+                                                ColorAnimation { duration: 240 }
+                                            }
 
                                             MouseArea {
                                                 anchors.fill: parent
                                                 anchors.margins: -4
-                                                onClicked: homePage.featuredIndex = index
+                                                onClicked: {
+                                                    homePage.featuredIndex = index
+                                                    featuredTimer.restart()
+                                                }
                                             }
                                         }
                                     }
@@ -6192,7 +6261,9 @@ ApplicationWindow {
         id: palette
         required property Item artwork
         property var tones: []
-        readonly property int duration: appViewModel.pageTransitionsEnabled ? 480 : 0
+        property int transitionMs: 480
+        readonly property int duration: appViewModel.pageTransitionsEnabled ? transitionMs : 0
+        signal sampleReady()
         property color leftTint: posterTint(0)
         property color centerTint: posterTint(1)
         property color rightTint: posterTint(2)
@@ -6211,12 +6282,16 @@ ApplicationWindow {
         Behavior on centerTint { ColorAnimation { duration: palette.duration; easing.type: Easing.InOutCubic } }
         Behavior on rightTint { ColorAnimation { duration: palette.duration; easing.type: Easing.InOutCubic } }
 
-        // The ListView can recycle the same delegate for another poster while a
-        // grab is in flight. Only the current image may update the background.
+        function applySample(colors) {
+            tones = colors
+            sampleReady()
+        }
+
+        // A different poster may have been requested while the grab was in flight.
         function sample() {
             const image = artwork
             if (!image || image.status === Image.Error || image.status === Image.Null) {
-                tones = []
+                applySample([])
                 return
             }
             if (!visible || image.status !== Image.Ready || !image.width || !image.height)
@@ -6225,9 +6300,9 @@ ApplicationWindow {
             const url = image.source
             if (!image.grabToImage(function(result) {
                 if (image && image === palette.artwork && image.source === url && image.status === Image.Ready)
-                    palette.tones = appViewModel.featuredColors(result.image)
+                    palette.applySample(appViewModel.featuredColors(result.image))
             }, Qt.size(96, 48))) {
-                tones = []
+                applySample([])
             }
         }
 
@@ -6291,13 +6366,6 @@ ApplicationWindow {
             width: parent.width
             height: wash.heroHeight
             color: "#be0c0d11"
-        }
-        Loader {
-            active: !wash.artwork
-            y: wash.heroHeight - height
-            width: parent.width
-            height: wash.fadeHeight
-            sourceComponent: wash.fadeComponent
         }
         Rectangle {
             y: wash.heroHeight
