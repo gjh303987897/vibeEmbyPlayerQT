@@ -21,6 +21,12 @@ export PATH="$prefix/bin:$PATH"
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig:$prefix/share/pkgconfig"
 # fontconfig requires expat.pc from the development package.
 pkg-config --cflags libass >/dev/null
+# Swift imports Darwin through Cocoa with the conda include directory on -I.
+# Keep the SDK's curses.h paired with its own unctrl.h during the build.
+if [[ -e "$prefix/include/unctrl.h" ]]; then
+  mv "$prefix/include/unctrl.h" "$work/conda-unctrl.h"
+  trap 'mv "$work/conda-unctrl.h" "$prefix/include/unctrl.h"' EXIT
+fi
 meson setup build mpv-0.42.0 --prefix="$prefix" --buildtype=release --wrap-mode=nodownload \
   -Dlibmpv=true -Dcplayer=false -Dcocoa=enabled -Dgl-cocoa=enabled -Dmanpage-build=disabled
 meson install -C build

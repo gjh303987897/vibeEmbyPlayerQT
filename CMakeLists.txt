@@ -597,10 +597,14 @@ if(BUILD_TESTING)
         src/services/emby/EmbyRecommendationCache.cpp
         src/player/PlayerController.cpp)
     target_link_libraries(audit_regression_test PRIVATE vibeCli Qt6::Test Qt6::Gui ${MPV_LINK_TARGET})
-    add_test(NAME audit_regression COMMAND audit_regression_test
+    add_test(NAME audit_regression COMMAND audit_regression_test -v1
         -o "${CMAKE_CURRENT_BINARY_DIR}/audit-regression-results.txt,txt")
     set_tests_properties(audit_regression PROPERTIES TIMEOUT 120
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    if(APPLE)
+        # Budget for the full suite of network fixtures on hosted Mac runners.
+        set_tests_properties(audit_regression PROPERTIES TIMEOUT 240)
+    endif()
     add_executable(iptv_multi_source_test tests/IptvMultiSourceTest.cpp)
     target_link_libraries(iptv_multi_source_test PRIVATE vibeCore Qt6::Test)
     add_test(NAME iptv_multi_source COMMAND iptv_multi_source_test)

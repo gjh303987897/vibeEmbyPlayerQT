@@ -41,7 +41,9 @@ On failure the CTest step preserves its exit code and extracts Qt test names and
 `build/*-results.txt`. Only locations following a failure or fatal message are
 reported because Qt also records locations for skipped tests.
 `app_viewmodel_state` has a 180-second limit for its delayed network fixtures and
-software-rendered UI checks. The audit test uses a scoped `std::thread` join so the
+software-rendered UI checks. The audit suite has a 240-second budget on macOS and 120 seconds elsewhere.
+If the process exits before Qt prints totals, CI reports the last test function
+entered from the verbose Qt log. The audit test uses a scoped `std::thread` join so the
 completion signal also works with Apple libc++ builds lacking `std::jthread`.
 
 The Linux `cli_integration` test passes the Qt offscreen platform and plugin
@@ -157,7 +159,9 @@ Apple Silicon CI uses Homebrew's `mpv` and `openssl@3` prefixes. Intel CI uses
 the job budget compiling Homebrew dependencies. The script verifies SHA-256
 digests for micromamba and the mpv 0.42.0 source archive. It resolves binary
 dependencies including the `expat` development files for fontconfig, checks `pkg-config --cflags libass`, and builds libmpv with
-Cocoa and OpenGL enabled. FFmpeg 7 is selected for compatibility with the
+Cocoa and OpenGL enabled. During compilation the script temporarily moves the
+conda `unctrl.h` outside the header search path so Swift imports the matching
+Darwin declarations from the SDK. The exit trap restores the header. FFmpeg 7 is selected for compatibility with the
 unpatched mpv source. Only Ninja and FFmpeg are added to the job PATH.
 
 Both jobs set `MPV_ROOT` and `OPENSSL_ROOT_DIR`. CMake requires both
