@@ -23,7 +23,6 @@ env:
   # libmpv is pinned through deps/libmpv.lock.json (tag + SHA-256), shared with
   # scripts/fetch-mpv-dev.ps1. The external ffmpeg executable used by M3U8S
   # packaging stays intentionally unpinned for now (deferred task).
-  MPV_LOCK_FILE: deps/libmpv.lock.json
   # Official LunarG runtime ZIP; libmpv directly imports its Vulkan loader.
   VULKAN_RUNTIME_VERSION: '1.4.357.0'
   VULKAN_RUNTIME_SHA256: a14672efed15aafc7f5a16572d35cd3a3416eadf670aeee3cdf50ee32d5fbf83
@@ -207,52 +206,17 @@ jobs:
           "CMAKE_PREFIX_PATH=$qtRoot" | Out-File -FilePath $env:GITHUB_ENV -Append
           "$qtRoot\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
 
-      - name: Export Homebrew pkg-config path
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          echo "PKG_CONFIG_PATH=$(brew --prefix mpv)/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "$GITHUB_ENV"
+      - name: Cache pinned Windows libmpv archive
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/libmpv
+          key: libmpv-windows-x64-${{ hashFiles('deps/libmpv.lock.json') }}
 
       - name: Install Windows libmpv development package
         if: runner.os == 'Windows'
         shell: pwsh
-        run: |
-          # The pinned tag and hashes come from deps/libmpv.lock.json so every
-          # release links byte-identical libmpv bits. The digests below are what
-          # makes that true: GitHub release assets are mutable, so the same tag can
-          # start pointing at different bytes when upstream re-publishes (it did for
-          # 2026-09-07-989d32716e). These hash checks are the only thing that
-          # catches such a drift on a re-run. Upgrades change the lock file in a
-          # reviewable commit.
-          $lock = Get-Content -Raw $env:MPV_LOCK_FILE | ConvertFrom-Json
-          $windows = $lock.windows
-          $expectedHash = $windows.assetSha256.ToLowerInvariant()
-          $downloadUrl = "https://github.com/{0}/releases/download/{1}/{2}" -f `
-              $windows.repository, $windows.tag, $windows.asset
-          $archive = Join-Path $env:RUNNER_TEMP $windows.asset
-          Write-Host "Downloading $($windows.asset) from pinned release $($windows.tag)"
-          Invoke-WebRequest -Uri $downloadUrl -OutFile $archive
-          $actualHash = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
-          if ($actualHash -ne $expectedHash) {
-            throw "Unexpected libmpv package hash: expected $expectedHash, got $actualHash"
-          }
-
-          New-Item -ItemType Directory -Force third_party\mpv\dev | Out-Null
-          7z x $archive "-othird_party\mpv\dev" -y
-          foreach ($requiredFile in @("include\mpv\client.h", "libmpv.dll.a", "libmpv-2.dll")) {
-            if (!(Test-Path (Join-Path "third_party\mpv\dev" $requiredFile))) {
-              throw "Extracted libmpv package is missing $requiredFile"
-            }
-          }
-          # Tracked files must match the lock too: CI carrying the same headers
-          # and import library as local builds is what the lock guarantees.
-          foreach ($member in $windows.extracted.PSObject.Properties) {
-            $extractedPath = Join-Path "third_party\mpv\dev" ($member.Name -replace '/', '\')
-            $extractedHash = (Get-FileHash -Algorithm SHA256 $extractedPath).Hash.ToLowerInvariant()
-            if ($extractedHash -ne $member.Value.ToLowerInvariant()) {
-              throw "Extracted $($member.Name) hash mismatch: expected $($member.Value), got $extractedHash"
-            }
-          }
+        run: ./scripts/fetch-mpv-dev.ps1 -CacheDirectory "$env:RUNNER_TEMP/libmpv"
 
       - name: Fetch Windows Vulkan runtime
         if: runner.os == 'Windows'
@@ -310,6 +274,7 @@ jobs:
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             cmake_args+=(
               -DCMAKE_OSX_ARCHITECTURES="${{ matrix.cmake-osx-arch }}"
+              -DMPV_ROOT="$(brew --prefix mpv)"
               -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
             )
           fi

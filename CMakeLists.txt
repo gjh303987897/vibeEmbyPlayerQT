@@ -125,11 +125,20 @@ if(WIN32)
         set(VIBEPLAYER_MPV_BUILD_INFO "libmpv custom MPV_ROOT (lock tag ${MPV_LOCK_TAG})")
     endif()
 
+elseif(APPLE AND MPV_ROOT)
+    # Homebrew's pkg-config can omit the prefix from the compiler flags.
+    find_path(MPV_INCLUDE_DIR mpv/client.h PATHS "${MPV_ROOT}/include" NO_DEFAULT_PATH NO_CACHE REQUIRED)
+    find_library(MPV_LIBRARY mpv PATHS "${MPV_ROOT}/lib" NO_DEFAULT_PATH NO_CACHE REQUIRED)
+    set(VIBEPLAYER_MPV_BUILD_INFO "libmpv from ${MPV_ROOT}")
+endif()
+
+if(WIN32 OR (APPLE AND MPV_ROOT))
     add_library(MPV::MPV UNKNOWN IMPORTED)
     set_target_properties(MPV::MPV PROPERTIES
         IMPORTED_LOCATION "${MPV_LIBRARY}"
         INTERFACE_INCLUDE_DIRECTORIES "${MPV_INCLUDE_DIR}"
     )
+    set(MPV_LINK_TARGET MPV::MPV)
 else()
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
@@ -137,10 +146,6 @@ else()
     # Homebrew/apt libmpv cannot be byte-pinned; PlayerController logs the
     # actual runtime version at startup so every report is traceable.
     set(VIBEPLAYER_MPV_BUILD_INFO "libmpv from system pkg-config")
-endif()
-
-if(WIN32)
-    set(MPV_LINK_TARGET MPV::MPV)
 endif()
 
 set(VIBE_CRYPTO_LIBRARIES)

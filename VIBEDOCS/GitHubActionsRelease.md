@@ -112,10 +112,14 @@ Details are in [NativeCredentialStore](NativeCredentialStore.md).
 ## libmpv Dependency
 
 Windows resolves the standard x86_64 development package pinned by
-`deps/libmpv.lock.json` from `zhongfly/mpv-winbuild`. The Windows job verifies
-the archive SHA-256 and extracted file hashes from that lock, extracts into
-`third_party/mpv/dev`, then links the import library and installs the runtime
-DLL. `scripts/fetch-mpv-dev.ps1` uses the same lock for local development.
+`deps/libmpv.lock.json` from `zhongfly/mpv-winbuild`. CI and local builds use
+`scripts/fetch-mpv-dev.ps1` to verify the archive SHA-256, extract into
+`third_party/mpv/dev` and verify the import library and runtime DLL hashes.
+Actions caches the archive by lock file digest and checks its SHA-256 on reuse.
+The [upstream retention policy](https://github.com/zhongfly/mpv-winbuild#release-retention-policy)
+keeps 30 days of builds. If a cold download returns 404, refresh the tag,
+asset and hashes together, run the script and include any changed headers
+and import library in the same commit.
 The Vulkan loader is fetched separately from the official LunarG runtime ZIP;
 its version and archive SHA-256 are pinned in the workflow environment. CMake
 copies and installs both runtime DLLs, and the package includes the Vulkan
@@ -123,7 +127,10 @@ runtime license.
 
 Windows CI configures CMake with `clang-cl` and `lld-link`, matching the local `scripts/configure-clang.cmd` flow while still using the MSVC-compatible Qt package.
 
-macOS and Linux use system libmpv from Homebrew or apt through `pkg-config`.
+macOS CI passes `brew --prefix mpv` as `MPV_ROOT`. CMake requires both
+`include/mpv/client.h` and the library under `lib` in that prefix and shares
+them through `MPV::MPV` across the desktop, playback helper and test targets.
+Linux and macOS builds without an explicit prefix use `pkg-config`.
 The macOS jobs also install Homebrew `openssl@3`, pass its stable opt prefix to
 CMake as `OPENSSL_ROOT_DIR`, and link `OpenSSL::Crypto`. This keeps both test
 executables and the deployed application away from Apple's private libcrypto

@@ -4,7 +4,7 @@
     "Windows CI, scripts/fetch-mpv-dev.ps1 and the CMake build-info all read this file.",
     "The pin that actually bites is the digest, not the tag: GitHub release assets are",
     "mutable, so upstream can re-publish different bytes under the same tag (it did for",
-    "2026-09-07-989d32716e, see repinNote below). After changing this file always run",
+    "2026-09-07-989d32716e). After changing this file always run",
     "scripts/fetch-mpv-dev.ps1, which verifies asset and extracted hashes.",
     "To upgrade: pick a release tag from https://github.com/zhongfly/mpv-winbuild/releases,",
     "update tag/asset/assetSha256/extracted hashes, re-extract locally, commit the refreshed",
@@ -14,14 +14,13 @@
   "windows": {
     "provider": "github-release",
     "repository": "zhongfly/mpv-winbuild",
-    "tag": "2026-09-07-989d32716e",
-    "asset": "mpv-dev-x86_64-20260907-git-989d32716e.7z",
-    "assetSha256": "c96fdc29eca9ffbd431478807992fd2ee43874907b5a8c3d84101d53069ed011",
-    "repinNote": "2026-09-08: assetSha256 and extracted libmpv-2.dll refreshed after upstream re-published this tag's asset (manual Daily Build re-run on 2026-09-07 at 12:33Z, i.e. after the lock commit that recorded 098417b1...). libmpv.dll.a is unchanged: COFF import libraries survive a rebuild byte-identical, while the runtime DLL embeds a new PDB GUID. Upstream did not cut a new tag, so tag and bytes are deliberately NOT 1:1 here; the digests are the pin.",
+    "tag": "2026-12-12-55de5f1627",
+    "asset": "mpv-dev-x86_64-20261212-git-55de5f1627.7z",
+    "assetSha256": "2bc6418a5201f668391d779c120caa53437ae2784f90aa3dd325befb61bf203a",
     "extractDirectory": "third_party/mpv/dev",
     "extracted": {
       "libmpv.dll.a": "bef1b89f534bc86b33135e1f04fa2d5064b9d48b5de8bc9866665bbf43def793",
-      "libmpv-2.dll": "5b64a9fdfb5cbcc31d52cc972e7ceddb5f6e45f3824f81125994cbb3547bfe14"
+      "libmpv-2.dll": "38b4344d7884fa64dfcfa96f98bc3d2a0f58b37f49f3788bcfce7b937a7c10d1"
     }
   },
   "baselines": {

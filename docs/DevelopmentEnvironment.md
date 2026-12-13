@@ -24,7 +24,7 @@
 | 7-Zip | 26.02 | `scoop install 7zip` | 用于解压 mpv-dev 7z 包 |
 | Git | 2.55.0.2 | `scoop install git` | - |
 | Python | 3.13.13 | `scoop install miniconda3`（aqt 依赖） | - |
-| libmpv 开发包 | mpv-dev-x86_64-20260907-git-989d32716e | GitHub release `zhongfly/mpv-winbuild` | `third_party/mpv/dev/` |
+| libmpv 开发包 | 见 `deps/libmpv.lock.json` | GitHub release `zhongfly/mpv-winbuild` | `third_party/mpv/dev/` |
 
 ### scoop 已安装的相关辅助工具
 
@@ -79,13 +79,13 @@ third_party/mpv/dev/libmpv.dll.a
 third_party/mpv/dev/libmpv-2.dll
 ```
 
-本机已按 lock 下载并校验（当前 pin 的 release）：
+Windows 构建从 `deps/libmpv.lock.json` 读取下载信息。
 
 | 项目 | 值 |
 | --- | --- |
 | 仓库 | `zhongfly/mpv-winbuild` |
-| Release tag（lock 固定） | `2026-09-07-989d32716e` |
-| 资产 | `mpv-dev-x86_64-20260907-git-989d32716e.7z` |
+| Release tag | `windows.tag` |
+| 资产 | `windows.asset` |
 | SHA-256 | 以 `deps/libmpv.lock.json` 的 `windows.assetSha256` 为准（本文不复制副本，副本会过期） |
 
 新克隆后唯一需要的动作：
@@ -102,14 +102,13 @@ SHA-256、解压后再逐一校验解包文件哈希。CMake 配置期也会比�
 <summary>手动步骤（与脚本等价）</summary>
 
 ```powershell
-# 1. 查询最新 release 资产名（CI 使用同样的正则筛选）
-#    ^mpv-dev-x86_64-[0-9]{8}-git-[0-9a-fA-F]+\.7z$
-gh release view --repo zhongfly/mpv-winbuild --json assets -q .assets
+# 1. 读取 CI 使用的固定版本
+$mpv = (Get-Content -Raw deps/libmpv.lock.json | ConvertFrom-Json).windows
 
 # 2. 下载并校验
-curl.exe -L -o mpv-dev.7z `
-  "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-09-07-989d32716e/mpv-dev-x86_64-20260907-git-989d32716e.7z"
-Get-FileHash -Algorithm SHA256 mpv-dev.7z   # 必须与 release digest 一致
+Invoke-WebRequest -OutFile mpv-dev.7z -Uri `
+  "https://github.com/$($mpv.repository)/releases/download/$($mpv.tag)/$($mpv.asset)" -ErrorAction Stop
+if ((Get-FileHash mpv-dev.7z).Hash -ne $mpv.assetSha256) { throw 'SHA-256 mismatch' }
 
 # 3. 解压到 third_party/mpv/dev
 7z x mpv-dev.7z -othird_party\mpv\dev -y
