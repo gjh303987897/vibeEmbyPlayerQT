@@ -375,15 +375,19 @@ private slots:
         QTest::qWait(200);
         QCOMPARE(run({"task","pause",taskId},directory.path()).code,0);
         QCOMPARE(run({"task","show",taskId},directory.path()).json["data"].toObject()["state"].toString(),QString("paused"));
-        QCOMPARE(run({"daemon","stop"},directory.path()).code,0); QTest::qWait(600);
+        QCOMPARE(run({"daemon","stop"},directory.path()).code,0);
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(directory.filePath("cli-tasks.lock")),5000);
         auto interrupted = run({"task","show",taskId},directory.path());
         QCOMPARE(interrupted.code,0); QCOMPARE(interrupted.json["data"].toObject()["state"].toString(),QString("interrupted"));
         endpoint.slowGet = false;
         endpoint.invalidRange = invalidReply;
         QCOMPARE(run({"task","resume",taskId},directory.path()).code,0);
         if (invalidReply) {
-            QTRY_COMPARE_WITH_TIMEOUT(run({"task","show",taskId},directory.path()).json["data"].toObject()["state"].toString(),
-                                      QString("failed"),5000);
+            // A comparison macro re-evaluates its argument, launching another CLI process.
+            QVERIFY(QTest::qWaitFor([&] {
+                const auto status = run({"task","show",taskId},directory.path());
+                return status.code == 0 && status.json["data"].toObject()["state"] == "failed";
+            },5000));
             QVERIFY(!QFileInfo::exists(directory.filePath("background.txt")));
             endpoint.invalidRange = false;
             QCOMPARE(run({"task","retry",taskId},directory.path()).code,0);

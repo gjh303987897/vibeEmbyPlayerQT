@@ -1128,7 +1128,7 @@ std::expected<std::vector<ServiceCard>, QString> SessionRepository::loadServiceC
     }
 
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral(
+    if (!query.prepare(QStringLiteral(
             "SELECT s.id, s.name, "
             "CASE WHEN s.service_type = 'IPTV' AND p.imported_path <> '' THEN p.imported_path ELSE s.base_url END, "
             "s.username, s.service_type, s.trust_self_signed, "
@@ -1137,7 +1137,9 @@ std::expected<std::vector<ServiceCard>, QString> SessionRepository::loadServiceC
             "LEFT JOIN sessions sess ON sess.server_id = s.id AND sess.username = s.username "
             "LEFT JOIN iptv_playlists p ON p.service_id = s.id "
             "WHERE s.enabled = 1 AND (:include_private = 1 OR s.private_mode = 0) "
-            "ORDER BY s.sort_order ASC, s.last_used_at DESC"));
+            "ORDER BY s.sort_order ASC, s.last_used_at DESC"))) {
+        return std::unexpected(sqlError(query));
+    }
     query.bindValue(QStringLiteral(":include_private"), privacyMode ? 1 : 0);
     if (!query.exec()) {
         return std::unexpected(sqlError(query));

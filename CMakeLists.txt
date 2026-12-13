@@ -476,7 +476,11 @@ endif()
 set(VIBEPLAYER_DEPLOY_OPTIONS NO_TRANSLATIONS)
 if(APPLE)
     list(APPEND VIBEPLAYER_DEPLOY_OPTIONS DEPLOY_TOOL_OPTIONS
-        "-executable=\${QT_DEPLOY_PREFIX}/vibePlayerQT.app/Contents/MacOS/$<TARGET_FILE_NAME:vibePlayerCLI>")
+        "-executable=\${QT_DEPLOY_PREFIX}/vibePlayerQT.app/Contents/MacOS/$<TARGET_FILE_NAME:vibePlayerCLI>"
+        "-executable=\${QT_DEPLOY_PREFIX}/vibePlayerQT.app/Contents/MacOS/$<TARGET_FILE_NAME:vibePlayerPlayback>")
+    if(MPV_ROOT)
+        list(APPEND VIBEPLAYER_DEPLOY_OPTIONS "-libpath=${MPV_ROOT}/lib")
+    endif()
 endif()
 if(UNIX AND NOT APPLE)
     list(APPEND VIBEPLAYER_DEPLOY_OPTIONS
@@ -614,6 +618,11 @@ if(BUILD_TESTING)
     set_tests_properties(cli cli_integration PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     set_tests_properties(cli_integration PROPERTIES TIMEOUT 240)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # The schedule and playback hosts both construct QGuiApplication.
+        set_tests_properties(cli_integration PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>")
+    endif()
 
     add_executable(file_dialog_controller_test
         tests/FileDialogControllerTest.cpp

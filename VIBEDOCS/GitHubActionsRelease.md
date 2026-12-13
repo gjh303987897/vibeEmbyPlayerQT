@@ -38,10 +38,22 @@ recorded because both broke the matrix:
   out of the retention window and `ctest` failed once the build got past the link errors.
 
 For failed jobs, the workflow extracts Qt test names and source locations from
-`build/*-results.txt`. These reports collect output that CTest cannot see on stdout.
+`build/*-results.txt`. Only locations following a failure or fatal message are
+reported because Qt also records locations for skipped tests.
 `app_viewmodel_state` has a 180-second limit for its delayed network fixtures and
 software-rendered UI checks. The audit test uses a scoped `std::thread` join so the
 completion signal also works with Apple libc++ builds lacking `std::jthread`.
+
+The Linux `cli_integration` test passes the Qt offscreen platform and plugin
+directory to its detached playback and scheduling hosts. Both hosts create a
+`QGuiApplication` even when their windows are hidden.
+
+`tests/LocalTlsTestHelpers.h` binds the HTTPS fixtures to a loopback address
+returned for `localhost`, the DNS name in the test certificates. On macOS the
+fixtures prefer Qt's OpenSSL backend when available for their PEM keys.
+The WebDAV HTTP fixtures use the IPv4 address of their listeners directly.
+The UI heartbeat checks wait for timer events while a worker gate or database
+lock holds the operation open.
 
 Ubuntu 24.04 uses FFmpeg 6.1.1. Both `cli_integration` and `encrypted_hls_restorer`
 exercise stream copy with this version, which can omit the `frame` progress key.
@@ -140,16 +152,26 @@ runtime license.
 
 Windows CI configures CMake with `clang-cl` and `lld-link`, matching the local `scripts/configure-clang.cmd` flow while still using the MSVC-compatible Qt package.
 
-macOS CI passes `brew --prefix mpv` as `MPV_ROOT`. CMake requires both
+Apple Silicon CI uses Homebrew's `mpv` and `openssl@3` prefixes. Intel CI uses
+`scripts/build-macos-intel-mpv.sh` because the Intel runner otherwise spends
+the job budget compiling Homebrew dependencies. The script verifies SHA-256
+digests for micromamba and the mpv 0.42.0 source archive. It resolves binary
+dependencies from conda-forge in a temporary prefix and builds libmpv with
+Cocoa and OpenGL enabled. FFmpeg 7 is selected for compatibility with the
+unpatched mpv source. Only Ninja and FFmpeg are added to the job PATH.
+
+Both jobs set `MPV_ROOT` and `OPENSSL_ROOT_DIR`. CMake requires both
 `include/mpv/client.h` and the library under `lib` in that prefix and shares
 them through `MPV::MPV` across the desktop, playback helper and test targets.
 Linux and macOS builds without an explicit prefix use `pkg-config`.
-The macOS jobs also install Homebrew `openssl@3`, pass its stable opt prefix to
-CMake as `OPENSSL_ROOT_DIR`, and link `OpenSSL::Crypto`. This keeps both test
+The builds link `OpenSSL::Crypto`. This keeps both test
 executables and the deployed application away from Apple's private libcrypto
 compatibility shim, which aborts direct loads on Apple Silicon.
 
-macOS relies on Qt's generated deployment script to copy `libmpv` and its non-system dependencies into `vibePlayerQT.app/Contents/Frameworks`. ZIP and DMG artifacts are currently unsigned. Apple Developer ID signing and notarization must be added before treating the DMG as a signed public distribution.
+Qt's deployment script checks the desktop, CLI and playback executables and
+searches `MPV_ROOT/lib` for libraries to copy into `vibePlayerQT.app/Contents/Frameworks`.
+Package validation rejects absolute links to Homebrew and the temporary Intel prefix.
+ZIP and DMG artifacts are currently unsigned. Apple Developer ID signing and notarization must be added before treating the DMG as a signed public distribution.
 
 Linux sets install RPATH to `$ORIGIN/../lib` so the installed executable can load libraries deployed beside it.
 

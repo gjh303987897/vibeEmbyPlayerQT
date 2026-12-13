@@ -40,6 +40,7 @@ tests/*
 !tests/TsslBackupServiceTest.cpp
 !tests/TsslBackupArchiveTest.cpp
 !tests/AuditRegressionTest.cpp
+!tests/LocalTlsTestHelpers.h
 !tests/SessionCredentialsTest.cpp
 !tests/QmlUtilityTest.cpp
 !tests/AppViewModelStateTest.cpp

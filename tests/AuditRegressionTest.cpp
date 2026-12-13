@@ -1,4 +1,5 @@
 #include "database/SessionRepository.h"
+#include "LocalTlsTestHelpers.h"
 #include "database/SqlTransaction.h"
 #include "database/SessionTokenCipher.h"
 #include "services/backup/TsslBackupService.h"
@@ -84,6 +85,7 @@ public:
         });
     }
     QUrl url() const { return QUrl(QStringLiteral("http://localhost:%1/").arg(serverPort())); }
+    QUrl ipv4Url() const { return QUrl(QStringLiteral("http://127.0.0.1:%1/").arg(serverPort())); }
     static void respond(QTcpSocket* socket, QByteArray body, QByteArray status = "200 OK", QByteArray headers = {})
     {
         socket->write("HTTP/1.1 " + status + "\r\nContent-Length: " + QByteArray::number(body.size()) +
@@ -166,15 +168,16 @@ private slots:
         };
         auto server = serverConfig();
         server.serviceType = ServiceType::WebDAV;
-        server.baseUrl = endpoint.url().toString();
+        const auto base = endpoint.ipv4Url();
+        server.baseUrl = base.toString();
         TransferManager manager;
         QSignalSpy writes(&manager, &TransferManager::remoteWriteCompleted);
         QSignalSpy finished(&manager, &TransferManager::taskFinished);
-        const auto upload = endpoint.url().resolved(QUrl("uploaded.bin"));
+        const auto upload = base.resolved(QUrl("uploaded.bin"));
         manager.enqueueUpload(server, {}, source, upload, QFileInfo(source).size());
-        manager.enqueueDownload(server, {}, endpoint.url().resolved(QUrl("download.bin")),
+        manager.enqueueDownload(server, {}, base.resolved(QUrl("download.bin")),
                                 temporary.filePath("downloaded.bin"), -1);
-        manager.enqueueCreateDirectory(server, {}, endpoint.url().resolved(QUrl("folder/")));
+        manager.enqueueCreateDirectory(server, {}, base.resolved(QUrl("folder/")));
         QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 3, 5000);
         QCOMPARE(writes.size(), 1);
         QCOMPARE(writes.front()[0].toString(), server.id);
@@ -207,7 +210,7 @@ private slots:
         endpoint.key = QSslKey(readFile(QDir(fixtureDirectory).filePath("test-key.pem")), QSsl::Rsa);
         QVERIFY(!endpoint.certificate.isNull());
         QVERIFY(!endpoint.key.isNull());
-        QVERIFY(endpoint.listen(QHostAddress::LocalHost, 0));
+        QVERIFY(LocalTlsTest::listen(endpoint));
         auto server = serverConfig();
         server.username.clear();
         server.trustSelfSignedCertificate = trustSelfSigned;
@@ -254,7 +257,7 @@ private slots:
         endpoint.responseBody = "<D:multistatus xmlns:D=\"DAV:\"><D:response><D:href>/dav/video.mp4</D:href>"
             "<D:propstat><D:prop><D:displayname>video.mp4</D:displayname><D:resourcetype/>"
             "</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>";
-        QVERIFY(endpoint.listen(QHostAddress::LocalHost, 0));
+        QVERIFY(LocalTlsTest::listen(endpoint));
         auto server = serverConfig();
         server.serviceType = ServiceType::WebDAV;
         server.baseUrl = QString("https://localhost:%1/dav/").arg(endpoint.serverPort());
@@ -537,6 +540,7 @@ private slots:
     void initTestCase()
     {
         QVERIFY(m_settings.isValid());
+        LocalTlsTest::configureBackend();
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settings.path());
     }
@@ -774,11 +778,11 @@ private slots:
         };
         WebDavClient client;
         std::optional<WebDavListResult> result;
-        client.listDirectory(serverConfig(), {}, endpoint.url(), [&](auto value) { result = std::move(value); });
+        client.listDirectory(serverConfig(), {}, endpoint.ipv4Url(), [&](auto value) { result = std::move(value); });
         QTRY_VERIFY(result.has_value()); QVERIFY(!*result);
         QCOMPARE(result->error().kind, NetworkErrorKind::Parse);
         std::optional<WebDavItemResult> stat;
-        client.statItem(serverConfig(), {}, endpoint.url(), [&](auto value) { stat = std::move(value); });
+        client.statItem(serverConfig(), {}, endpoint.ipv4Url(), [&](auto value) { stat = std::move(value); });
         QTRY_VERIFY(stat.has_value()); QVERIFY(!*stat);
         QCOMPARE(stat->error().kind, NetworkErrorKind::Parse);
     }
@@ -788,7 +792,7 @@ private slots:
         endpoint.handler = [](QTcpSocket* socket, const QByteArray&) { Endpoint::respond(socket, "{\"Items\":[]}"); };
         QTemporaryDir directory;
         SessionRepository repository(uniqueId(), directory.filePath("db.sqlite")); QVERIFY(repository.initialize());
-        auto server = serverConfig(); server.baseUrl = endpoint.url().toString();
+        auto server = serverConfig(); server.baseUrl = endpoint.ipv4Url().toString();
         QVERIFY(repository.saveSession(UserSession {.server = server, .userId = "user", .username = "test", .accessToken = "fake", .createdAt = QDateTime::currentDateTimeUtc()}));
         NetworkClient network; EmbyClient client(network);
         ScheduledPlaybackManager manager(client, repository);

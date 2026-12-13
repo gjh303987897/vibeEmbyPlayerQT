@@ -7,6 +7,7 @@
 #include "services/credentials/CredentialStore.h"
 #include "services/management/WorkflowSettings.h"
 #include "NativeFileDialogTestHelpers.h"
+#include "LocalTlsTestHelpers.h"
 #include <QApplication>
 #include <QFile>
 #include <QFileDialog>
@@ -337,6 +338,7 @@ private slots:
     void initTestCase()
     {
         QVERIFY(m_settingsDirectory.isValid());
+        LocalTlsTest::configureBackend();
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDirectory.path());
         qmlRegisterType<MpvVideoItem>("VibePlayer", 1, 0, "MpvVideoItem");
@@ -838,7 +840,7 @@ private slots:
         QVERIFY(!endpoint.privateKey.isNull());
         trustedTls.addCaCertificate(endpoint.certificate);
         QSslConfiguration::setDefaultConfiguration(trustedTls);
-        QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+        QVERIFY(LocalTlsTest::listen(endpoint));
 
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -1255,8 +1257,7 @@ private slots:
             QVERIFY(vm.tsslBackupRunning()); // Busy until the worker has observed cancellation.
             QVERIFY(!vm.tsslBackupCancelable());
             vm.backupTsslToConfiguredTarget();
-            QTest::qWait(35);
-            QVERIFY(heartbeats >= 2);
+            QTRY_VERIFY_WITH_TIMEOUT(heartbeats >= 2, 1000);
             QVERIFY(vm.tsslBackupRunning());
             gate.release();
             QTRY_VERIFY(!vm.tsslBackupRunning());
@@ -1452,8 +1453,7 @@ private slots:
             QTimer timer;
             connect(&timer, &QTimer::timeout, [&] { ++heartbeats; });
             timer.start(10);
-            QTest::qWait(120);
-            QVERIFY(heartbeats >= 3);
+            QTRY_VERIFY_WITH_TIMEOUT(heartbeats >= 3, 1000);
             QVERIFY(vm.loading());
             if (replaceEditor) {
                 vm.beginAddServiceCard();
@@ -1780,7 +1780,7 @@ private slots:
         DirectoryEndpoint endpoint;
         QVERIFY(endpoint.listen(QHostAddress::LocalHost, 0));
         auto service = card("refresh-test");
-        service.server.baseUrl = QString("http://localhost:%1/").arg(endpoint.serverPort());
+        service.server.baseUrl = QString("http://127.0.0.1:%1/").arg(endpoint.serverPort());
         AppViewModel vm(nullptr, temporary.filePath("cards.db"));
         vm.services()->setCards({service});
         vm.editServiceCard(0);

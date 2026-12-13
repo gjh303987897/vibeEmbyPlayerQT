@@ -78,8 +78,11 @@ Cli::Result Cli::rpc(const QString& kind, const QString& profile, const QJsonObj
     QElapsedTimer timer; timer.start();
     while (!response.contains('\n') && timer.elapsed() < 60000) {
         if (CliConsole::pollCancellation()) return failure(ExitCode::Canceled,"Canceled");
-        if (socket.bytesAvailable() || socket.waitForReadyRead(100)) response += socket.readAll();
-        else if (socket.state() == QLocalSocket::UnconnectedState) break;
+        if (!socket.bytesAvailable() && socket.state() == QLocalSocket::ConnectedState)
+            socket.waitForReadyRead(100);
+        // A final reply and peer disconnect can arrive in the same wait.
+        if (socket.bytesAvailable()) response += socket.readAll();
+        if (socket.state() == QLocalSocket::UnconnectedState) break;
         if (response.size() > 4 * 1024 * 1024) return failure(ExitCode::Failed,"Host response is too large");
     }
     QJsonParseError error;
@@ -110,7 +113,10 @@ void Cli::serveRequests(QLocalServer& server, std::function<Result(const QJsonOb
                 if (guard) {
                     guard->write(QJsonDocument(resultObject(result)).toJson(QJsonDocument::Compact) + '\n');
                     guard->flush();
-                    guard->disconnectFromServer();
+                    // The worker can exit as soon as cancellation unwinds its event loop.
+                    if (guard && document.object().value("action") == "daemon stop" && guard->bytesToWrite() > 0)
+                        guard->waitForBytesWritten(2000);
+                    if (guard) guard->disconnectFromServer();
                 }
             };
             QObject::connect(socket,&QLocalSocket::readyRead,socket,read);
