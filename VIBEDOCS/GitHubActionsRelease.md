@@ -66,9 +66,11 @@ contention with a 250 ms timeout on its isolated reader.
 HTTP fixtures use explicit IPv4 addresses or bind to the resolved loopback for localhost URLs, including S3 backups.
 The UI heartbeat checks wait for timer events while a worker gate or database
 lock holds the operation open. The service card test releases the writer lock after
-ten timer events. The WebDAV test queues navigation on upload completion and
-checks that the pending refresh is discarded. A separate three-file burst checks
-that the directory refresh runs once.
+ten timer events. The WebDAV test temporarily extends the refresh interval on
+its own ViewModel while serial PUTs complete. It checks that the uploads armed
+the timer, navigates away in the navigation case, then restores the normal
+200 ms interval. Both cases observe one timeout. The three-file burst must
+produce exactly one additional PROPFIND and navigation must produce none.
 
 Ubuntu 24.04 uses FFmpeg 6.1.1. Both `cli_integration` and `encrypted_hls_restorer`
 exercise stream copy with this version, which can omit the `frame` progress key.

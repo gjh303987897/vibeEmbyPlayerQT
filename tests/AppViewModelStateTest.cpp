@@ -1802,25 +1802,32 @@ private slots:
         vm.refreshWebDavDirectory();
         QTRY_VERIFY(vm.currentView() == "webdav" && !vm.loading());
         QCOMPARE(endpoint.lists, 2);
-        if (leavePage) {
-            // Queue navigation after remoteWriteCompleted arms the refresh timer.
-            // Polling the upload count first can miss the entire debounce interval.
-            connect(&vm, &AppViewModel::transferTasksChanged, &vm, [&vm] {
-                if (vm.completedTransferCount() == 1)
-                    QTimer::singleShot(0, &vm, &AppViewModel::openSettings);
-            });
-        }
+        // PUTs run serially. Keep them in one debounce window even when the
+        // runner takes longer than the normal interval to start the next PUT.
+        auto* refresh = vm.findChild<QTimer*>("webDavRefreshTimer");
+        QVERIFY(refresh);
+        QVERIFY(refresh->isSingleShot());
+        QVERIFY(!refresh->isActive());
+        const int interval = refresh->interval();
+        QCOMPARE(interval, 200);
+        QSignalSpy refreshTimeouts(refresh, &QTimer::timeout);
+        refresh->setInterval(60'000);
         endpoint.allowUploads = true;
         QTRY_COMPARE(endpoint.uploads, uploadCount);
         QTRY_COMPARE(vm.activeTransferCount(), 0);
         QCOMPARE(vm.failedTransferCount(), 0);
-        if (leavePage) {
-            QTRY_COMPARE(vm.currentView(), QString("settings"));
-        } else {
+        QCOMPARE(vm.completedTransferCount(), uploadCount);
+        QVERIFY(refresh->isActive());
+        QCOMPARE(endpoint.lists, 2);
+        if (leavePage) vm.openSettings();
+        // Changing the interval restarts the timer armed by the actual upload.
+        refresh->setInterval(interval);
+        QTRY_COMPARE(refreshTimeouts.size(), 1);
+        if (!leavePage) {
             QTRY_COMPARE(endpoint.lists, 3);
         }
-        // Observe a further debounce interval to catch duplicate or stale refreshes.
-        QTest::qWait(400);
+        QTest::qWait(interval * 2);
+        QCOMPARE(refreshTimeouts.size(), 1);
         QCOMPARE(endpoint.lists, leavePage ? 2 : 3);
         QCOMPARE(vm.currentView(), QString(leavePage ? "settings" : "webdav"));
         QVERIFY(!vm.hasError());

@@ -2513,6 +2513,8 @@ AppViewModel::AppViewModel(QObject* parent, QString databasePath)
             emit m3u8sPackagingChanged();
         }
     });
+    m_webDavRefreshTimer.setParent(this);
+    m_webDavRefreshTimer.setObjectName(QStringLiteral("webDavRefreshTimer"));
     m_webDavRefreshTimer.setSingleShot(true);
     m_webDavRefreshTimer.setInterval(200);
     connect(&m_webDavRefreshTimer, &QTimer::timeout, this, [this]() {
