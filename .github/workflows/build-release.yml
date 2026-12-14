@@ -371,6 +371,16 @@ jobs:
           app="$PACKAGE_DIR/vibePlayerQT.app"
           test -x "$app/Contents/MacOS/vibePlayerQT"
           test -x "$app/Contents/MacOS/vibePlayerQT-cli"
+          test -x "$app/Contents/MacOS/vibePlayerPlayback"
+          test -f "$app/Contents/Frameworks/libcrypto.3.dylib" || {
+            echo "Missing bundled OpenSSL 3 crypto library"
+            otool -L "$app/Contents/MacOS/vibePlayerQT-cli"
+            exit 1
+          }
+          if otool -l "$app/Contents/MacOS/vibePlayerQT" | grep -F 'path ' | grep -F '/intel-mpv/deps/'; then
+            echo "Intel dependency search path survived deployment"
+            exit 1
+          fi
           "$app/Contents/MacOS/vibePlayerQT-cli" --version
           "$app/Contents/MacOS/vibePlayerQT-cli" list --json --data-dir "$RUNNER_TEMP/cli-empty-profile"
           test -f "$app/Contents/Resources/app_icon.icns"

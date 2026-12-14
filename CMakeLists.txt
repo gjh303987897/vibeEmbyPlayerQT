@@ -475,9 +475,16 @@ endif()
 
 set(VIBEPLAYER_DEPLOY_OPTIONS NO_TRANSLATIONS)
 if(APPLE)
+    # macdeployqt runs from the install prefix and resolves @rpath imports for
+    # every executable using the main bundle's LC_RPATH entries.
+    set_property(TARGET vibePlayerQT APPEND PROPERTY INSTALL_RPATH "@executable_path/../Frameworks")
+    if(MPV_ROOT AND IS_DIRECTORY "${MPV_ROOT}/conda-meta")
+        # Qt replaces the staging search path after copying the conda dylibs.
+        set_property(TARGET vibePlayerQT APPEND PROPERTY INSTALL_RPATH "${MPV_ROOT}/lib")
+    endif()
     list(APPEND VIBEPLAYER_DEPLOY_OPTIONS DEPLOY_TOOL_OPTIONS
-        "-executable=\${QT_DEPLOY_PREFIX}/vibePlayerQT.app/Contents/MacOS/$<TARGET_FILE_NAME:vibePlayerCLI>"
-        "-executable=\${QT_DEPLOY_PREFIX}/vibePlayerQT.app/Contents/MacOS/$<TARGET_FILE_NAME:vibePlayerPlayback>")
+        "-executable=vibePlayerQT.app/Contents/MacOS/$<TARGET_FILE_NAME:vibePlayerCLI>"
+        "-executable=vibePlayerQT.app/Contents/MacOS/$<TARGET_FILE_NAME:vibePlayerPlayback>")
     if(MPV_ROOT)
         list(APPEND VIBEPLAYER_DEPLOY_OPTIONS "-libpath=${MPV_ROOT}/lib")
     endif()

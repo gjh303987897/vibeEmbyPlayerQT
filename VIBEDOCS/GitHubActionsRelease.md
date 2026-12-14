@@ -237,8 +237,13 @@ Flatpak supports `flatpak run --command=vibePlayerQT-cli io.github.gjh303987897.
 
 The build runs the shared CLI unit and integration tests. Installed packages run
 the version and an isolated JSON list smoke check before packaging. The macOS
-deployment step includes the additional executable for library path rewriting.
-The bundle also installs vibePlayerPlayback, the independent CLI playback host;
+deployment step passes both helper paths relative to the install prefix, the
+working directory of `macdeployqt`. For the Intel conda environment the main
+executable supplies the staging library directory via `LC_RPATH` so Qt can
+resolve `@rpath/libcrypto.3.dylib` and other dependencies. CI checks that Qt
+removed this staging path, bundled OpenSSL 3 and installed both executables
+before running the CLI smoke test.
+The bundle also installs vibePlayerPlayback, the independent CLI playback host.
 Windows package validation requires its executable alongside .com, .exe and libmpv.
 See [CLI.md](CLI.md) for commands and [CliVerification.md](CliVerification.md)
 for the Windows verification scope; this local change did not trigger Actions.
