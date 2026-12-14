@@ -56,16 +56,21 @@ CliIpc 请求含 action/id 或 invocation，结果为 code/data/message，
 Windows 宿主启动关闭句柄继承并禁用 STARTF_USESTDHANDLES，
 避免后台进程占着父命令的重定向管道，导致 PowerShell 输出捕获一直等待。
 隐私校验前刷新 QSettings，已经运行的宿主也会立即拒绝旧 PIN。
-serveRequests 为任务和播放宿主共用的接收器：接入后同时检查已有数据，
-单次请求只处理一次，结果写完关闭连接。宿主先取得 QLockFile、
+任务、播放和定时宿主共用 `serveRequests`。接入时检查已有数据，
+每个请求只处理一次。宿主先取得 QLockFile、
 加载状态并安装处理器，随后才监听，避免首次请求早于准备完成。
+Windows 上，服务端立即断开命名管道会丢弃客户端尚未读取的响应。
+普通请求由客户端读完一行 JSON 后关闭连接，宿主在等待期间继续处理其他请求。
+若客户端 2 秒后仍持有连接，宿主异步清理该连接。
 `daemon stop` 写出响应后，宿主最多等待 2 秒，让客户端读完响应并主动断开连接。
 客户端在检测到断开时也会读取已缓冲的数据。宿主先关闭监听端点，再释放任务锁。重启测试等待任务锁文件消失，
 再查询持久化状态，每轮轮询只启动一次 CLI。
 锁文件为 cli-tasks.lock / cli-player.lock，长期宿主禁用时间过期判断；
 正常退出释放锁，进程意外退出后由 Qt 检测失效锁。
 
-测试验证暂停、退出、重启、Range、最终内容和 SQLite 无明文密码。
+重启测试分别检查 `task pause` 的响应和随后 `task show` 查询到的暂停状态，
+再验证退出、重启、Range、最终内容和 SQLite 无明文密码。
+Windows 管道断开行为见 [DisconnectNamedPipe](https://learn.microsoft.com/windows/win32/api/namedpipeapi/nf-namedpipeapi-disconnectnamedpipe)。
 依据：[用户 socket 权限](https://doc.qt.io/qt-6/qlocalserver.html#SocketOption-enum)、
 [HTTP Range](https://www.rfc-editor.org/rfc/rfc9110.html#section-14)、
 [QSaveFile](https://doc.qt.io/qt-6/qsavefile.html)。

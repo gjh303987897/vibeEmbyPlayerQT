@@ -374,8 +374,12 @@ private slots:
         QCOMPARE(submitted.code,0); taskId = submitted.json["data"].toObject()["id"].toString(); QVERIFY(!taskId.isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(std::ranges::any_of(endpoint.requests,[](const Request& request) { return request.method == "GET"; }),5000);
         QTest::qWait(200);
-        QCOMPARE(run({"task","pause",taskId},directory.path()).code,0);
-        QCOMPARE(run({"task","show",taskId},directory.path()).json["data"].toObject()["state"].toString(),QString("paused"));
+        const auto pause = run({"task","pause",taskId},directory.path());
+        QCOMPARE(pause.code,0);
+        QCOMPARE(pause.json["data"].toObject()["state"].toString(),QString("paused"));
+        const auto paused = run({"task","show",taskId},directory.path());
+        QVERIFY2(paused.code == 0, qPrintable(paused.json["error"].toObject()["message"].toString()));
+        QCOMPARE(paused.json["data"].toObject()["state"].toString(),QString("paused"));
         QCOMPARE(run({"daemon","stop"},directory.path()).code,0);
         QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(directory.filePath("cli-tasks.lock")),5000);
         auto interrupted = run({"task","show",taskId},directory.path());

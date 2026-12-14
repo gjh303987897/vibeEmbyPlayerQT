@@ -113,12 +113,19 @@ void Cli::serveRequests(QLocalServer& server, std::function<Result(const QJsonOb
                 if (guard) {
                     guard->write(QJsonDocument(resultObject(result)).toJson(QJsonDocument::Compact) + '\n');
                     guard->flush();
-                    // A completed Windows pipe write can still be unread when the worker exits.
-                    // The client closes its end after parsing the newline-delimited response.
-                    if (guard && document.object().value("action") == "daemon stop" &&
-                        guard->state() == QLocalSocket::ConnectedState) {
+                    if (!guard || guard->state() != QLocalSocket::ConnectedState) return;
+                    if (document.object().value("action") == "daemon stop") {
+                        // The worker can exit as soon as this handler returns.
                         guard->waitForDisconnected(2000);
                     }
+#ifdef Q_OS_WIN
+                    else {
+                        // DisconnectNamedPipe discards unread bytes. Let the client
+                        // close after reading the reply without blocking other RPCs.
+                        QTimer::singleShot(2000, guard.data(), &QLocalSocket::abort);
+                        return;
+                    }
+#endif
                     if (guard) guard->disconnectFromServer();
                 }
             };
