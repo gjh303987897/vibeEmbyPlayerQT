@@ -52,14 +52,20 @@ directory to its detached playback and scheduling hosts. Both hosts create a
 
 `tests/LocalTlsTestHelpers.h` binds the HTTPS fixtures to a loopback address
 returned for `localhost`, the DNS name in the test certificates. On macOS the
-fixtures prefer Qt's OpenSSL backend when available for their PEM keys.
+fixtures require Qt's OpenSSL backend to load their PEM keys. CTest prepends the
+library directory of `OpenSSL::Crypto` to `DYLD_LIBRARY_PATH` for `audit_regression`
+and `app_viewmodel_state`. This lets the Qt plugin locate both OpenSSL 3 libraries
+in Homebrew or conda. Initialization fails immediately if the backend cannot load.
 The audit fixture bypasses system proxy lookup and uses TLS 1.2 for the macOS
 ALPN server. Failure diagnostics include the certificate case and Qt backend.
 The SQLite lock test checks the configured 3000 ms timeout before exercising
 contention with a 250 ms timeout on its isolated reader.
 HTTP fixtures use explicit IPv4 addresses or bind to the resolved loopback for localhost URLs, including S3 backups.
 The UI heartbeat checks wait for timer events while a worker gate or database
-lock holds the operation open.
+lock holds the operation open. The service card test releases the writer lock after
+ten timer events. The WebDAV test queues navigation on upload completion and
+checks that the pending refresh is discarded. A separate three-file burst checks
+that the directory refresh runs once.
 
 Ubuntu 24.04 uses FFmpeg 6.1.1. Both `cli_integration` and `encrypted_hls_restorer`
 exercise stream copy with this version, which can omit the `frame` progress key.

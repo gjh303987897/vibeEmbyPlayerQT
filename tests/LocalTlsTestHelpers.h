@@ -16,12 +16,13 @@ inline bool listen(QTcpServer& server)
     return false;
 }
 
-inline void configureBackend()
+inline bool configureBackend()
 {
 #ifdef Q_OS_MACOS
-    // The test servers load a PEM key directly, outside the user's Keychain.
-    if (QSslSocket::availableBackends().contains(QStringLiteral("openssl")))
-        QSslSocket::setActiveBackend(QStringLiteral("openssl"));
+    // The test servers load PEM keys directly, outside the user's Keychain.
+    return QSslSocket::setActiveBackend(QStringLiteral("openssl")) && QSslSocket::supportsSsl();
+#else
+    return true;
 #endif
 }
 

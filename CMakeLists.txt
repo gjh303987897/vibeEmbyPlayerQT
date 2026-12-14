@@ -611,6 +611,10 @@ if(BUILD_TESTING)
     if(APPLE)
         # Budget for the full suite of network fixtures on hosted Mac runners.
         set_tests_properties(audit_regression PROPERTIES TIMEOUT 240)
+        # Qt's OpenSSL plugin loads libssl and libcrypto at runtime. On Apple
+        # Silicon the Homebrew prefix is outside Qt's default search paths.
+        set_property(TEST audit_regression app_viewmodel_state APPEND PROPERTY
+            ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:OpenSSL::Crypto>")
     endif()
     add_executable(iptv_multi_source_test tests/IptvMultiSourceTest.cpp)
     target_link_libraries(iptv_multi_source_test PRIVATE vibeCore Qt6::Test)

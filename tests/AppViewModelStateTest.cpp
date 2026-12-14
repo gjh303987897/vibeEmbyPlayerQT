@@ -338,7 +338,8 @@ private slots:
     void initTestCase()
     {
         QVERIFY(m_settingsDirectory.isValid());
-        LocalTlsTest::configureBackend();
+        QVERIFY2(LocalTlsTest::configureBackend(),
+                 "macOS TLS fixtures require Qt's OpenSSL backend and OpenSSL 3 runtime libraries");
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDirectory.path());
         qmlRegisterType<MpvVideoItem>("VibePlayer", 1, 0, "MpvVideoItem");
@@ -1788,7 +1789,8 @@ private slots:
         QTRY_VERIFY(vm.currentView() == "webdav" && !vm.loading());
         QCOMPARE(endpoint.lists, 1);
         QList<QUrl> files;
-        for (int i = 0; i < 3; ++i) {
+        const int uploadCount = leavePage ? 1 : 3;
+        for (int i = 0; i < uploadCount; ++i) {
             QFile file(temporary.filePath(QString("file-%1.txt").arg(i)));
             QVERIFY(file.open(QIODevice::WriteOnly));
             QCOMPARE(file.write("test"), qint64(4));
@@ -1800,11 +1802,20 @@ private slots:
         vm.refreshWebDavDirectory();
         QTRY_VERIFY(vm.currentView() == "webdav" && !vm.loading());
         QCOMPARE(endpoint.lists, 2);
-        endpoint.allowUploads = true;
-        QTRY_COMPARE(endpoint.uploads, 3);
-        QTRY_COMPARE(vm.activeTransferCount(), 0);
         if (leavePage) {
-            vm.openSettings();
+            // Queue navigation after remoteWriteCompleted arms the refresh timer.
+            // Polling the upload count first can miss the entire debounce interval.
+            connect(&vm, &AppViewModel::transferTasksChanged, &vm, [&vm] {
+                if (vm.completedTransferCount() == 1)
+                    QTimer::singleShot(0, &vm, &AppViewModel::openSettings);
+            });
+        }
+        endpoint.allowUploads = true;
+        QTRY_COMPARE(endpoint.uploads, uploadCount);
+        QTRY_COMPARE(vm.activeTransferCount(), 0);
+        QCOMPARE(vm.failedTransferCount(), 0);
+        if (leavePage) {
+            QTRY_COMPARE(vm.currentView(), QString("settings"));
         } else {
             QTRY_COMPARE(endpoint.lists, 3);
         }

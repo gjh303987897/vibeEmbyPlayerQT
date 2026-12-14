@@ -393,19 +393,22 @@ private slots:
         QElapsedTimer elapsed; elapsed.start();
         loader.refresh();
         QVERIFY(elapsed.elapsed() < 100);
-        QTimer::singleShot(50, &loader, [&] { loader.refresh(); loader.refresh(); });
-        QTimer::singleShot(200, &loader, [&] {
-            QVERIFY(lock.exec("COMMIT"));
-            server.name = "latest";
-            QVERIFY(repository.saveServer(server));
-            loader.refresh();
-        });
+        // Keep the writer lock until the event loop has actually delivered the ticks.
+        QTRY_VERIFY_WITH_TIMEOUT(heartbeats >= 2, 1000);
+        loader.refresh();
+        loader.refresh();
+        QTRY_VERIFY_WITH_TIMEOUT(heartbeats >= 10, 1500);
+        QCOMPARE(ready, 0);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QVERIFY(lock.exec("COMMIT"));
+        server.name = "latest";
+        QVERIFY(repository.saveServer(server));
+        loader.refresh();
         QTRY_VERIFY_WITH_TIMEOUT(ready == 1 || !error.isEmpty(), 5000);
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QCOMPARE(received.size(), size_t(2));
         QCOMPARE(received.front().server.name, QString("latest"));
         QVERIFY(received.back().server.privateMode);
-        QVERIFY(heartbeats >= 10);
         QTest::qWait(100);
         QCOMPARE(ready, 1);
     }
@@ -546,7 +549,8 @@ private slots:
         QVERIFY(m_settings.isValid());
         // All audit endpoints are local. Avoid system proxy discovery during TLS handshakes.
         QNetworkProxy::setApplicationProxy(QNetworkProxy::NoProxy);
-        LocalTlsTest::configureBackend();
+        QVERIFY2(LocalTlsTest::configureBackend(),
+                 "macOS TLS fixtures require Qt's OpenSSL backend and OpenSSL 3 runtime libraries");
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settings.path());
     }
