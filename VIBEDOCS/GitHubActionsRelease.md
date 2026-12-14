@@ -37,13 +37,13 @@ recorded because both broke the matrix:
 - History fixtures must not use calendar dates; see `GlobalPlaybackHistory.md`. They pruned themselves
   out of the retention window and `ctest` failed once the build got past the link errors.
 
-On failure the CTest step preserves its exit code and extracts Qt test names and source locations from
-`build/*-results.txt`. Only locations following a failure or fatal message are
-reported because Qt also records locations for skipped tests.
+On failure the CTest step preserves its exit code and annotates failed suites from
+`LastTestsFailed.log`. It extracts Qt test names and source locations from
+`build/*-results.txt` and CTest's `LastTest.log`. An interrupted audit also reports
+the last test entered. Annotations omit assertion values and raw diagnostics.
 `app_viewmodel_state` has a 180-second limit for its delayed network fixtures and
 software-rendered UI checks. The audit suite has a 240-second budget on macOS and 120 seconds elsewhere.
-If the process exits before Qt prints totals, CI reports the last test function
-entered from the verbose Qt log. The audit test uses a scoped `std::thread` join so the
+The audit test uses a scoped `std::thread` join so the
 completion signal also works with Apple libc++ builds lacking `std::jthread`.
 
 The Linux `cli_integration` test passes the Qt offscreen platform and plugin
@@ -52,10 +52,13 @@ directory to its detached playback and scheduling hosts. Both hosts create a
 
 `tests/LocalTlsTestHelpers.h` binds the HTTPS fixtures to a loopback address
 returned for `localhost`, the DNS name in the test certificates. On macOS the
-fixtures require Qt's OpenSSL backend to load their PEM keys. CTest prepends the
-library directory of `OpenSSL::Crypto` to `DYLD_LIBRARY_PATH` for `audit_regression`
-and `app_viewmodel_state`. This lets the Qt plugin locate both OpenSSL 3 libraries
-in Homebrew or conda. Initialization fails immediately if the backend cannot load.
+fixtures require Qt's OpenSSL backend to load their PEM keys. CMake creates
+`build/test-openssl` with links to `libcrypto.3.dylib` and `libssl.3.dylib` from
+the selected OpenSSL installation. CTest prepends this directory to
+`DYLD_LIBRARY_PATH` only for `audit_regression` and `app_viewmodel_state`.
+Exposing the entire Intel conda library directory overrides Apple's `libiconv.2.dylib`
+and leaves `libcups` with missing `iconv` symbols, causing a crash at `0xBAD4007`.
+Initialization fails immediately if the backend cannot load.
 The audit fixture bypasses system proxy lookup and uses TLS 1.2 for the macOS
 ALPN server. Failure diagnostics include the certificate case and Qt backend.
 The SQLite lock test checks the configured 3000 ms timeout before exercising

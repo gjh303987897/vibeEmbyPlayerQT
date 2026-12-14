@@ -611,10 +611,19 @@ if(BUILD_TESTING)
     if(APPLE)
         # Budget for the full suite of network fixtures on hosted Mac runners.
         set_tests_properties(audit_regression PROPERTIES TIMEOUT 240)
-        # Qt's OpenSSL plugin loads libssl and libcrypto at runtime. On Apple
-        # Silicon the Homebrew prefix is outside Qt's default search paths.
+        # Exposing the entire conda lib directory to dyld overrides Apple's
+        # libiconv and crashes libcups. Qt only needs the two OpenSSL dylibs.
+        get_filename_component(openssl_lib_dir "${OPENSSL_CRYPTO_LIBRARY}" DIRECTORY)
+        set(test_tls_dir "${CMAKE_CURRENT_BINARY_DIR}/test-openssl")
+        file(MAKE_DIRECTORY "${test_tls_dir}")
+        foreach(dylib IN ITEMS libcrypto.3.dylib libssl.3.dylib)
+            if(NOT EXISTS "${openssl_lib_dir}/${dylib}")
+                message(FATAL_ERROR "macOS TLS tests require ${openssl_lib_dir}/${dylib}")
+            endif()
+            file(CREATE_LINK "${openssl_lib_dir}/${dylib}" "${test_tls_dir}/${dylib}" SYMBOLIC)
+        endforeach()
         set_property(TEST audit_regression app_viewmodel_state APPEND PROPERTY
-            ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:OpenSSL::Crypto>")
+            ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=path_list_prepend:${test_tls_dir}")
     endif()
     add_executable(iptv_multi_source_test tests/IptvMultiSourceTest.cpp)
     target_link_libraries(iptv_multi_source_test PRIVATE vibeCore Qt6::Test)
