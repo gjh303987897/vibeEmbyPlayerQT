@@ -52,5 +52,7 @@ private:
 
     std::vector<WebDavItem> m_allItems;
     std::vector<WebDavItem> m_items;
+    QHash<QUrl, int> m_allEncryptedRows;
+    QHash<QUrl, int> m_visibleEncryptedRows;
     QString m_displayMode { QStringLiteral("default") };
 };

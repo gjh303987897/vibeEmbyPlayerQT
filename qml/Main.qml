@@ -12551,6 +12551,8 @@ ApplicationWindow {
         }
 
         function networkSpeedText(bytesPerSecond) {
+            if (appViewModel.encryptedRemoteSpeed >= 0)
+                bytesPerSecond = appViewModel.encryptedRemoteSpeed
             if (!Number.isFinite(bytesPerSecond) || bytesPerSecond < 0) {
                 return "--"
             }
@@ -16873,6 +16875,8 @@ ApplicationWindow {
                             identifierPreview: model.identifierPreview
                             sourceFileName: model.sourceFileName
                             m3u8sMetadataPending: model.m3u8sMetadataPending
+                            Component.onCompleted: if (encryptedHls) appViewModel.requestWebDavPreview(index)
+                            ListView.onReused: if (encryptedHls) appViewModel.requestWebDavPreview(index)
                             onActivated: appViewModel.openWebDavItem(index)
                             onDownloadRequested: appViewModel.downloadWebDavItem(index)
                             onExportTsslRequested: appViewModel.exportWebDavTssl(index)
@@ -16903,6 +16907,8 @@ ApplicationWindow {
                             identifierPreview: model.identifierPreview
                             sourceFileName: model.sourceFileName
                             m3u8sMetadataPending: model.m3u8sMetadataPending
+                            Component.onCompleted: if (encryptedHls) appViewModel.requestWebDavPreview(index)
+                            GridView.onReused: if (encryptedHls) appViewModel.requestWebDavPreview(index)
                             onActivated: appViewModel.openWebDavItem(index)
                             onDownloadRequested: appViewModel.downloadWebDavItem(index)
                             onExportTsslRequested: appViewModel.exportWebDavTssl(index)

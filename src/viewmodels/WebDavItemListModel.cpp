@@ -80,6 +80,11 @@ QHash<int, QByteArray> WebDavItemListModel::roleNames() const
 void WebDavItemListModel::setItems(std::vector<WebDavItem> items)
 {
     m_allItems = std::move(items);
+    m_allEncryptedRows.clear();
+    for (int row = 0; row < static_cast<int>(m_allItems.size()); ++row) {
+        const auto& item = m_allItems[static_cast<size_t>(row)];
+        if (item.encryptedHls) m_allEncryptedRows.insert(item.url, row);
+    }
     rebuildVisibleItems();
 }
 
@@ -138,6 +143,11 @@ void WebDavItemListModel::rebuildVisibleItems()
     } else {
         m_items = m_allItems;
     }
+    m_visibleEncryptedRows.clear();
+    for (int row = 0; row < rowCount(); ++row) {
+        const auto& item = m_items[static_cast<size_t>(row)];
+        if (item.encryptedHls) m_visibleEncryptedRows.insert(item.url, row);
+    }
     endResetModel();
     emit countChanged();
 }
@@ -151,20 +161,16 @@ void WebDavItemListModel::setM3u8sMetadata(const QUrl& url,
                                            QString identifierPreview,
                                            QString sourceFileName)
 {
-    for (auto& item : m_allItems) {
-        if (item.url == url) {
-            item.identifierPreview = identifierPreview;
-            item.sourceFileName = sourceFileName;
-            item.m3u8sMetadataResolved = true;
-            break;
-        }
-    }
+    const int original = m_allEncryptedRows.value(url, -1);
+    if (original < 0) return;
+    auto& source = m_allItems[static_cast<size_t>(original)];
+    source.identifierPreview = identifierPreview;
+    source.sourceFileName = sourceFileName;
+    source.m3u8sMetadataResolved = true;
 
-    for (int row = 0; row < rowCount(); ++row) {
+    const int row = m_visibleEncryptedRows.value(url, -1);
+    if (row >= 0) {
         auto& item = m_items[static_cast<size_t>(row)];
-        if (item.url != url) {
-            continue;
-        }
         item.identifierPreview = std::move(identifierPreview);
         item.sourceFileName = std::move(sourceFileName);
         item.m3u8sMetadataResolved = true;
@@ -173,7 +179,6 @@ void WebDavItemListModel::setM3u8sMetadata(const QUrl& url,
         // and the pending flag still has to drop so the loading indicator disappears.
         emit dataChanged(changedIndex, changedIndex,
                          { IdentifierPreviewRole, SourceFileNameRole, M3u8sMetadataPendingRole });
-        break;
     }
 }
 

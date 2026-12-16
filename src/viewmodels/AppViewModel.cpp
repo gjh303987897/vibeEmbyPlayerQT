@@ -4482,6 +4482,11 @@ bool AppViewModel::localEncryptedPlayback() const
     return m_playbackOrigin == PlaybackOrigin::Local && !m_encryptedHlsPlaybackSessionId.isEmpty();
 }
 
+qint64 AppViewModel::encryptedRemoteSpeed() const
+{
+    return m_encryptedHlsPlaybackProxy.remoteBytesPerSecond(m_encryptedHlsPlaybackSessionId);
+}
+
 double AppViewModel::currentPlaybackStartSeconds() const
 {
     return m_currentPlaybackStartSeconds;
@@ -7407,6 +7412,7 @@ void AppViewModel::openM3u8sManager()
 
 void AppViewModel::refreshTsslPackages()
 {
+    m_encryptedHlsPlaybackProxy.invalidatePreviewCache();
     const auto generation = ++m_tsslRefreshGeneration;
     // Any page still being parsed belongs to the previous listing.
     ++m_tsslPageRequestGeneration;
@@ -11580,6 +11586,7 @@ void AppViewModel::loadWebDavService(const ServiceCard& card, const QString& pas
 
 void AppViewModel::clearWebDavState()
 {
+    m_encryptedHlsPlaybackProxy.cancelPreviews();
     cancelWebDavUploadPreparation();
     resetWebDavFolderCreationState();
     if (!m_currentWebDavCard && m_webDavCurrentUrl.isEmpty() &&
@@ -11614,8 +11621,6 @@ void AppViewModel::loadWebDavDirectory(const QUrl& url)
     setLoading(true);
     m_webDavClient.listDirectory(server, password, directoryUrl, [this,
                                                                   directoryUrl,
-                                                                  server,
-                                                                  password,
                                                                   serverId,
                                                                   requestGeneration](WebDavListResult result) {
         if (requestGeneration != m_webDavDirectoryRequestGeneration ||
@@ -11627,18 +11632,7 @@ void AppViewModel::loadWebDavDirectory(const QUrl& url)
             setError(displayNetworkError(result.error()));
             return;
         }
-        std::vector<QUrl> encryptedManifestUrls;
-        QHash<QUrl, QString> encryptedRevisions;
-        for (const auto& item : *result) {
-            if (item.encryptedHls) {
-                encryptedManifestUrls.push_back(item.url);
-                // Size + timestamp fingerprint: re-resolves metadata after
-                // the remote file changed and lets unchanged rows hit the
-                // proxy-side preview cache instead of re-downloading.
-                encryptedRevisions.insert(item.url,
-                                          QStringLiteral("%1|%2").arg(item.size).arg(item.lastModified));
-            }
-        }
+        m_encryptedHlsPlaybackProxy.cancelPreviews();
         m_webDavCurrentUrl = directoryUrl;
         m_webDavDirectoryItems = *result;
         m_webDavItems.setItems(std::move(*result));
@@ -11650,33 +11644,33 @@ void AppViewModel::loadWebDavDirectory(const QUrl& url)
             !m_webDavAudioPlaybackActive && !m_webDavAudioQueue.empty()) {
             startWebDavAudioPlayback();
         }
-        for (const auto& manifestUrl : encryptedManifestUrls) {
-            m_encryptedHlsPlaybackProxy.resolveIdentifierPreview(
-                server,
-                password,
-                manifestUrl,
-                encryptedRevisions.value(manifestUrl),
-                [this, requestGeneration, serverId, directoryUrl, manifestUrl](EncryptedHlsIdentifierPreviewResult preview) {
-                    if (requestGeneration != m_webDavDirectoryRequestGeneration ||
-                        !m_currentWebDavCard || m_currentWebDavCard->server.id != serverId ||
-                        m_webDavCurrentUrl != directoryUrl) {
-                        return;
-                    }
-                    if (!preview) {
-                        AppLogger::warning(QStringLiteral("encrypted-hls"),
-                                           QStringLiteral("Unable to read a WebDAV M3U8S identifier for %1: %2")
-                                               .arg(manifestUrl.toString(), preview.error()));
-                        // Still report the read as answered: an unreadable manifest leaves
-                        // both fields empty, but the row must stop showing a loading icon.
-                        m_webDavItems.setM3u8sMetadata(manifestUrl, QString {}, QString {});
-                        return;
-                    }
-                    m_webDavItems.setM3u8sMetadata(manifestUrl,
-                                                   std::move(preview->identifier),
-                                                   std::move(preview->sourceFileName));
-                });
-        }
     });
+}
+
+void AppViewModel::requestWebDavPreview(int row)
+{
+    if (!m_currentWebDavCard) return;
+    const auto item = m_webDavItems.itemAt(row);
+    if (!item || !item->encryptedHls || item->m3u8sMetadataResolved) return;
+
+    const auto& server = m_currentWebDavCard->server;
+    const auto revision = item->etag.isEmpty() && item->lastModified.isEmpty() ? QString {}
+        : item->etag + QLatin1Char('|') + item->lastModified;
+    m_encryptedHlsPlaybackProxy.resolveIdentifierPreview(
+        server, m_webDavPassword, item->url, revision,
+        [this, serverId = server.id, directory = m_webDavCurrentUrl, url = item->url](
+            EncryptedHlsIdentifierPreviewResult preview) {
+            if (!m_currentWebDavCard || m_currentWebDavCard->server.id != serverId ||
+                m_webDavCurrentUrl != directory) return;
+            if (!preview) {
+                AppLogger::warning(QStringLiteral("encrypted-hls"),
+                                   QStringLiteral("Unable to resolve WebDAV encrypted media metadata"));
+                m_webDavItems.setM3u8sMetadata(url, {}, {});
+                return;
+            }
+            m_webDavItems.setM3u8sMetadata(url, std::move(preview->identifier),
+                                          std::move(preview->sourceFileName));
+        }, item->size);
 }
 
 void AppViewModel::saveWebDavCredentials(const ServerConfig& server, const QString& password)
@@ -11983,6 +11977,9 @@ void AppViewModel::wireUsageSignals()
             &EncryptedHlsPlaybackProxy::networkTrafficSample,
             this,
             wireWebDavTraffic);
+    connect(&m_encryptedHlsPlaybackProxy, &EncryptedHlsPlaybackProxy::remoteSpeedChanged,
+            this, &AppViewModel::encryptedRemoteSpeedChanged);
+    connect(this, &AppViewModel::playbackChanged, this, &AppViewModel::encryptedRemoteSpeedChanged);
 }
 
 bool AppViewModel::accumulateUsage(const ServerConfig& server,

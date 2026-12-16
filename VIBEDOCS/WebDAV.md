@@ -17,38 +17,13 @@ for stopping audio playback.
 
 WebDAV also recognizes the single-file `.m3u8sp` TAR container. It remains one playable item; TAR members are never exposed as separate WebDAV entries. Playback requires byte-range responses (`206 Partial Content`) and a stable `ETag`; servers that return the whole object (`200`) are rejected for this format.
 
-WebDAV M3U8S entries expose a shortened identifier and, when a matching local
-TSSL v3 package is available, the authenticated original source filename.
-Settings persist two independent visibility switches for these fields. Both
-switches default to enabled; hiding either field affects presentation only and
-does not change manifest verification or playback behavior.
+列表和网格只为已创建或复用的条目请求元数据，范围包含视图的缓冲区。音频模式不批量探测加密视频。两个显示开关继续独立控制识别码和源文件名的可见性。模型按 URL 同时更新完整列表和过滤后的行，切换模式后仍保留结果。
 
-Listing previews must never download whole manifests: `.m3u8s` rows probe a
-16 KiB head Range window (`HlsManifestValidator::parseMetadataHead`) and
-`.m3u8sp` rows probe the leading 64 KiB container window, widen once to the
-TAR-declared index size if needed, then range-read just the manifest entry
-(SHA-256 verified). Windows that end ambiguously (a tag line cut at the edge)
-fall back to the historical full-manifest read, so servers without Range
-support behave identically to before. Real packaged manifests almost always
-exceed the 16 KiB window (fixed 4096-char identifier tag, base64 source-name
-tag, one line per segment); container previews therefore fetch only the head
-window for oversized entries, trim it back to the last complete line (a raw
-window edge can land mid multi-byte UTF-8 sequence in localized segment
-names), and skip the whole-entry SHA-256, which is only defined over the
-complete entry. Playback (`prepareStream`) still re-reads and verifies every
-byte, and both M3U8S tags always precede the segment list, so the trimmed
-head read stays correct. Regression coverage:
-`EncryptedHlsPlaybackProxyTest::containerPreviewSurvivesOversizedManifestWithUtf8Head`. Previews are queued with at most four
-concurrent requests and cached per URL + `size|lastModified` revision (5 min
-success; failures are never cached and transient ones are retried up to twice
-with 300/600 ms backoff while holding the queue slot, so one throttled or
-reset connection — sporadic 5xx/429, closed keep-alives — no longer blanks a
-row across refreshes). Deterministic errors (invalid container/manifest
-signatures) are classified as permanent and never retried; everything else
-is treated as transient. Re-entering a directory costs no traffic. The
-source filename for head-window previews resolves through
-`TsslStore::sourceFileNameByIdentifier()` because the window yields no root
-digest; the proxy keeps a lazily built index and rescans once on a miss.
+- 对于 `m3u8s_<64 位十六进制摘要>[_数字].m3u8sp`，后台按根清单摘要打开单个本地 TSSL。v4 包有效且长度匹配目录记录时，可直接返回短识别码和解密的源文件名，不额外请求远程文件。文件名和长度只能作为预览提示，同名等长替换可能显示旧信息。播放或导出 TSSL 时仍独立验证远端。
+- 文件改名、缺少长度或本地匹配失败时，按 [M3U8SP 容器读取流程](EncryptedHlsTarContainer.md) 读取索引和最多 16 KiB 清单头。截断时只解析完整行，避免截断 UTF-8 字符。完整清单检查 SHA-256。索引中的清单摘要可定位 TSSL，核对索引摘要、文件长度、识别码和加密文件名后才显示源文件名。没有匹配包时仅展示识别码。
+- 旧版 `.m3u8s` 先请求 16 KiB，服务器不支持 Range 或元数据不完整时回退到有大小限制的完整读取。按识别码查源文件名的请求共用一次后台 TSSL 索引构建，缺失项不会逐一触发全库扫描。
+- 预览最多并发四项，相同请求合并。成功结果按服务 ID、用户名、URL、大小、ETag 和修改时间在内存中保留五分钟，按最近使用顺序最多保留 4096 项。缺少 ETag 和修改时间时不缓存。TSSL 目录刷新会使索引与预览缓存失效。瞬时错误在 300 和 600 毫秒后重试，失败不缓存。替换目录或退出服务会取消旧预览，播放请求独立运行。
+
 See `bugFix/2026-07-13-16.05.00.md` for the bandwidth/GPU analysis this
 replaced (per-file full reads, 16 MiB index prefixes, unbounded concurrency).
 

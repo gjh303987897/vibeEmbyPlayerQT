@@ -32,6 +32,7 @@ namespace {
 constexpr qint64 requestTimeoutMs = 30000;
 constexpr qint64 maximumManifestBytes = 4 * 1024 * 1024;
 constexpr qint64 maximumEncryptedSegmentBytes = 512 * 1024 * 1024;
+constexpr qint64 prefetchBudgetBytes = 64 * 1024 * 1024;
 constexpr qint64 maximumResourceBytes = 128 * 1024 * 1024;
 constexpr qsizetype maximumRequestHeaderBytes = 64 * 1024;
 constexpr qint64 maximumSocketWriteBytes = 256 * 1024;
@@ -52,6 +53,61 @@ std::expected<HlsManifestValidator::HeadMetadata, QString> parseManifestMetadata
         return std::unexpected(QStringLiteral("Remote M3U8S manifest is empty"));
     }
     return HlsManifestValidator::parseMetadataHead(head);
+}
+
+template<class Work, class Done>
+void runBackground(QObject* owner, Work work, Done done)
+{
+    auto* watcher = new QFutureWatcher<std::invoke_result_t<Work>>(owner);
+    QObject::connect(watcher, &QFutureWatcherBase::finished, watcher,
+                     [watcher, done = std::move(done)]() mutable {
+        watcher->deleteLater();
+        done(watcher->future().takeResult());
+    });
+    watcher->setFuture(QtConcurrent::run(std::move(work)));
+}
+
+QString shortIdentifier(const QByteArray& identifier)
+{
+    return QString::fromLatin1(identifier.first(16)) + QStringLiteral("...") +
+           QString::fromLatin1(identifier.last(12));
+}
+
+std::optional<EncryptedHlsIdentifierPreview> localContainerPreview(
+    const TsslStore& store, const QByteArray& digest, qint64 length,
+    const QByteArray& indexHash = {}, const HlsManifestValidator::HeadMetadata* head = nullptr)
+{
+    auto lookup = store.packageForRootDigest(digest);
+    if (!lookup || !*lookup) return std::nullopt;
+    const auto& package = **lookup;
+    if (package.version != 4 || package.containerLength != length ||
+        (!indexHash.isEmpty() && package.containerIndexSha256 != indexHash) ||
+        (head && (package.identifier != head->identifier ||
+                  package.encryptedSourceFileName != head->encryptedSourceFileName))) return std::nullopt;
+    auto name = package.decryptedSourceFileName();
+    if (!name || !*name) return std::nullopt;
+    return EncryptedHlsIdentifierPreview { shortIdentifier(package.identifier), std::move(**name) };
+}
+
+// Use only validated playlist URIs registered in TSSL. TAR order is unrelated
+// to playback order. Never speculate across a playlist boundary.
+void recordSegmentOrder(QHash<QString, QString>& next, const TsslPackage& package,
+                        const QByteArray& manifest, const QString& path = {})
+{
+    const auto base = path.left(path.lastIndexOf('/') + 1);
+    QString previous;
+    for (const auto& raw : manifest.split('\n')) {
+        const auto line = raw.trimmed();
+        if (line.isEmpty() || line.startsWith('#')) continue;
+        const auto uri = QUrl::fromEncoded(line, QUrl::StrictMode);
+        const auto current = QDir::cleanPath(base + uri.path(QUrl::FullyDecoded));
+        if (!package.segmentKeys.contains(current)) {
+            previous.clear();
+            continue;
+        }
+        if (!previous.isEmpty() && previous != current) next.insert(previous, current);
+        previous = current;
+    }
 }
 
 QHash<QByteArray, QByteArray> parseHeaders(const QList<QByteArray>& lines)
@@ -350,6 +406,22 @@ EncryptedHlsPlaybackProxy::EncryptedHlsPlaybackProxy(TsslStore& store, QObject* 
     // signature is preserved for existing consumers.
     connect(&m_traffic, &NetworkTrafficCoalescer::flushed,
             this, &EncryptedHlsPlaybackProxy::networkTrafficSample);
+    connect(&m_rateTimer, &QTimer::timeout, this, [this] {
+        const auto ms = std::max<qint64>(1, m_rateInterval.restart());
+        bool changed = false;
+        for (auto& session : m_sessions) {
+            if (!session.received) continue;
+            const auto speed = std::exchange(*session.received, 0) * 1000 / ms;
+            if (std::exchange(session.bytesPerSecond, speed) != speed) changed = true;
+        }
+        if (changed) emit remoteSpeedChanged();
+    });
+}
+
+qint64 EncryptedHlsPlaybackProxy::remoteBytesPerSecond(const QString& sessionId) const
+{
+    const auto session = m_sessions.constFind(sessionId);
+    return session == m_sessions.cend() || !session->received ? -1 : session->bytesPerSecond;
 }
 
 void EncryptedHlsPlaybackProxy::cancelNetworkRequests()
@@ -366,42 +438,34 @@ void EncryptedHlsPlaybackProxy::prepareStream(const ServerConfig& server,
                                               std::function<void(EncryptedHlsPrepareResult)> callback)
 {
     if (rootManifestUrl.path(QUrl::FullyDecoded).endsWith(QStringLiteral(".m3u8sp"), Qt::CaseInsensitive)) {
-        constexpr qint64 indexPrefixBytes = 16 * 1024 * 1024 + 512;
-        fetchRemoteRange(server, password, rootManifestUrl, 0, indexPrefixBytes - 1,
-                         indexPrefixBytes, {},
-                         [this, server, password, rootManifestUrl, callback = std::move(callback)](std::expected<RemoteRangeResult, QString> prefix) mutable {
-            if (!prefix) { callback(std::unexpected(prefix.error())); return; }
-            if (prefix->etag.isEmpty()) {
-                callback(std::unexpected(QStringLiteral("Remote M3U8SP object has no stable ETag")));
-                return;
-            }
-            auto index = EncryptedHlsTarContainer::readIndexPrefix(prefix->bytes, prefix->totalLength);
-            if (!index) { callback(std::unexpected(index.error())); return; }
-            const auto* manifestEntry = index->entry(index->manifestPath);
-            if (!manifestEntry) { callback(std::unexpected(QStringLiteral("M3U8SP manifest entry is missing"))); return; }
-            const auto etag = prefix->etag;
-            fetchRemoteRange(server, password, rootManifestUrl, manifestEntry->dataOffset,
-                             manifestEntry->dataOffset + manifestEntry->size - 1,
-                             maximumManifestBytes, etag,
-                             [this, server, password, rootManifestUrl, index = std::move(*index), etag, callback = std::move(callback)](std::expected<RemoteRangeResult, QString> manifest) mutable {
-                if (!manifest) { callback(std::unexpected(manifest.error())); return; }
-                auto resolved = resolvePackageBytes(std::move(manifest->bytes), m_store);
+        fetchContainerMetadata(server, password, rootManifestUrl, std::nullopt,
+            [this, server, password, rootManifestUrl, callback = std::move(callback)](
+                std::expected<ContainerMetadata, QString> metadata) mutable {
+            if (!metadata) { callback(std::unexpected(metadata.error())); return; }
+            Session session {
+                .containerSource = true,
+                .server = server,
+                .password = password,
+                .remoteDirectoryUrl = remoteDirectoryFor(rootManifestUrl),
+                .localManifestName = localManifestNameFor(rootManifestUrl),
+                .remoteContainerUrl = rootManifestUrl,
+                .remoteContainerEtag = metadata->etag,
+                .containerIndex = std::move(*metadata->index),
+            };
+            runBackground(this, [store = m_store, manifest = std::move(metadata->manifest)]() mutable {
+                return resolvePackageBytes(std::move(manifest), store);
+            }, [this, session = std::move(session), callback = std::move(callback)](
+                   std::expected<ResolvedPackage, QString> resolved) mutable {
                 if (!resolved) { callback(std::unexpected(resolved.error())); return; }
+                const auto& index = *session.containerIndex;
                 if (resolved->package.version != 4 || resolved->package.containerIndexSha256 != index.sha256 ||
                     resolved->package.containerLength != index.containerLength) {
-                    callback(std::unexpected(QStringLiteral("M3U8SP container metadata does not match TSSL"))); return;
+                    callback(std::unexpected(QStringLiteral("M3U8SP container metadata does not match TSSL")));
+                    return;
                 }
-                Session session {
-                    .containerSource = true,
-                    .server = server,
-                    .password = password,
-                    .remoteDirectoryUrl = remoteDirectoryFor(rootManifestUrl),
-                    .localManifestName = localManifestNameFor(rootManifestUrl),
-                    .remoteContainerUrl = rootManifestUrl,
-                    .remoteContainerEtag = etag,
-                    .containerIndex = std::move(index),
-                };
-                finishPreparingStream(std::move(*resolved), std::move(session), QFileInfo(rootManifestUrl.path(QUrl::FullyDecoded)).fileName(), std::move(callback));
+                recordSegmentOrder(session.nextSegments, resolved->package, resolved->rootManifest);
+                const auto fallback = session.remoteContainerUrl.fileName();
+                finishPreparingStream(std::move(*resolved), std::move(session), fallback, std::move(callback));
             });
         });
         return;
@@ -531,6 +595,13 @@ void EncryptedHlsPlaybackProxy::finishPreparingStream(
     session.package = std::move(resolved.package);
     const auto localManifestName = session.localManifestName;
     const auto sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    if (session.containerSource && !session.localSource) {
+        session.received = std::make_shared<qint64>(0);
+        if (!m_rateTimer.isActive()) {
+            m_rateInterval.start();
+            m_rateTimer.start(1000);
+        }
+    }
     m_sessions.insert(sessionId, std::move(session));
 
     QUrl localUrl;
@@ -578,7 +649,6 @@ void EncryptedHlsPlaybackProxy::resolveRootDigest(const ServerConfig& server,
 namespace {
 constexpr int maximumConcurrentPreviewJobs = 4;
 constexpr int previewSuccessCacheMs = 5 * 60 * 1000;
-constexpr int previewCacheMaxEntries = 4096;
 // Preview probes fire as a bounded burst against servers that throttle
 // concurrency (rclone/Caddy/nginx limits, cloud-back ends returning
 // sporadic 5xx/429) and against keep-alive connections the server may have
@@ -615,30 +685,47 @@ bool isTransientPreviewError(const QString& error)
 }
 }
 
-void EncryptedHlsPlaybackProxy::resolveIdentifierPreview(
-    const ServerConfig& server,
-    const QString& password,
-    const QUrl& rootManifestUrl,
-    const QString& revision,
-    std::function<void(EncryptedHlsIdentifierPreviewResult)> callback)
+void EncryptedHlsPlaybackProxy::cancelPreviews()
 {
-    // Directory listings fire one preview per encrypted package; queue them
-    // with a small cap so a folder of hundreds does not open hundreds of
-    // parallel range reads, and serve repeats from the per-URL cache.
-    if (auto cached = cachedPreviewResult(rootManifestUrl, revision)) {
-        auto result = std::move(*cached);
-        QTimer::singleShot(0, this, [callback = std::move(callback), result = std::move(result)]() mutable {
-            callback(std::move(result));
-        });
-        return;
+    ++m_previewGeneration;
+    m_pendingPreviews.clear();
+    m_previewQueue.clear();
+    m_activePreviewJobs = 0;
+    for (auto* reply : m_manager.findChildren<QNetworkReply*>()) {
+        if (reply->property("listingPreview").toBool() && reply->isRunning()) reply->abort();
     }
-    m_previewQueue.push_back(PreviewJob {
-        .server = server,
-        .password = password,
-        .url = rootManifestUrl,
-        .revision = revision,
-        .callback = std::move(callback),
-    });
+}
+
+void EncryptedHlsPlaybackProxy::invalidatePreviewCache()
+{
+    ++m_storeGeneration;
+    m_previewCache.clear();
+    m_sourceFileNameIndex.reset();
+    // Keep pending rows alive across an import. Old scans restart against
+    // the updated store when they finish.
+}
+
+void EncryptedHlsPlaybackProxy::resolveIdentifierPreview(
+    const ServerConfig& server, const QString& password, const QUrl& url,
+    const QString& revision, PreviewCallback callback, qint64 listedLength)
+{
+    const auto key = QCryptographicHash::hash(
+        server.id.toUtf8() + '\0' + server.username.toUtf8() + '\0' + url.toEncoded() + '\0' +
+        QByteArray::number(listedLength) + '\0' + revision.toUtf8(), QCryptographicHash::Sha256);
+    if (!revision.isEmpty()) {
+        auto* cached = m_previewCache.object(key);
+        if (cached && cached->expiresAt > QDateTime::currentDateTimeUtc()) {
+            QTimer::singleShot(0, this, [this, generation = m_previewGeneration,
+                                        callback = std::move(callback), value = cached->value] {
+                if (generation == m_previewGeneration) callback(value);
+            });
+            return;
+        }
+    }
+    auto& waiters = m_pendingPreviews[key];
+    waiters.append(std::move(callback));
+    if (waiters.size() > 1) return;
+    m_previewQueue.push_back({ server, password, url, key, listedLength, m_previewGeneration, !revision.isEmpty() });
     startNextPreviewJobs();
 }
 
@@ -654,271 +741,222 @@ void EncryptedHlsPlaybackProxy::startNextPreviewJobs()
 
 void EncryptedHlsPlaybackProxy::runPreviewJob(PreviewJob job)
 {
-    const bool isContainer = job.url.path(QUrl::FullyDecoded).endsWith(QStringLiteral(".m3u8sp"), Qt::CaseInsensitive);
-    // Shared so a retry can re-dispatch the same job after its backoff.
-    auto jobPtr = std::make_shared<PreviewJob>(std::move(job));
-    auto finish = [this, jobPtr](EncryptedHlsIdentifierPreviewResult result) {
-        if (!result && jobPtr->attempt < maximumPreviewRetries && isTransientPreviewError(result.error())) {
-            // Hold the queue slot across the backoff so retrying jobs cannot
-            // stack up into a second burst against a throttling server.
-            const int delayMs = previewRetryBaseMs << jobPtr->attempt;
-            ++jobPtr->attempt;
-            QTimer::singleShot(delayMs, this, [this, jobPtr] {
-                runPreviewJob(std::move(*jobPtr));
-            });
+    if (job.generation != m_previewGeneration) return;
+    auto finish = [this, job, storeGeneration = m_storeGeneration](EncryptedHlsIdentifierPreviewResult result) mutable {
+        if (job.generation != m_previewGeneration) return;
+        if (storeGeneration != m_storeGeneration) {
+            runPreviewJob(std::move(job));
             return;
         }
-        cachePreviewResult(jobPtr->url, jobPtr->revision, result);
+        if (!result && job.attempt < maximumPreviewRetries && isTransientPreviewError(result.error())) {
+            const int delayMs = previewRetryBaseMs << job.attempt++;
+            QTimer::singleShot(delayMs, this, [this, job] { runPreviewJob(job); });
+            return;
+        }
+        if (result && job.cacheable) {
+            m_previewCache.insert(job.key, new PreviewCacheEntry {
+                QDateTime::currentDateTimeUtc().addMSecs(previewSuccessCacheMs), *result });
+        }
         --m_activePreviewJobs;
-        if (jobPtr->callback) {
-            jobPtr->callback(std::move(result));
+        const auto callbacks = m_pendingPreviews.take(job.key);
+        for (const auto& callback : callbacks) {
+            if (callback) callback(result);
         }
         startNextPreviewJobs();
     };
-    if (isContainer) {
-        resolvePreviewFromContainerHead(jobPtr->server, jobPtr->password, jobPtr->url, std::move(finish));
+    if (!job.url.fileName().endsWith(QStringLiteral(".m3u8sp"), Qt::CaseInsensitive)) {
+        resolvePreviewFromFullManifest(job, std::move(finish));
         return;
     }
-    resolvePreviewFromFullManifest(jobPtr->server, jobPtr->password, jobPtr->url, std::move(finish));
+    static const QRegularExpression standardName(
+        QStringLiteral(R"(\Am3u8s_([0-9a-f]{64})(?:_[1-9][0-9]*)?\.m3u8sp\z)"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto match = standardName.match(job.url.fileName());
+    if (job.listedLength > 0 && match.hasMatch() && job.attempt == 0) {
+        runBackground(this, [store = m_store, digest = QByteArray::fromHex(match.captured(1).toLatin1()),
+                             length = job.listedLength] {
+            return localContainerPreview(store, digest, length);
+        }, [this, job, finish](auto local) mutable {
+            if (job.generation != m_previewGeneration) return;
+            if (local) finish(std::move(*local));
+            else resolvePreviewFromContainerHead(job, std::move(finish));
+        });
+        return;
+    }
+    resolvePreviewFromContainerHead(job, std::move(finish));
 }
 
-std::optional<EncryptedHlsIdentifierPreviewResult> EncryptedHlsPlaybackProxy::cachedPreviewResult(
-    const QUrl& url, const QString& revision) const
+void EncryptedHlsPlaybackProxy::lookupLegacyName(QByteArray identifier, PreviewCallback done)
 {
-    if (revision.isEmpty()) {
-        return std::nullopt;
-    }
-    const auto entry = m_previewCache.constFind(url);
-    if (entry == m_previewCache.cend() || entry->first != revision) {
-        return std::nullopt;
-    }
-    if (QDateTime::currentDateTimeUtc() > entry->second.expiresAt) {
-        return std::nullopt;
-    }
-    if (entry->second.value) {
-        return EncryptedHlsIdentifierPreviewResult { *entry->second.value };
-    }
-    return std::nullopt;
-}
-
-void EncryptedHlsPlaybackProxy::cachePreviewResult(const QUrl& url,
-                                                   const QString& revision,
-                                                   const EncryptedHlsIdentifierPreviewResult& result)
-{
-    if (revision.isEmpty()) {
+    if (m_sourceFileNameIndex) {
+        done(EncryptedHlsIdentifierPreview { shortIdentifier(identifier), m_sourceFileNameIndex->value(identifier) });
         return;
     }
-    if (!result) {
-        // Never cache failures: one transient hiccup must not blank a row
-        // across refreshes. Dropping any stale entry makes the next listing
-        // read the file afresh.
-        m_previewCache.remove(url);
-        return;
-    }
-    if (m_previewCache.size() >= previewCacheMaxEntries) {
-        m_previewCache.clear();
-    }
-    m_previewCache.insert(url, {
-        revision,
-        PreviewCacheEntry {
-            .expiresAt = QDateTime::currentDateTimeUtc().addMSecs(previewSuccessCacheMs),
-            .value = std::optional<EncryptedHlsIdentifierPreview> { *result },
-        },
+    m_indexWaiters.append([this, identifier, done = std::move(done)] {
+        lookupLegacyName(identifier, done);
+    });
+    if (m_indexWaiters.size() != 1) return;
+    runBackground(this, [store = m_store] { return store.sourceFileNameByIdentifier(); },
+                  [this, generation = m_storeGeneration](auto index) {
+        if (generation == m_storeGeneration)
+            m_sourceFileNameIndex = index ? std::move(*index) : QHash<QByteArray, QString> {};
+        const auto waiters = std::exchange(m_indexWaiters, {});
+        for (const auto& waiter : waiters) waiter();
     });
 }
 
-const QHash<QByteArray, QString>& EncryptedHlsPlaybackProxy::sourceFileNameIndex(bool forceRefresh)
+void EncryptedHlsPlaybackProxy::resolvePreviewFromFullManifest(const PreviewJob& job, PreviewCallback done)
 {
-    if (!m_sourceFileNameIndex || forceRefresh) {
-        auto index = m_store.sourceFileNameByIdentifier();
-        m_sourceFileNameIndex = index ? std::move(*index) : QHash<QByteArray, QString> {};
-    }
-    return *m_sourceFileNameIndex;
-}
-
-void EncryptedHlsPlaybackProxy::resolvePreviewFromFullManifest(
-    const ServerConfig& server,
-    const QString& password,
-    const QUrl& rootManifestUrl,
-    std::function<void(EncryptedHlsIdentifierPreviewResult)> done)
-{
-    // The identifier and (for v3+) the source name sit within the first few
-    // KiB of a manifest, so probe a 16 KiB Range window first instead of
-    // streaming up to 4 MiB per listed file. Plain GET only when the server
-    // rejects ranged reads, and full content stays as last resort so preview
-    // behaves identically on servers without Range support.
-    fetchRemoteRange(server, password, rootManifestUrl, 0, m3u8sMetadataProbeBytes - 1,
+    auto* probe = fetchRemoteRange(job.server, job.password, job.url, 0, m3u8sMetadataProbeBytes - 1,
                      m3u8sMetadataProbeBytes, {},
-                     [this, server, password, rootManifestUrl, done = std::move(done)](
-                         std::expected<RemoteRangeResult, QString> head) mutable {
+                     [this, job, done](std::expected<RemoteRangeResult, QString> head) {
+        if (job.generation != m_previewGeneration) return;
         if (head) {
             if (auto metadata = parseManifestMetadataHead(head->bytes)) {
-                EncryptedHlsIdentifierPreview result {
-                    .identifier = QStringLiteral("%1...%2")
-                        .arg(QString::fromLatin1(metadata->identifier.first(16)),
-                             QString::fromLatin1(metadata->identifier.last(12))),
-                };
-                if (!metadata->encryptedSourceFileName.isEmpty()) {
-                    // The head window cannot yield a root digest, so the
-                    // source name resolves through the local TSSL store by
-                    // identifier; one rescan covers packages added since the
-                    // index was built.
-                    auto& index = sourceFileNameIndex();
-                    if (auto name = index.constFind(metadata->identifier); name != index.cend()) {
-                        result.sourceFileName = *name;
-                    } else {
-                        auto& refreshed = sourceFileNameIndex(true);
-                        if (auto retry = refreshed.constFind(metadata->identifier); retry != refreshed.cend()) {
-                            result.sourceFileName = *retry;
-                        }
-                    }
-                }
-                done(std::move(result));
+                if (metadata->encryptedSourceFileName.isEmpty())
+                    done(EncryptedHlsIdentifierPreview { shortIdentifier(metadata->identifier), {} });
+                else
+                    lookupLegacyName(metadata->identifier, done);
                 return;
             }
-            // Head rejected (odd layout, server trimmed the window, ...):
-            // fall back to the historical whole-manifest read.
         }
-        fetchRemoteBytes(server, password, rootManifestUrl, maximumManifestBytes, {},
-                         [this, done = std::move(done)](std::expected<QByteArray, QString> manifest) mutable {
-            if (!manifest) {
-                done(std::unexpected(manifest.error()));
-                return;
-            }
-            auto identifier = HlsManifestValidator::extractM3u8sIdentifier(*manifest);
-            if (!identifier) {
-                done(std::unexpected(identifier.error()));
-                return;
-            }
-            EncryptedHlsIdentifierPreview result {
-                .identifier = QStringLiteral("%1...%2")
-                    .arg(QString::fromLatin1(identifier->first(16)),
-                         QString::fromLatin1(identifier->last(12))),
-            };
-            if (auto resolved = resolvePackageBytes(std::move(*manifest), m_store); resolved) {
-                result.sourceFileName = std::move(resolved->sourceFileName);
-            }
-            done(std::move(result));
+        auto* full = fetchRemoteBytes(job.server, job.password, job.url, maximumManifestBytes, {},
+                         [this, job, done](std::expected<QByteArray, QString> manifest) {
+            if (job.generation != m_previewGeneration) return;
+            if (!manifest) { done(std::unexpected(manifest.error())); return; }
+            runBackground(this, [store = m_store, bytes = std::move(*manifest)]() mutable -> EncryptedHlsIdentifierPreviewResult {
+                auto identifier = HlsManifestValidator::extractM3u8sIdentifier(bytes);
+                if (!identifier) return std::unexpected(identifier.error());
+                EncryptedHlsIdentifierPreview result { shortIdentifier(*identifier), {} };
+                if (auto resolved = resolvePackageBytes(std::move(bytes), store))
+                    result.sourceFileName = std::move(resolved->sourceFileName);
+                return result;
+            }, done);
         });
+        if (full) full->setProperty("listingPreview", true);
+    });
+    if (probe) probe->setProperty("listingPreview", true);
+}
+
+void EncryptedHlsPlaybackProxy::resolvePreviewFromContainerHead(const PreviewJob& job, PreviewCallback done)
+{
+    fetchContainerMetadata(job.server, job.password, job.url, job.generation,
+        [this, done](std::expected<ContainerMetadata, QString> data) {
+        if (!data) { done(std::unexpected(data.error())); return; }
+        const auto& index = *data->index;
+        const auto digest = index.entry(index.manifestPath)->sha256;
+        runBackground(this, [store = m_store, head = std::move(data->manifest), digest,
+                             length = index.containerLength, hash = index.sha256]() -> EncryptedHlsIdentifierPreviewResult {
+            const auto metadata = parseManifestMetadataHead(head);
+            if (!metadata) return std::unexpected(metadata.error());
+            if (auto local = localContainerPreview(store, digest, length, hash, &*metadata)) return *local;
+            return EncryptedHlsIdentifierPreview { shortIdentifier(metadata->identifier), {} };
+        }, done);
     });
 }
 
-void EncryptedHlsPlaybackProxy::resolvePreviewFromContainerHead(
-    const ServerConfig& server,
-    const QString& password,
-    const QUrl& containerUrl,
-    std::function<void(EncryptedHlsIdentifierPreviewResult)> done)
+void EncryptedHlsPlaybackProxy::fetchContainerMetadata(
+    const ServerConfig& server, const QString& password, const QUrl& url,
+    std::optional<quint64> previewGeneration,
+    std::function<void(std::expected<ContainerMetadata, QString>)> done)
 {
-    // Listing previews used to run the full prepareStream() path, which
-    // streams a 16 MiB index prefix per listed .m3u8sp. The container layout
-    // puts the CBOR index right after the first TAR header, so probe a small
-    // window first: it either holds the whole index or its TAR header
-    // discloses the exact index size for one follow-up range read. The
-    // manifest entry is then fetched with a single targeted range (a few KiB).
-    constexpr qint64 containerProbeBytes = 64 * 1024;
-
-    // std::function is copyable; capturing done by move here previously left
-    // the probe-stage callback holding a moved-from function, so every
-    // container-probe failure path threw std::bad_function_call (visible as
-    // the Windows "abort() has been called" debug dialog). Each stage keeps
-    // its own copy instead.
-    auto manifestFromIndex = [this, server, password, containerUrl,
-                              done](EncryptedHlsTarIndex index) mutable {
-        const auto* manifestEntry = index.entry(index.manifestPath);
-        if (!manifestEntry || manifestEntry->size <= 0) {
+    constexpr qint64 probeSize = 64 * 1024;
+    const auto stale = [this, previewGeneration] {
+        return previewGeneration && *previewGeneration != m_previewGeneration;
+    };
+    const auto read = [this, server, password, url, previewGeneration](
+                          qint64 start, qint64 length, const QByteArray& etag,
+                          std::function<void(std::expected<RemoteRangeResult, QString>)> callback) {
+        auto* reply = fetchRemoteRange(server, password, url, start, start + length - 1,
+                                       length, etag, std::move(callback));
+        if (reply && previewGeneration) reply->setProperty("listingPreview", true);
+    };
+    const auto readManifest = [read, stale, done, previewGeneration](
+                                  RemoteRangeResult prefix,
+                                  std::expected<EncryptedHlsTarIndex, QString> parsed) {
+        if (stale()) return;
+        if (!parsed) { done(std::unexpected(parsed.error())); return; }
+        auto index = std::make_shared<EncryptedHlsTarIndex>(std::move(*parsed));
+        auto* entry = index->entry(index->manifestPath);
+        if (!entry || entry->size <= 0) {
             done(std::unexpected(QStringLiteral("M3U8SP manifest entry is missing or empty")));
             return;
         }
-        // A packaged manifest carries the fixed 4096-char identifier tag plus
-        // the base64 source-name tag right after #EXTM3U (~10 KiB total) and
-        // then one line per segment, so real containers routinely exceed the
-        // 16 KiB window. The two metadata tags always precede the segment list
-        // and fit well within 16 KiB, so when the entry is larger we fetch only
-        // that head window. Trimming to the last complete line matters: the raw
-        // 16 KiB edge can land mid multi-byte UTF-8 sequence in a localized
-        // segment name, which would otherwise fail the strict UTF-8 check; every
-        // byte up to the last newline is complete lines and valid. The full-entry
-        // index SHA-256 is verified whenever the whole entry fits the window, and
-        // playback re-validates every byte, so the trimmed head read is safe.
-        const bool headOnly = manifestEntry->size > m3u8sMetadataProbeBytes;
-        const qint64 fetchSize = headOnly ? m3u8sMetadataProbeBytes : manifestEntry->size;
-        fetchRemoteRange(server, password, containerUrl,
-                         manifestEntry->dataOffset,
-                         manifestEntry->dataOffset + fetchSize - 1,
-                         fetchSize, {},
-                         [this, done, expectedSha256 = manifestEntry->sha256, headOnly](
-                             std::expected<RemoteRangeResult, QString> entry) mutable {
-            if (!entry) { done(std::unexpected(entry.error())); return; }
-            if (!headOnly &&
-                QCryptographicHash::hash(entry->bytes, QCryptographicHash::Sha256) != expectedSha256) {
-                done(std::unexpected(QStringLiteral("M3U8SP manifest entry digest mismatch")));
+        const auto wanted = previewGeneration ? std::min(entry->size, m3u8sMetadataProbeBytes) : entry->size;
+        if (wanted > maximumManifestBytes) {
+            done(std::unexpected(QStringLiteral("M3U8SP manifest exceeds the configured size limit")));
+            return;
+        }
+        const auto available = std::clamp<qint64>(prefix.bytes.size() - entry->dataOffset, 0, wanted);
+        QByteArray bytes;
+        if (available) bytes = prefix.bytes.mid(entry->dataOffset, available);
+        auto complete = [done, stale, index, entry, wanted, bytes = std::move(bytes), etag = prefix.etag](
+                            std::expected<RemoteRangeResult, QString> tail) mutable {
+            if (stale()) return;
+            if (!tail) { done(std::unexpected(tail.error())); return; }
+            if (tail->totalLength != index->containerLength || bytes.size() + tail->bytes.size() != wanted) {
+                done(std::unexpected(QStringLiteral("Remote M3U8SP object changed or is incomplete")));
                 return;
             }
-            // A head window ends at an arbitrary byte offset inside the segment
-            // list, which in practice cuts a multi-byte UTF-8 sequence from a
-            // localized segment/file name and makes the decoder reject the
-            // window. Drop the trailing partial line: both M3U8S metadata tags
-            // precede the segment list, so a line-aligned window is strictly
-            // safer and loses nothing the preview needs.
-            if (headOnly) {
-                const auto lastLineBreak = entry->bytes.lastIndexOf('\n');
-                if (lastLineBreak <= 0) {
+            bytes.append(tail->bytes);
+            if (wanted == entry->size) {
+                if (QCryptographicHash::hash(bytes, QCryptographicHash::Sha256) != entry->sha256) {
+                    done(std::unexpected(QStringLiteral("M3U8SP manifest entry digest mismatch")));
+                    return;
+                }
+            } else {
+                // Drop any split UTF-8 sequence at the preview boundary.
+                const auto newline = bytes.lastIndexOf('\n');
+                if (newline <= 0) {
                     done(std::unexpected(QStringLiteral("M3U8SP manifest head window is not line aligned")));
                     return;
                 }
-                entry->bytes.truncate(static_cast<qsizetype>(lastLineBreak));
+                bytes.truncate(newline);
             }
-            auto metadata = parseManifestMetadataHead(entry->bytes);
-            if (!metadata) { done(std::unexpected(metadata.error())); return; }
-            EncryptedHlsIdentifierPreview result {
-                .identifier = QStringLiteral("%1...%2")
-                    .arg(QString::fromLatin1(metadata->identifier.first(16)),
-                         QString::fromLatin1(metadata->identifier.last(12))),
-            };
-            if (!metadata->encryptedSourceFileName.isEmpty()) {
-                auto& index = sourceFileNameIndex();
-                if (auto name = index.constFind(metadata->identifier); name != index.cend()) {
-                    result.sourceFileName = *name;
-                } else {
-                    auto& refreshed = sourceFileNameIndex(true);
-                    if (auto retry = refreshed.constFind(metadata->identifier); retry != refreshed.cend()) {
-                        result.sourceFileName = *retry;
-                    }
-                }
-            }
-            done(std::move(result));
+            done(ContainerMetadata { index, std::move(bytes), etag });
+        };
+        if (available == wanted) {
+            complete(RemoteRangeResult { {}, prefix.etag, prefix.totalLength });
+        } else {
+            read(entry->dataOffset + available, wanted - available, prefix.etag, std::move(complete));
+        }
+    };
+    const auto parse = [this, readManifest](RemoteRangeResult prefix) {
+        runBackground(this, [bytes = prefix.bytes, length = prefix.totalLength] {
+            return EncryptedHlsTarContainer::readIndexPrefix(bytes, length);
+        }, [readManifest, prefix](auto result) mutable {
+            readManifest(std::move(prefix), std::move(result));
         });
     };
-
-    fetchRemoteRange(server, password, containerUrl, 0, containerProbeBytes - 1,
-                     containerProbeBytes, {},
-                     [this, server, password, containerUrl, done, manifestFromIndex](
-                         std::expected<RemoteRangeResult, QString> probe) mutable {
+    read(0, probeSize, {}, [read, parse, stale, done, previewGeneration](
+                              std::expected<RemoteRangeResult, QString> probe) {
+        if (stale()) return;
         if (!probe) { done(std::unexpected(probe.error())); return; }
-        // containerLength < 0 skips the declared-length cross-check: a probe
-        // window has no trustworthy total size yet.
-        if (auto index = EncryptedHlsTarContainer::readIndexPrefix(probe->bytes, -1)) {
-            manifestFromIndex(std::move(*index));
+        if (!previewGeneration && (probe->etag.isEmpty() || probe->etag.startsWith("W/"))) {
+            done(std::unexpected(QStringLiteral("Remote M3U8SP object has no stable ETag")));
             return;
         }
-        if (probe->bytes.size() == probe->totalLength) {
-            // The container is smaller than the probe window and still
-            // failed: it is genuinely not a valid package.
+        const auto size = EncryptedHlsTarContainer::indexSizeFromPrefix(probe->bytes);
+        if (!size) { done(std::unexpected(size.error())); return; }
+        const qint64 wanted = 512 + *size;
+        if (wanted > probe->totalLength) {
             done(std::unexpected(QStringLiteral("Remote M3U8SP container is invalid")));
             return;
         }
-        // The index exceeded the probe; its size sits in the TAR header we
-        // already hold, so widen exactly once and retry.
-        auto indexSize = EncryptedHlsTarContainer::indexSizeFromPrefix(probe->bytes);
-        if (!indexSize) { done(std::unexpected(indexSize.error())); return; }
-        const qint64 wanted = 512 + *indexSize; // TAR header block + CBOR index
-        fetchRemoteRange(server, password, containerUrl, 0, wanted - 1, wanted, {},
-                         [done, manifestFromIndex](
-                             std::expected<RemoteRangeResult, QString> widened) mutable {
-            if (!widened) { done(std::unexpected(widened.error())); return; }
-            auto index = EncryptedHlsTarContainer::readIndexPrefix(widened->bytes, -1);
-            if (!index) { done(std::unexpected(index.error())); return; }
-            manifestFromIndex(std::move(*index));
+        const auto available = probe->bytes.size();
+        if (available >= wanted) { parse(std::move(*probe)); return; }
+        const auto etag = probe->etag;
+        read(available, wanted - available, etag,
+             [stale, parse, done, prefix = std::move(*probe)](
+                 std::expected<RemoteRangeResult, QString> tail) mutable {
+            if (stale()) return;
+            if (!tail) { done(std::unexpected(tail.error())); return; }
+            if (tail->totalLength != prefix.totalLength) {
+                done(std::unexpected(QStringLiteral("Remote M3U8SP object changed")));
+                return;
+            }
+            prefix.bytes.append(tail->bytes);
+            parse(std::move(prefix));
         });
     });
 }
@@ -934,6 +972,9 @@ void EncryptedHlsPlaybackProxy::revoke(const QString& sessionId)
         key.value().fill('\0');
     }
     m_sessions.erase(session);
+    if (std::ranges::none_of(m_sessions, [](const Session& value) { return bool(value.received); }))
+        m_rateTimer.stop();
+    if (m_prefetch && m_prefetch->sessionId == sessionId) discardPrefetch();
     for (auto* socket : m_server.findChildren<QTcpSocket*>()) {
         if (socket->property("encryptedHlsSessionId").toString() == sessionId) socket->abort();
     }
@@ -1026,7 +1067,9 @@ QNetworkReply* EncryptedHlsPlaybackProxy::fetchRemoteBytes(
     if (!range.isEmpty()) request.setRawHeader(QByteArrayLiteral("Range"), range);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
 
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     auto* reply = m_manager.get(request);
+    reply->setReadBufferSize(256 * 1024);
     reply->setProperty("encryptedHlsRange", range);
     reply->setProperty("webdavUsername", server.username);
     reply->setProperty("webdavPassword", password);
@@ -1082,7 +1125,8 @@ QNetworkReply* EncryptedHlsPlaybackProxy::fetchRemoteRange(
     qint64 end,
     qint64 maximumBytes,
     const QByteArray& expectedEtag,
-    std::function<void(std::expected<RemoteRangeResult, QString>)> callback)
+    std::function<void(std::expected<RemoteRangeResult, QString>)> callback,
+    std::shared_ptr<qint64> received)
 {
     if (start < 0 || end < start || maximumBytes < end - start + 1) {
         callback(std::unexpected(QStringLiteral("Invalid M3U8SP byte range")));
@@ -1093,28 +1137,37 @@ QNetworkReply* EncryptedHlsPlaybackProxy::fetchRemoteRange(
     request.setRawHeader(QByteArrayLiteral("Accept"), QByteArrayLiteral("*/*"));
     request.setRawHeader(QByteArrayLiteral("Accept-Encoding"), QByteArrayLiteral("identity"));
     request.setRawHeader(QByteArrayLiteral("Range"), QByteArrayLiteral("bytes=") + QByteArray::number(start) + '-' + QByteArray::number(end));
-    if (!expectedEtag.isEmpty()) request.setRawHeader(QByteArrayLiteral("If-Match"), expectedEtag);
+    if (!expectedEtag.isEmpty() && !expectedEtag.startsWith("W/"))
+        request.setRawHeader(QByteArrayLiteral("If-Match"), expectedEtag);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     auto* reply = m_manager.get(request);
+    reply->setReadBufferSize(256 * 1024);
     reply->setProperty("webdavUsername", server.username);
     reply->setProperty("webdavPassword", password);
     wireReply(reply, server);
     auto buffer = std::make_shared<QByteArray>();
-    connect(reply, &QNetworkReply::readyRead, reply, [this, reply, buffer, maximumBytes, server]() {
+    // Cap capacity growth for speculative reads. Only session traffic contributes
+    // to the speed display, independently of the service-wide usage counter.
+    if (received && maximumBytes <= prefetchBudgetBytes) buffer->reserve(maximumBytes);
+    auto drain = [this, reply, buffer, maximumBytes, server, received]() {
+        if (!reply->isOpen()) return;
         const auto chunk = reply->readAll();
         if (!chunk.isEmpty()) {
             m_traffic.record(server.id, server.name, serviceTypeToString(server.serviceType), chunk.size(), 0);
+            if (received) *received += chunk.size();
+            if (chunk.size() > maximumBytes - buffer->size()) {
+                reply->setProperty("encryptedHlsTooLarge", true);
+                if (reply->isRunning()) reply->abort();
+                return;
+            }
             buffer->append(chunk);
         }
-        if (buffer->size() > maximumBytes && reply->isRunning()) {
-            reply->setProperty("encryptedHlsTooLarge", true);
-            reply->abort();
-        }
-    });
+    };
+    connect(reply, &QNetworkReply::readyRead, reply, drain);
     connect(reply, &QNetworkReply::finished, reply,
-            [reply, buffer, start, end, maximumBytes, expectedEtag, callback = std::move(callback)]() mutable {
-        const auto chunk = reply->isOpen() ? reply->readAll() : QByteArray {};
-        if (!chunk.isEmpty()) buffer->append(chunk);
+            [reply, buffer, drain, start, end, maximumBytes, expectedEtag, callback = std::move(callback)]() mutable {
+        drain();
         const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (reply->property("encryptedHlsTooLarge").toBool() || buffer->size() > maximumBytes) {
             callback(std::unexpected(QStringLiteral("Remote encrypted HLS object exceeds the configured size limit")));
@@ -1191,11 +1244,15 @@ QNetworkReply* EncryptedHlsPlaybackProxy::fetchSessionBytes(
         }
         return fetchRemoteRange(session.server, session.password, session.remoteContainerUrl,
                                 entry->dataOffset, entry->dataOffset + entry->size - 1,
-                                maximumBytes, session.remoteContainerEtag,
-                                [callback = std::move(callback)](std::expected<RemoteRangeResult, QString> result) mutable {
+                                entry->size, session.remoteContainerEtag,
+                                [callback = std::move(callback), size = entry->size,
+                                 length = session.containerIndex->containerLength](
+                                     std::expected<RemoteRangeResult, QString> result) mutable {
             if (!result) callback(std::unexpected(result.error()));
+            else if (result->bytes.size() != size || result->totalLength != length)
+                callback(std::unexpected(QStringLiteral("Remote M3U8SP object changed or is incomplete")));
             else callback(std::move(result->bytes));
-        });
+        }, session.received);
     }
     if (session.localSource) {
         fetchLocalBytes(sourceUrl.toLocalFile(), maximumBytes, std::move(callback));
@@ -1340,7 +1397,6 @@ void EncryptedHlsPlaybackProxy::handleRequest(QTcpSocket* socket, const QByteArr
     if (session->package.segmentKeys.contains(*relativePath)) {
         serveSegment(socket,
                      sessionId,
-                     *session,
                      *relativePath,
                      sourceUrl,
                      method,
@@ -1398,6 +1454,9 @@ void EncryptedHlsPlaybackProxy::serveManifest(QTcpSocket* socket,
             writeError(guardedSocket, 502);
             return;
         }
+        auto& current = m_sessions[sessionId];
+        if (current.containerSource && !current.localSource)
+            recordSegmentOrder(current.nextSegments, current.package, *manifest, relativePath);
         writeVerifiedBytes(guardedSocket,
                            std::move(*manifest),
                            method,
@@ -1413,9 +1472,80 @@ void EncryptedHlsPlaybackProxy::serveManifest(QTcpSocket* socket,
     }
 }
 
+void EncryptedHlsPlaybackProxy::discardPrefetch()
+{
+    auto pending = std::exchange(m_prefetch, {});
+    if (pending && pending->reply && pending->reply->isRunning()) pending->reply->abort();
+}
+
+void EncryptedHlsPlaybackProxy::prefetchNext(const QString& sessionId, const QString& path)
+{
+    const auto session = m_sessions.constFind(sessionId);
+    if (session == m_sessions.cend() || !session->containerIndex || session->localSource) return;
+    const auto next = session->nextSegments.value(path);
+    if (next.isEmpty()) return;
+    const auto* entry = session->containerIndex->entry(next);
+    if (!entry || entry->size <= 0 || entry->size > prefetchBudgetBytes || m_prefetch) return;
+
+    auto pending = std::make_shared<Prefetch>();
+    pending->sessionId = sessionId;
+    pending->path = next;
+    m_prefetch = pending;
+    pending->reply = fetchSessionBytes(*session, session->remoteContainerUrl, next, prefetchBudgetBytes,
+        [this, pending](std::expected<QByteArray, QString> bytes) {
+            if (pending->consumer) {
+                auto consume = std::move(pending->consumer);
+                consume(std::move(bytes));
+            } else if (m_prefetch == pending) {
+                if (bytes) pending->bytes = std::move(*bytes);
+                else m_prefetch.reset();
+            }
+        });
+}
+
+void EncryptedHlsPlaybackProxy::requestSegment(QTcpSocket* socket, const QString& sessionId,
+                                               const QString& path, const QUrl& url,
+                                               bool allowPrefetch, SegmentCallback callback)
+{
+    const auto session = m_sessions.constFind(sessionId);
+    if (session == m_sessions.cend()) return;
+    const auto bindSocket = [socket](QNetworkReply* reply) {
+        if (reply) {
+            connect(socket, &QTcpSocket::disconnected, reply, [reply] {
+                if (reply->isRunning()) reply->abort();
+            });
+        }
+    };
+    if (allowPrefetch && session->containerSource && !session->localSource) {
+        if (m_prefetch && m_prefetch->sessionId == sessionId && m_prefetch->path == path) {
+            // Promote the existing transfer to a demand read. Only the
+            // speculative slot counts against the extra ciphertext budget.
+            auto hit = std::exchange(m_prefetch, {});
+            if (!hit->bytes.isEmpty()) {
+                callback(std::move(hit->bytes));
+            } else {
+                bindSocket(hit->reply);
+                hit->consumer = [this, socket = QPointer<QTcpSocket>(socket), sessionId, path, url,
+                                 callback = std::move(callback)](auto bytes) mutable {
+                    if (!socket || socket->state() != QAbstractSocket::ConnectedState ||
+                        !m_sessions.contains(sessionId)) return;
+                    if (bytes) callback(std::move(bytes));
+                    else requestSegment(socket, sessionId, path, url, false, std::move(callback));
+                };
+            }
+            prefetchNext(sessionId, path);
+            return;
+        }
+        if (m_prefetch && m_prefetch->sessionId == sessionId) discardPrefetch();
+        bindSocket(fetchSessionBytes(*session, url, path, maximumEncryptedSegmentBytes, std::move(callback)));
+        prefetchNext(sessionId, path);
+        return;
+    }
+    bindSocket(fetchSessionBytes(*session, url, path, maximumEncryptedSegmentBytes, std::move(callback)));
+}
+
 void EncryptedHlsPlaybackProxy::serveSegment(QTcpSocket* socket,
                                              const QString& sessionId,
-                                             const Session& session,
                                              const QString& relativePath,
                                              const QUrl& remoteUrl,
                                              const QByteArray& method,
@@ -1423,10 +1553,8 @@ void EncryptedHlsPlaybackProxy::serveSegment(QTcpSocket* socket,
                                              const QByteArray& key)
 {
     const QPointer<QTcpSocket> guardedSocket(socket);
-    auto* reply = fetchSessionBytes(session,
-                                   remoteUrl,
-                                   relativePath, maximumEncryptedSegmentBytes,
-                                   [this, guardedSocket, sessionId, relativePath, method, requestHeaders, key](
+    requestSegment(socket, sessionId, relativePath, remoteUrl, method == QByteArrayLiteral("GET"),
+                   [this, guardedSocket, sessionId, relativePath, method, requestHeaders, key](
                                        std::expected<QByteArray, QString> encrypted) {
         if (!guardedSocket || guardedSocket->state() != QAbstractSocket::ConnectedState || !m_sessions.contains(sessionId)) {
             return;
@@ -1472,13 +1600,6 @@ void EncryptedHlsPlaybackProxy::serveSegment(QTcpSocket* socket,
             return plaintext;
         }));
     });
-    if (reply) {
-        connect(socket, &QTcpSocket::disconnected, reply, [reply]() {
-            if (reply->isRunning()) {
-                reply->abort();
-            }
-        });
-    }
 }
 
 void EncryptedHlsPlaybackProxy::serveResource(QTcpSocket* socket,

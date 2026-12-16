@@ -64,6 +64,19 @@ public:
                               .match(QString::fromLatin1(buffer->mid(rangeHeaderAt)))
                         : QRegularExpressionMatch();
                     QByteArray body;
+                    if (rangeMatch.hasMatch()) {
+                        const auto offset = rangeMatch.captured(1).toLongLong();
+                        starts.append(offset);
+                        ends.append(rangeMatch.captured(2).toLongLong());
+                        if (offset == holdOffset) {
+                            held = socket;
+                            return;
+                        }
+                        if (offset == failOffset) {
+                            failOffset = -1;
+                            failFirstRequests = 1;
+                        }
+                    }
                     int status = 200;
                     QByteArray extraHeaders;
                     // Emulate a throttling server: the first N requests fail
@@ -79,7 +92,7 @@ public:
                     QByteArray full;
                     if (path.startsWith("/index.m3u8s")) {
                         full = manifest;
-                    } else if (path.startsWith("/movie.m3u8sp")) {
+                    } else if (path.endsWith(".m3u8sp")) {
                         full = container;
                     } else if (path.startsWith("/segment.ts")) {
                         full = encryptedSegment;
@@ -109,8 +122,9 @@ public:
                     } else {
                         body = full;
                     }
-                    if (path.startsWith("/movie.m3u8sp")) {
-                        extraHeaders += "ETag: \"test-container-v1\"\r\n";
+                    if (path.endsWith(".m3u8sp")) {
+                        extraHeaders += changeEtag && lower.contains("if-match:")
+                            ? "ETag: \"test-container-v2\"\r\n" : "ETag: \"test-container-v1\"\r\n";
                     }
                     socket->write("HTTP/1.1 " + QByteArray::number(status) +
                                   (status == 200 ? " OK\r\n" : status == 206 ? " Partial Content\r\n" : " Not Found\r\n"));
@@ -153,6 +167,11 @@ public:
     };
     QByteArray container;
     QByteArray contentRangeOverride;
+    QList<qint64> starts, ends;
+    qint64 holdOffset { -1 };
+    qint64 failOffset { -1 };
+    QPointer<QTcpSocket> held;
+    bool changeEtag { false };
     bool tamperSegment { false };
     bool supportsRange { true };
     int failFirstRequests { 0 };
@@ -202,6 +221,8 @@ private slots:
     void remoteIdentifierPreviewIsResolvedWithoutTssl();
     void remoteMetadataRestoresSourceFileNameWithTssl();
     void previewUsesSingleRangedProbeAndCachesResult();
+    void remoteContainerPreviewAndPrefetch();
+    void largeIndexReadsOnlyMissingBytes();
     void containerPreviewSurvivesOversizedManifestWithUtf8Head();
     void containerPreviewReportsErrorWithoutRangeSupport();
     void previewRetriesTransientFailuresAndCachesNothingOnFailure();
@@ -456,6 +477,161 @@ void EncryptedHlsPlaybackProxyTest::remoteMetadataRestoresSourceFileNameWithTssl
     }
     QCOMPARE((**resolved).identifier, QStringLiteral("SSSSSSSSSSSSSSSS...SSSSSSSSSSSS"));
     QCOMPARE((**resolved).sourceFileName, sourceFileName);
+}
+
+void EncryptedHlsPlaybackProxyTest::remoteContainerPreviewAndPrefetch()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QByteArray id = identifierBytes('R');
+    const QByteArray nameKey(32, '\x42');
+    auto name = AesGcmDecryptor::encryptAuthenticatedData(
+        "Original.mkv", nameKey, QByteArray(16, '\x19'), TsslPackage::sourceFileNameAuthenticatedData(id));
+    QVERIFY(name);
+    // Deliberately different from alphabetical TAR order.
+    auto manifest = HlsManifestValidator::insertM3u8sIdentifier(
+        "#EXTM3U\n#EXTINF:2,\nz.ts\n#EXTINF:2,\na.ts\n#EXTINF:2,\nb.ts\n#EXT-X-ENDLIST\n", id);
+    QVERIFY(manifest);
+    manifest = HlsManifestValidator::insertEncryptedSourceFileName(*manifest, *name);
+    QVERIFY(manifest);
+    QVERIFY(writeFile(temp.filePath("index.m3u8s"), *manifest));
+    QHash<QString, QByteArray> keys;
+    for (const auto& path : QStringList { "z.ts", "a.ts", "b.ts" }) {
+        auto encrypted = AesGcmDecryptor::encryptTsSegment(path.toUtf8() + QByteArray(24000, 'x'));
+        QVERIFY(encrypted);
+        QVERIFY(writeFile(temp.filePath(path), encrypted->bytes));
+        keys.insert(path, encrypted->key);
+    }
+    QFile file(temp.filePath("movie.m3u8sp"));
+    auto index = EncryptedHlsTarContainer::build(temp.path(), file.fileName(), "index.m3u8s");
+    QVERIFY(index);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    FakeWebDavServer origin;
+    origin.container = file.readAll();
+    QVERIFY(origin.listen());
+    ServerConfig server;
+    server.serviceType = ServiceType::WebDAV;
+    server.baseUrl = origin.containerUrl().adjusted(QUrl::RemoveFilename).toString();
+    const auto digest = QCryptographicHash::hash(*manifest, QCryptographicHash::Sha256);
+    TsslStore store(temp.filePath("store"));
+    QVERIFY(store.savePackage(TsslPackage {
+        .version = 4, .containerFormat = "m3u8sp-tar-index-v1",
+        .containerIndexSha256 = index->sha256, .containerLength = file.size(),
+        .identifier = id, .rootManifestDigest = digest, .encryptedSourceFileName = *name,
+        .sourceFileNameKey = nameKey, .segmentKeys = keys,
+    }));
+    EncryptedHlsPlaybackProxy proxy(store);
+    const auto standard = origin.containerUrl().resolved(
+        QUrl("m3u8s_" + QString::fromLatin1(digest.toHex()) + "_2.m3u8sp"));
+    QList<EncryptedHlsIdentifierPreviewResult> previews;
+    const auto collect = [&](auto value) { previews.append(std::move(value)); };
+    proxy.resolveIdentifierPreview(server, {}, standard, "rev", collect, file.size());
+    QTRY_COMPARE(previews.size(), 1);
+    QVERIFY(previews.last());
+    QCOMPARE(previews.last()->sourceFileName, "Original.mkv");
+    QCOMPARE(origin.requestCount, 0);
+    proxy.resolveIdentifierPreview(server, {}, standard, "rev", collect, file.size() + 1);
+    QTRY_COMPARE(previews.size(), 2);
+    QCOMPARE(origin.requestCount, 1);
+    for (int i = 0; i < 2; ++i)
+        proxy.resolveIdentifierPreview(server, {}, origin.containerUrl(), "rev", collect, file.size());
+    QTRY_COMPARE(previews.size(), 4);
+    QCOMPARE(origin.requestCount, 2);
+    QVERIFY(previews.last());
+    QCOMPARE(previews.last()->sourceFileName, "Original.mkv");
+    server.username = "other";
+    proxy.resolveIdentifierPreview(server, {}, origin.containerUrl(), "rev", collect, file.size());
+    QTRY_COMPARE(previews.size(), 5);
+    QCOMPARE(origin.requestCount, 3);
+
+    std::optional<EncryptedHlsPrepareResult> result;
+    proxy.prepareStream(server, {}, standard, [&](auto value) { result.emplace(std::move(value)); });
+    QTRY_VERIFY(result.has_value());
+    if (!*result) QFAIL(qPrintable(result->error()));
+    QCOMPARE(origin.requestCount, 4);
+    QCOMPARE(origin.ends.last(), 65535);
+    const auto url = (**result).url;
+    QCOMPARE(proxy.remoteBytesPerSecond((**result).sessionId), 0);
+    const auto first = url.resolved(QUrl("z.ts"));
+    const auto second = url.resolved(QUrl("a.ts"));
+    const auto last = url.resolved(QUrl("b.ts"));
+    const auto secondOffset = index->entry("a.ts")->dataOffset;
+    const auto lastOffset = index->entry("b.ts")->dataOffset;
+    QSignalSpy failures(&proxy, &EncryptedHlsPlaybackProxy::streamFailed);
+    QCOMPARE(get(first, {}, true).status, 200);
+    QCOMPARE(origin.starts.count(secondOffset), 0);
+    QVERIFY(get(first).body.startsWith("z.ts"));
+    QTRY_COMPARE(origin.starts.count(secondOffset), 1);
+    QVERIFY(get(second).body.startsWith("a.ts"));
+    QTRY_COMPARE(origin.starts.count(lastOffset), 1);
+    QCOMPARE(origin.starts.count(secondOffset), 1);
+    QVERIFY(get(last).body.startsWith("b.ts"));
+    QCOMPARE(origin.starts.count(lastOffset), 1);
+    QTRY_VERIFY(proxy.remoteBytesPerSecond((**result).sessionId) > 0);
+    QTRY_COMPARE(proxy.remoteBytesPerSecond((**result).sessionId), 0);
+
+    origin.failOffset = secondOffset;
+    QCOMPARE(get(first).status, 200);
+    QTRY_COMPARE(origin.starts.count(secondOffset), 2);
+    QCOMPARE(get(second).status, 200);
+    QCOMPARE(origin.starts.count(secondOffset), 3);
+    QVERIFY(failures.isEmpty());
+
+    origin.holdOffset = secondOffset;
+    QCOMPARE(get(first).status, 200);
+    QTRY_VERIFY(origin.held);
+    QCOMPARE(get(last).status, 200);
+    QTRY_VERIFY(!origin.held);
+    QCOMPARE(get(first).status, 200);
+    QTRY_VERIFY(origin.held);
+    proxy.revoke((**result).sessionId);
+    QCOMPARE(proxy.remoteBytesPerSecond((**result).sessionId), -1);
+    QTRY_VERIFY(!origin.held);
+    QVERIFY(failures.isEmpty());
+
+    QVERIFY(store.deleteByRootDigest(digest));
+    proxy.invalidatePreviewCache();
+    proxy.resolveIdentifierPreview(server, {}, standard, "rev", collect, file.size());
+    QTRY_COMPARE(previews.size(), 6);
+    QVERIFY(previews.last());
+    QVERIFY(previews.last()->sourceFileName.isEmpty());
+    QCOMPARE(previews.last()->identifier, "RRRRRRRRRRRRRRRR...RRRRRRRRRRRR");
+}
+
+void EncryptedHlsPlaybackProxyTest::largeIndexReadsOnlyMissingBytes()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    FakeWebDavServer origin;
+    QVERIFY(origin.listen());
+    QVERIFY(writeFile(temp.filePath("index.m3u8s"), origin.manifest));
+    for (int i = 0; i < 500; ++i)
+        QVERIFY(writeFile(temp.filePath(QString(80, 's') + QString::number(i) + ".ts"), "x"));
+    QFile file(temp.filePath("movie.m3u8sp"));
+    auto index = EncryptedHlsTarContainer::build(temp.path(), file.fileName(), "index.m3u8s");
+    QVERIFY(index);
+    QVERIFY(index->serialized.size() > 65536);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    origin.container = file.readAll();
+    TsslStore store(temp.filePath("store"));
+    EncryptedHlsPlaybackProxy proxy(store);
+    ServerConfig server;
+    server.serviceType = ServiceType::WebDAV;
+    server.baseUrl = origin.containerUrl().adjusted(QUrl::RemoveFilename).toString();
+    std::optional<EncryptedHlsIdentifierPreviewResult> preview;
+    proxy.resolveIdentifierPreview(server, {}, origin.containerUrl(), [&](auto value) { preview.emplace(std::move(value)); });
+    QTRY_VERIFY(preview.has_value());
+    if (!*preview) QFAIL(qPrintable(preview->error()));
+    QCOMPARE(origin.requestCount, 3);
+    QCOMPARE(origin.starts[1], 65536);
+    QCOMPARE(origin.ends[1], 511 + index->serialized.size());
+    QCOMPARE(origin.starts[2], index->entry("index.m3u8s")->dataOffset);
+    origin.changeEtag = true;
+    std::optional<EncryptedHlsPrepareResult> result;
+    proxy.prepareStream(server, {}, origin.containerUrl(), [&](auto value) { result.emplace(std::move(value)); });
+    QTRY_VERIFY(result.has_value());
+    QVERIFY(!*result);
+    QVERIFY(result->error().contains("ETag"));
 }
 
 void EncryptedHlsPlaybackProxyTest::previewUsesSingleRangedProbeAndCachesResult()

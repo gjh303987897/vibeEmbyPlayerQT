@@ -258,6 +258,7 @@ class AppViewModel final : public QObject {
     Q_PROPERTY(QString selectedSeasonName READ selectedSeasonName NOTIFY selectedSeasonChanged)
     Q_PROPERTY(QUrl currentPlaybackUrl READ currentPlaybackUrl NOTIFY playbackChanged)
     Q_PROPERTY(bool localEncryptedPlayback READ localEncryptedPlayback NOTIFY playbackChanged)
+    Q_PROPERTY(qint64 encryptedRemoteSpeed READ encryptedRemoteSpeed NOTIFY encryptedRemoteSpeedChanged)
     Q_PROPERTY(double currentPlaybackStartSeconds READ currentPlaybackStartSeconds NOTIFY playbackChanged)
     Q_PROPERTY(int currentPlaybackSubtitleStreamIndex READ currentPlaybackSubtitleStreamIndex NOTIFY playbackChanged)
     Q_PROPERTY(ServiceCardListModel* services READ services CONSTANT)
@@ -575,6 +576,7 @@ public:
     QString selectedSeasonName() const;
     QUrl currentPlaybackUrl() const;
     bool localEncryptedPlayback() const;
+    qint64 encryptedRemoteSpeed() const;
     double currentPlaybackStartSeconds() const;
     int currentPlaybackSubtitleStreamIndex() const;
 
@@ -682,6 +684,7 @@ public:
     Q_INVOKABLE bool playLinkHistory(const QString& recordId);
     Q_INVOKABLE void deleteLinkPlaybackHistory(const QString& recordId);
     Q_INVOKABLE void openWebDavItem(int row);
+    Q_INVOKABLE void requestWebDavPreview(int row);
     Q_INVOKABLE void startWebDavAudioPlayback(int row = 0);
     Q_INVOKABLE void advanceWebDavAudioPlayback(bool reachedEnd, bool failed);
     Q_INVOKABLE void skipWebDavAudioTrack(int direction);
@@ -904,6 +907,7 @@ signals:
     void selectedItemChanged();
     void selectedSeasonChanged();
     void playbackChanged();
+    void encryptedRemoteSpeedChanged();
     void historyStatsChanged();
     void historyRetentionChanged();
     void globalHistoryFilterChanged();

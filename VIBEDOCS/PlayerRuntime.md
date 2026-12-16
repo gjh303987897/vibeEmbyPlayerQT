@@ -398,7 +398,12 @@ initial loading and seeking use a smooth indeterminate sweep instead.
 
 Runtime metrics stay in `PlayerController`. Once per second it reads libmpv's
 `estimated-vf-fps`, which measures the recent video-filter output frame rate,
-and reuses the existing `cache-speed` traffic sample in bytes per second. The
+and reuses the existing `cache-speed` traffic sample in bytes per second.
+For a remote M3U8SP session, the desktop speed label instead uses the proxy's
+received payload bytes per elapsed second, including speculative segment reads.
+This excludes directory previews and loopback delivery. The rate falls to zero
+while downloads are idle. It does not add another usage record. The playable
+buffer duration still comes from libmpv and excludes unverified ciphertext. The
 network value is exposed only for URL-based playback so local disk read speed
 is not presented as network traffic. `MpvVideoItem` forwards both read-only
 values to QML; both control layouts show a compact status summary and the video
