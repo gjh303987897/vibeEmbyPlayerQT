@@ -29,6 +29,7 @@
 #include <windows.h>
 #include <dxgi1_6.h>
 #include <wrl/client.h>
+#include <thread>
 #endif
 
 namespace {
@@ -921,11 +922,17 @@ void PlayerController::shutdown()
     m_networkStatsActive = false;
     m_activePlaylistEntryId = -1;
     m_requestedPlaylistEntryId = -1;
-    if (m_mpv) {
-        mpv_command_string(m_mpv, "stop");
-        mpv_terminate_destroy(m_mpv);
-        m_mpv = nullptr;
-    }
+    auto* handle = std::exchange(m_mpv, nullptr);
+    mpv_command_string(handle, "stop");
+#ifdef Q_OS_WIN
+    // The Windows audio backend can call CoUninitialize on the thread that
+    // destroys the handle. Isolate it from Qt's UI apartment and join before
+    // the caller releases the native video host.
+    std::thread teardown(mpv_terminate_destroy, handle);
+    teardown.join();
+#else
+    mpv_terminate_destroy(handle);
+#endif
     m_stopRequested = false;
     resetPlaybackState();
 }

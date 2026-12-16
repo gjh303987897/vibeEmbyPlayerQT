@@ -3,6 +3,9 @@
 #include "app/ThemeSnapshotController.h"
 #include "app/WindowAppearanceController.h"
 #include "player/MpvVideoItem.h"
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 #include "services/backup/TsslBackupArchive.h"
 #include "services/credentials/CredentialStore.h"
 #include "services/management/WorkflowSettings.h"
@@ -1544,6 +1547,174 @@ private slots:
         vm.playIptvChannel(0);
         QVERIFY(vm.currentPlaybackUrl().path().endsWith("video38.m3u8"));
         vm.closePlayerToDetails();
+    }
+
+    void nativePictureInPicture()
+    {
+        if (QGuiApplication::platformName() == "offscreen") QSKIP("Requires a native desktop");
+        const auto ffmpeg = QStandardPaths::findExecutable("ffmpeg");
+        if (ffmpeg.isEmpty()) QSKIP("Requires FFmpeg for the temporary video");
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const auto video = temporary.filePath("pip.mp4");
+        QProcess generator;
+        generator.start(ffmpeg, {"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=480x270:rate=25",
+            "-f", "lavfi", "-i", "anullsrc", "-map", "0:v", "-map", "1:a", "-map", "1:a",
+            "-t", "30", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-movflags", "+faststart", video});
+        QVERIFY(generator.waitForFinished(15000));
+        QCOMPARE(generator.exitCode(), 0);
+        QFile subtitles(temporary.filePath("external.srt"));
+        QVERIFY(subtitles.open(QIODevice::WriteOnly));
+        subtitles.write("1\n00:00:00,000 --> 00:00:29,000\nPicture in picture\n");
+        subtitles.close();
+
+        AppViewModel vm(nullptr, temporary.filePath("session.db"));
+        vm.setAutomaticUpdateCheck(false);
+        TrayController tray;
+        WindowAppearanceController appearance;
+        ThemeSnapshotController snapshot;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("appViewModel", &vm);
+        engine.rootContext()->setContextProperty("trayController", &tray);
+        engine.rootContext()->setContextProperty("windowAppearanceController", &appearance);
+        engine.rootContext()->setContextProperty("themeSnapshotController", &snapshot);
+        engine.loadFromModule(QStringLiteral("VibePlayerTest"), QStringLiteral("Main"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto* player = window->findChild<MpvVideoItem*>();
+        auto* pip = window->findChild<QQuickWindow*>("pictureInPicture");
+        QVERIFY(player && pip);
+        if (!player->pictureInPictureSupported()) QSKIP("Requires native embedding support");
+        vm.openLocalPlaybackForVerification(QUrl::fromLocalFile(video));
+        QTRY_VERIFY(player->position() > 0.2);
+        player->pause();
+        QTRY_VERIFY(player->paused());
+        player->setSpeed(1.25);
+        QTRY_COMPARE(player->audioTracks()->count(), 2);
+        player->selectAudioTrack(1);
+        player->loadExternalSubtitle(QUrl::fromLocalFile(subtitles.fileName()));
+        QTRY_COMPARE(player->subtitleTracks()->count(), 1);
+        player->selectSubtitleTrack(0);
+        QTRY_VERIFY(player->subtitleTracks()->trackAt(0)->selected);
+        QTRY_VERIFY(player->audioTracks()->trackAt(1)->selected);
+        const auto position = player->position();
+#ifdef Q_OS_WIN
+        const auto mainHwnd = reinterpret_cast<HWND>(window->winId());
+        const auto host = FindWindowExW(mainHwnd, nullptr, L"VibePlayerMpvHostWindow", nullptr);
+        QVERIFY(host);
+#endif
+        QSignalSpy ended(player, &MpvVideoItem::playbackEnded);
+        QSignalSpy sourceChanged(player, &MpvVideoItem::sourceChanged);
+        for (const auto traditional : {false, true}) {
+            vm.setPlayerLayout(traditional ? "traditional" : "trendy");
+            if (traditional) {
+                QVERIFY(QMetaObject::invokeMethod(window, "enterPlayerFullscreen"));
+                QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
+            }
+            const auto previousVisibility = window->visibility();
+            auto* button = window->findChild<QQuickItem*>(traditional ? "traditionalMiniPlayerButton" : "miniPlayerButton");
+            QVERIFY(button && button->isVisible());
+            QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+            QTRY_VERIFY(pip->isVisible());
+            QTRY_COMPARE(window->visibility(), QWindow::Minimized);
+            auto* overlay = pip->findChild<QQuickWindow*>("pictureInPictureOverlay");
+            QVERIFY(overlay);
+            QTRY_VERIFY(overlay->isExposed());
+            QTRY_VERIFY(overlay->activeFocusItem());
+            QTRY_COMPARE(overlay->geometry(), pip->geometry());
+            const auto previousGeometry = pip->geometry();
+            QVERIFY(window->screen()->availableGeometry().contains(previousGeometry));
+            const QPoint dragStart(45, 70);
+            QTest::mousePress(overlay, Qt::LeftButton, {}, dragStart);
+            QTest::mouseMove(overlay, dragStart - QPoint(20, 20));
+            QTRY_VERIFY(pip->position() != previousGeometry.topLeft());
+            QTest::mouseRelease(overlay, Qt::LeftButton, {}, dragStart);
+            QTRY_COMPARE(overlay->geometry(), pip->geometry());
+            QTest::mousePress(overlay, Qt::LeftButton, {}, QPoint(5, 5));
+            QTest::mouseMove(overlay, QPoint(45, 25));
+            QTRY_VERIFY(pip->width() < previousGeometry.width());
+            QTest::mouseRelease(overlay, Qt::LeftButton, {}, QPoint(5, 5));
+            QTRY_COMPARE(overlay->geometry(), pip->geometry());
+            QTest::mouseClick(overlay, Qt::LeftButton, {}, QPoint(25, 24));
+            QTRY_COMPARE(pip->flags().testFlag(Qt::WindowStaysOnTopHint), traditional);
+#ifdef Q_OS_WIN
+            QCOMPARE(GetParent(host), reinterpret_cast<HWND>(pip->winId()));
+            QVERIFY(IsWindowVisible(host));
+#endif
+            QCOMPARE(player->paused(), true);
+            QCOMPARE(player->position(), position);
+            QCOMPARE(player->speed(), 1.25);
+            QVERIFY(player->audioTracks()->trackAt(1)->selected);
+            QVERIFY(player->subtitleTracks()->trackAt(0)->selected);
+            if (traditional) {
+                QTest::mouseDClick(overlay, Qt::LeftButton, {}, QPoint(32, 80));
+            } else {
+                QTest::keyClick(overlay, Qt::Key_Escape);
+            }
+            QTRY_VERIFY(!pip->isVisible() && window->visibility() != QWindow::Minimized);
+            QTRY_COMPARE(window->visibility(), previousVisibility);
+#ifdef Q_OS_WIN
+            QCOMPARE(GetParent(host), mainHwnd);
+            QVERIFY(IsWindowVisible(host));
+#endif
+        }
+        player->resume();
+        QTRY_VERIFY(player->position() > position);
+        QVERIFY(QMetaObject::invokeMethod(pip, "open"));
+        const auto floatingPosition = player->position();
+        QTRY_VERIFY(player->position() > floatingPosition + 0.5);
+        window->showNormal();
+        QTRY_VERIFY(!pip->isVisible());
+        QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
+        QVERIFY(QMetaObject::invokeMethod(pip, "open"));
+        QTRY_VERIFY(pip->isVisible());
+        QVERIFY(ended.isEmpty());
+        QVERIFY(sourceChanged.isEmpty());
+        QVERIFY(!vm.hasError());
+        pip->close();
+        QTRY_VERIFY(vm.currentPlaybackUrl().isEmpty());
+        QVERIFY(!pip->isVisible());
+        QTRY_VERIFY(window->isExposed());
+        // A new loadfile would open another connection even if the position
+        // were restored. Exercise both a direct URL and the WebDAV proxy.
+        QTcpServer origin;
+        QVERIFY(origin.listen(QHostAddress::LocalHost));
+        int requests = 0;
+        connect(&origin, &QTcpServer::newConnection, &origin, [&] {
+            auto* socket = origin.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+                if (!socket->peek(65536).contains("\r\n\r\n")) return;
+                socket->readAll();
+                ++requests;
+                QFile file(video);
+                QVERIFY(file.open(QIODevice::ReadOnly));
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nConnection: close\r\nContent-Length: "
+                              + QByteArray::number(file.size()) + "\r\n\r\n" + file.readAll());
+                socket->disconnectFromHost();
+            });
+        });
+        const QUrl direct(QString("http://127.0.0.1:%1/test.mp4").arg(origin.serverPort()));
+        WebDavPlaybackProxy proxy;
+        ServerConfig server;
+        server.serviceType = ServiceType::WebDAV;
+        server.baseUrl = direct.adjusted(QUrl::RemoveFilename).toString();
+        const auto proxied = proxy.streamUrlFor(server, {}, direct);
+        QVERIFY(proxied != direct);
+        for (const auto& url : {direct, proxied}) {
+            const auto initialRequests = requests;
+            vm.openLocalPlaybackForVerification(url);
+            QTRY_VERIFY(requests > initialRequests && player->position() > 0.2);
+            const auto before = requests;
+            QVERIFY(QMetaObject::invokeMethod(pip, "open"));
+            QTRY_VERIFY(pip->isVisible());
+            const auto atEntry = player->position();
+            QTRY_VERIFY(player->position() > atEntry + 0.6);
+            QVERIFY(QMetaObject::invokeMethod(pip, "restore"));
+            QTRY_VERIFY(player->position() > atEntry + 1.0);
+            QCOMPARE(requests, before);
+            vm.closePlayerToDetails();
+        }
     }
 
     void nativeIptvPlaybackThenImport()

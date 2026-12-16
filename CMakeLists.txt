@@ -305,6 +305,7 @@ qt_add_qml_module(vibePlayerQT
     VERSION 1.0
     QML_FILES
         qml/Main.qml
+        qml/PictureInPicture.qml
         qml/ImageCacheManager.qml
         qml/ImagePreloader.qml
         qml/DataProcessManager.qml
@@ -543,7 +544,7 @@ if(BUILD_TESTING)
     qt_add_resources(app_viewmodel_state_test "test_desktop_qml"
         PREFIX "/qt/qml/VibePlayer"
         FILES qml/ImageCacheManager.qml qml/ImagePreloader.qml qml/DataProcessManager.qml
-            qml/BindingOptimizer.qml qml/ServiceCardSheen.qml qml/DataWorker.mjs)
+            qml/BindingOptimizer.qml qml/ServiceCardSheen.qml qml/PictureInPicture.qml qml/DataWorker.mjs)
     set_target_properties(app_viewmodel_state_test PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
     qt_add_qml_module(app_viewmodel_state_test
         URI VibePlayerTest
@@ -594,7 +595,9 @@ if(BUILD_TESTING)
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
         add_test(NAME native_iptv_import_playback COMMAND app_viewmodel_state_test nativeIptvPlaybackThenImport
             -o "${CMAKE_CURRENT_BINARY_DIR}/native-iptv-import-playback-results.txt,txt")
-        set_tests_properties(native_iptv_import_playback PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE
+        add_test(NAME native_picture_in_picture COMMAND app_viewmodel_state_test nativePictureInPicture
+            -o "${CMAKE_CURRENT_BINARY_DIR}/native-picture-in-picture-results.txt,txt")
+        set_tests_properties(native_iptv_import_playback native_picture_in_picture PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE
             ENVIRONMENT "QT_QPA_PLATFORM=windows;QSG_RHI_BACKEND=d3d11;QSG_RHI_PREFER_SOFTWARE_RENDERER=1"
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     endif()

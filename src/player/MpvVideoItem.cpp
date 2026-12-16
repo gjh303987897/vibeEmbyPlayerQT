@@ -2,6 +2,7 @@
 
 #include "utils/AppLogger.h"
 
+#include <QGuiApplication>
 #include <QQuickWindow>
 #include <QScopedValueRollback>
 #include <QTimer>
@@ -117,16 +118,17 @@ struct NativeVideoGeometry {
     qreal devicePixelRatio { 1.0 };
 };
 
-NativeVideoGeometry nativeVideoGeometry(QQuickWindow* window, QQuickItem* item)
+NativeVideoGeometry nativeVideoGeometry(QWindow* window, QQuickItem* item)
 {
     const auto dpr = qMax<qreal>(1.0, window ? window->devicePixelRatio() : 1.0);
-    const auto sceneTopLeft = item->mapToScene(QPointF(0, 0));
+    const auto sceneTopLeft = item ? item->mapToScene(QPointF(0, 0)) : QPointF();
+    const auto size = item ? item->size() : QSizeF(window->size());
     const auto logicalTopLeft = QPoint(qRound(sceneTopLeft.x()), qRound(sceneTopLeft.y()));
-    const auto logicalSize = QSize(qMax(1, qRound(item->width())), qMax(1, qRound(item->height())));
+    const auto logicalSize = size.toSize().expandedTo(QSize(1, 1));
 
     return {
         QPoint(qRound(sceneTopLeft.x() * dpr), qRound(sceneTopLeft.y() * dpr)),
-        QSize(qMax(1, qRound(item->width() * dpr)), qMax(1, qRound(item->height() * dpr))),
+        (size * dpr).toSize().expandedTo(QSize(1, 1)),
         logicalTopLeft,
         logicalSize,
         dpr,
@@ -546,6 +548,7 @@ void MpvVideoItem::togglePause()
 void MpvVideoItem::stop()
 {
     m_pendingPlay = false;
+    m_pictureInPictureWindow.clear();
     hideNativeWindow();
     m_controller.stop();
     destroyNativeWindow();
@@ -630,10 +633,62 @@ void MpvVideoItem::geometryChange(const QRectF& newGeometry, const QRectF& oldGe
     }
 }
 
+bool MpvVideoItem::pictureInPictureSupported() const
+{
+    const auto platform = QGuiApplication::platformName();
+    return platform == "windows" || platform == "xcb" || platform == "cocoa";
+}
+
+bool MpvVideoItem::setPictureInPictureWindow(QWindow* target)
+{
+    if (target == m_pictureInPictureWindow) return true;
+    if (!pictureInPictureSupported() || !window() || !m_initialized || !m_nativeWindowId
+        || m_destroyingNativeWindow || m_audioOnly) return false;
+
+    // Keep this item in the player scene. Detaching it would stop libmpv and
+    // invalidate the wid it owns. Move only the native host, before minimizing.
+    if (!reparentNativeWindow(target ? target : window())) return false;
+    m_pictureInPictureWindow = target;
+    if (target) {
+        connect(target, &QWindow::widthChanged, this, &MpvVideoItem::syncWindowGeometry, Qt::UniqueConnection);
+        connect(target, &QWindow::heightChanged, this, &MpvVideoItem::syncWindowGeometry, Qt::UniqueConnection);
+        connect(target, &QWindow::screenChanged, this, &MpvVideoItem::syncWindowGeometry, Qt::UniqueConnection);
+    }
+    m_geometryAnimationTimer.stop();
+    m_lastNativeGeometry = {};
+    syncWindowGeometry();
+    return true;
+}
+
+bool MpvVideoItem::reparentNativeWindow(QWindow* target)
+{
+#ifdef Q_OS_WIN
+    const auto parentHwnd = hwndFromId(static_cast<quintptr>(target->winId()));
+    const auto host = hwndFromId(m_nativeWindowId);
+    if (!parentHwnd || !IsWindow(host)) return false;
+    if (GetParent(host) == parentHwnd) return true;
+    enableChildWindowClipping(parentHwnd);
+    // SetParent returns the previous parent, which may itself be null.
+    SetLastError(ERROR_SUCCESS);
+    if (!SetParent(host, parentHwnd) && GetLastError() != ERROR_SUCCESS) {
+        const auto error = GetLastError();
+        AppLogger::warning(QStringLiteral("player"), QStringLiteral("Unable to reparent mpv host window: %1").arg(error));
+        return false;
+    }
+#else
+    if (!m_nativeWindow) return false;
+    if (m_nativeWindow->parent() == target) return true;
+    m_nativeWindow->setParent(target);
+    if (!m_nativeWindow || m_nativeWindow->parent() != target) return false;
+#endif
+    m_lastNativeGeometry = {};
+    return true;
+}
+
 void MpvVideoItem::ensureNativeWindow()
 {
     if (m_destroyingNativeWindow) return;
-    auto* sceneWindow = window();
+    QWindow* sceneWindow = m_pictureInPictureWindow ? m_pictureInPictureWindow.data() : window();
     if (!sceneWindow || !isVisible() || width() <= 0 || height() <= 0) {
         return;
     }
@@ -647,22 +702,9 @@ void MpvVideoItem::ensureNativeWindow()
     enableChildWindowClipping(parentHwnd);
 
     if (m_nativeWindowId && !IsWindow(hwndFromId(m_nativeWindowId))) destroyNativeWindow();
-    if (m_nativeWindowId && GetParent(hwndFromId(m_nativeWindowId)) != parentHwnd) {
-        // SetParent can return null on success when the previous parent was null.
-        SetLastError(ERROR_SUCCESS);
-        if (!SetParent(hwndFromId(m_nativeWindowId), parentHwnd) && GetLastError() != ERROR_SUCCESS) {
-            const auto error = GetLastError();
-            destroyNativeWindow();
-            AppLogger::warning(QStringLiteral("player"), QStringLiteral("Unable to reparent mpv host window: %1").arg(error));
-            emit errorOccurred(QStringLiteral("Unable to move the playback window"));
-            return;
-        }
-        m_lastNativeGeometry = {};
-    }
-
     if (!m_nativeWindowId) {
         registerMpvHostWindowClass();
-        const auto geometry = nativeVideoGeometry(sceneWindow, this);
+        const auto geometry = nativeVideoGeometry(sceneWindow, m_pictureInPictureWindow ? nullptr : this);
         auto hwnd = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY,
                                     mpvHostWindowClassName,
                                     L"",
@@ -695,7 +737,6 @@ void MpvVideoItem::ensureNativeWindow()
                             .arg(geometry.devicePixelRatio, 0, 'f', 2));
     }
 
-    auto hwnd = hwndFromId(m_nativeWindowId);
 #else
     if (!m_nativeWindow) {
         m_nativeWindow = new QWindow(sceneWindow);
@@ -712,10 +753,11 @@ void MpvVideoItem::ensureNativeWindow()
         AppLogger::info(QStringLiteral("player"), QStringLiteral("Created native mpv child window"));
     }
 
-    if (m_nativeWindow->parent() != sceneWindow) {
-        m_nativeWindow->setParent(sceneWindow);
-    }
 #endif
+    if (!reparentNativeWindow(sceneWindow)) {
+        emit errorOccurred(QStringLiteral("Unable to move the playback window"));
+        return;
+    }
 
     connect(sceneWindow, &QWindow::xChanged, this, &MpvVideoItem::syncWindowGeometry, Qt::UniqueConnection);
     connect(sceneWindow, &QWindow::yChanged, this, &MpvVideoItem::syncWindowGeometry, Qt::UniqueConnection);
@@ -780,22 +822,18 @@ void MpvVideoItem::syncWindowGeometry()
     }
 
 #ifdef Q_OS_WIN
-    auto* sceneWindow = window();
-    auto parentHwnd = hwndFromId(static_cast<quintptr>(sceneWindow->winId()));
-    if (!parentHwnd) {
-        return;
-    }
-    const auto geometry = nativeVideoGeometry(sceneWindow, this);
+    const auto geometry = m_pictureInPictureWindow
+        ? nativeVideoGeometry(m_pictureInPictureWindow, nullptr) : nativeVideoGeometry(window(), this);
     const auto targetGeometry = QRectF(QRect(geometry.topLeft, geometry.size));
     const auto targetDevicePixelRatio = geometry.devicePixelRatio;
 #else
-    const auto size = QSize(qMax(1, qRound(width())), qMax(1, qRound(height())));
-    const auto topLeft = mapToScene(QPointF(0, 0)).toPoint();
+    const auto size = m_pictureInPictureWindow ? m_pictureInPictureWindow->size() : this->size().toSize();
+    const auto topLeft = m_pictureInPictureWindow ? QPoint() : mapToScene(QPointF(0, 0)).toPoint();
     const auto targetGeometry = QRectF(QRect(topLeft, size));
     const auto targetDevicePixelRatio = qreal { 1.0 };
 #endif
 
-    const auto shouldBeVisible = isVisible() && width() > 0 && height() > 0;
+    const auto shouldBeVisible = isVisible() && (m_pictureInPictureWindow || (width() > 0 && height() > 0));
     if (!shouldBeVisible) {
         m_geometryAnimationTimer.stop();
         hideNativeWindow();
@@ -804,7 +842,7 @@ void MpvVideoItem::syncWindowGeometry()
 
     m_targetNativeGeometry = targetGeometry;
     m_targetNativeDevicePixelRatio = targetDevicePixelRatio;
-    if (m_currentNativeGeometry.isEmpty() || m_lastNativeGeometry.isEmpty()) {
+    if (m_pictureInPictureWindow || m_currentNativeGeometry.isEmpty() || m_lastNativeGeometry.isEmpty()) {
         m_currentNativeGeometry = targetGeometry;
         m_nativeGeometryVelocity.fill(0.0);
         applyWindowGeometry(roundedGeometry(m_currentNativeGeometry), m_targetNativeDevicePixelRatio);

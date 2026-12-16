@@ -6514,6 +6514,64 @@ ApplicationWindow {
             }
 
             ctx.lineWidth = Math.max(1.7, Math.min(w, h) * 0.075)
+            if (kind === "rewind15" || kind === "forward15") {
+                ctx.save()
+                ctx.translate(w / 2, h / 2)
+                if (kind === "forward15") ctx.scale(-1, 1)
+                ctx.beginPath()
+                ctx.arc(0, 0, w * 0.38, -Math.PI / 2, -Math.PI * 2.3, true)
+                ctx.moveTo(w * 0.11, -h * 0.49)
+                ctx.lineTo(0, -h * 0.38)
+                ctx.lineTo(w * 0.11, -h * 0.27)
+                ctx.stroke()
+                ctx.restore()
+                ctx.font = "600 " + Math.round(h * 0.38) + "px sans-serif"
+                ctx.textAlign = "center"
+                ctx.textBaseline = "middle"
+                ctx.fillText("15", w / 2, h * 0.53)
+                return
+            }
+            if (kind === "pip" || kind === "restore") {
+                ctx.beginPath()
+                ctx.roundedRect(w * 0.08, h * 0.17, w * 0.84, h * 0.66, 2, 2)
+                ctx.stroke()
+                if (kind === "pip") {
+                    ctx.fillRect(w * 0.49, h * 0.46, w * 0.32, h * 0.26)
+                } else {
+                    ctx.beginPath()
+                    ctx.moveTo(w * 0.66, h * 0.64)
+                    ctx.lineTo(w * 0.34, h * 0.36)
+                    ctx.lineTo(w * 0.57, h * 0.36)
+                    ctx.moveTo(w * 0.34, h * 0.36)
+                    ctx.lineTo(w * 0.34, h * 0.57)
+                    ctx.stroke()
+                }
+                return
+            }
+            if (kind === "close") {
+                ctx.beginPath()
+                ctx.moveTo(w * 0.23, h * 0.23)
+                ctx.lineTo(w * 0.77, h * 0.77)
+                ctx.moveTo(w * 0.23, h * 0.77)
+                ctx.lineTo(w * 0.77, h * 0.23)
+                ctx.stroke()
+                return
+            }
+            if (kind === "pin" || kind === "pinned") {
+                ctx.beginPath()
+                ctx.moveTo(w * 0.28, h * 0.16)
+                ctx.lineTo(w * 0.72, h * 0.16)
+                ctx.lineTo(w * 0.68, h * 0.45)
+                ctx.lineTo(w * 0.82, h * 0.62)
+                ctx.lineTo(w * 0.18, h * 0.62)
+                ctx.lineTo(w * 0.32, h * 0.45)
+                ctx.closePath()
+                if (kind === "pinned") ctx.fill()
+                ctx.moveTo(w * 0.5, h * 0.62)
+                ctx.lineTo(w * 0.5, h * 0.89)
+                ctx.stroke()
+                return
+            }
             if (kind === "order") {
                 ctx.beginPath()
                 ctx.moveTo(w * 0.22, h * 0.50)
@@ -6704,13 +6762,17 @@ ApplicationWindow {
             Item {
                 Layout.preferredWidth: 20
                 Layout.preferredHeight: 20
+                Layout.fillWidth: playerChromeButton.compact
                 Layout.alignment: Qt.AlignVCenter
 
                 AudioControlIcon {
-                    anchors.fill: parent
+                    anchors.centerIn: parent
+                    width: 20
+                    height: 20
                     visible: playerChromeButton.iconKind.length > 0
                     kind: playerChromeButton.iconKind
-                    iconColor: playerChromeButton.danger ? "#ffd9d6" : "#f5f5f7"
+                    iconColor: playerChromeButton.iconKind === "pinned" ? theme.mediaAccent
+                        : playerChromeButton.danger ? "#ffd9d6" : "#f5f5f7"
                 }
 
                 Label {
@@ -12182,6 +12244,8 @@ ApplicationWindow {
         property bool immersive: root.playerImmersive
         property bool fullscreen: immersive || root.visibility === Window.FullScreen
         readonly property bool traditionalLayout: root.useTraditionalPlayer
+        readonly property bool mainVideoVisible: appViewModel.currentView === "player" && root.visible
+            && root.visibility !== Window.Minimized && !pip.presented
         property int traditionalChromeHeight: 136
         property int topChromeHeight: traditionalLayout ? 1 : 0
         property int topChromeMargin: 0
@@ -12263,6 +12327,13 @@ ApplicationWindow {
                 root.enterPlayerFullscreen()
                 revealControls()
             }
+        }
+
+        function openMiniPlayer() {
+            closeTrackMenu(false)
+            closeIptvChannelList(false)
+            videoInfoVisible = false
+            pip.open()
         }
 
         function requestExitPlayback() {
@@ -12626,6 +12697,7 @@ ApplicationWindow {
                         playbackLoadingDelay.restart()
                     }
                 } else {
+                    if (pip.presented) pip.restore()
                     playerPage.playbackLoadingVisible = false
                     playerPage.seekLoadingActive = false
                     playerPage.progressSeekActive = false
@@ -12712,6 +12784,132 @@ ApplicationWindow {
         Connections {
             target: appViewModel
             function onIptvStreamReloadRequested() { mpvVideo.play() }
+        }
+
+        PictureInPicture {
+            id: pip
+            objectName: "pictureInPicture"
+            title: appViewModel.selectedItemName
+            playerWindow: root
+            video: mpvVideo
+            animationsEnabled: appViewModel.pageTransitionsEnabled
+            onRestored: {
+                playerPage.forceActiveFocus()
+                playerPage.revealControls()
+            }
+            onStopRequested: {
+                pip.restore()
+                playerPage.exitPlaybackImmediately()
+            }
+            onTransferFailed: appViewModel.reportPlaybackError(t("player.windowMoveFailed"))
+
+            controls: Rectangle {
+                readonly property bool seeking: playerPage.progressSeekDragging
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "#b8050609" }
+                    GradientStop { position: 0.35; color: "#18050609" }
+                    GradientStop { position: 0.62; color: "#18050609" }
+                    GradientStop { position: 1; color: "#d9050609" }
+                }
+                RowLayout {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 10
+                    spacing: 6
+                    PlayerChromeButton {
+                        compact: true
+                        iconKind: pip.pinned ? "pinned" : "pin"
+                        Accessible.name: pip.pinned ? t("action.unpinPlayer") : t("action.pinPlayer")
+                        onClicked: pip.pinned = !pip.pinned
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 3
+                        text: pip.title
+                        color: "white"
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+                    PlayerChromeButton {
+                        compact: true
+                        iconKind: "restore"
+                        Accessible.name: t("action.restorePlayer")
+                        onClicked: pip.restore()
+                    }
+                    PlayerChromeButton {
+                        compact: true
+                        iconKind: "close"
+                        danger: hovered
+                        Accessible.name: t("action.exitPlayback")
+                        onClicked: pip.stopRequested()
+                    }
+                }
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: pipTransport.implicitWidth + 12
+                    height: pipTransport.implicitHeight + 10
+                    radius: height / 2
+                    color: "#8009090c"
+                    border.color: "#24ffffff"
+                    Row {
+                        id: pipTransport
+                        anchors.centerIn: parent
+                        spacing: 8
+                        PlayerTransportButton {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: mpvVideo.duration > 0
+                            iconKind: "rewind15"
+                            Accessible.name: t("action.rewind15")
+                            onClicked: mpvVideo.seekRelative(-15)
+                        }
+                        PlayerTransportButton {
+                            primaryAction: true
+                            iconKind: mpvVideo.paused ? "play" : "pause"
+                            Accessible.name: mpvVideo.paused ? t("action.resume") : t("action.pause")
+                            onClicked: mpvVideo.togglePause()
+                        }
+                        PlayerTransportButton {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: mpvVideo.duration > 0
+                            iconKind: "forward15"
+                            Accessible.name: t("action.forward15")
+                            onClicked: mpvVideo.seekRelative(15)
+                        }
+                    }
+                }
+                RowLayout {
+                    visible: mpvVideo.duration > 0
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 14
+                    spacing: 10
+                    Label {
+                        color: "#f5f5f7"
+                        font.pixelSize: 12
+                        text: playerPage.formatTime(playerPage.displayedPlaybackPosition)
+                    }
+                    ModernSlider {
+                        Layout.fillWidth: true
+                        onMedia: true
+                        fillColor: theme.mediaAccent
+                        to: Math.max(1, mpvVideo.duration)
+                        value: playerPage.displayedPlaybackPosition
+                        onPressedChanged: {
+                            if (pressed) playerPage.beginProgressSeek(value)
+                            else playerPage.commitProgressSeek()
+                        }
+                        onMoved: playerPage.updateProgressSeek(value)
+                    }
+                    Label {
+                        color: "#f5f5f7"
+                        font.pixelSize: 12
+                        text: playerPage.formatTime(mpvVideo.duration)
+                    }
+                }
+            }
         }
 
         Rectangle {
@@ -13231,7 +13429,7 @@ ApplicationWindow {
             color: "transparent"
             flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowTransparentForInput
             transientParent: root
-            visible: appViewModel.currentView === "player" && root.visible
+            visible: playerPage.mainVideoVisible
                 && !appViewModel.webDavAudioPlaybackActive && playerPage.playbackLoadingVisible
 
             function syncLoadingGeometry() {
@@ -13421,8 +13619,7 @@ ApplicationWindow {
             // so the notice must not take keyboard focus from the player.
             flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
             transientParent: root
-            visible: appViewModel.currentView === "player" && root.visible
-                && root.visibility !== Window.Minimized && !playerPage.exitConfirmVisible
+            visible: playerPage.mainVideoVisible && !playerPage.exitConfirmVisible
                 && mpvVideo.videoOutputNoticeKind.length > 0
             width: Math.max(1, Math.min(420, playerPage.width - 32))
             height: videoOutputNoticeText.implicitHeight + 28
@@ -13501,7 +13698,7 @@ ApplicationWindow {
             color: "transparent"
             flags: Qt.FramelessWindowHint | Qt.Tool
             transientParent: root
-            visible: appViewModel.currentView === "player" && root.visible && playerPage.videoInfoVisible
+            visible: playerPage.mainVideoVisible && playerPage.videoInfoVisible
 
             function syncInfoGeometry() {
                 if (playerPage.width <= 0 || playerPage.height <= 0) {
@@ -13726,8 +13923,7 @@ ApplicationWindow {
             flags: Qt.FramelessWindowHint | Qt.Tool
             transientParent: root
             property bool closing: false
-            visible: appViewModel.currentView === "player"
-                && root.visible
+            visible: playerPage.mainVideoVisible
                 && (playerPage.trackMenuVisible || closing)
 
             function beginOpen() {
@@ -14368,8 +14564,7 @@ ApplicationWindow {
             color: "transparent"
             flags: Qt.FramelessWindowHint | Qt.Tool
             transientParent: root
-            visible: appViewModel.currentView === "player"
-                && root.visible
+            visible: playerPage.mainVideoVisible
                 && playerPage.iptvChannelListVisible
                 && appViewModel.iptvPlaybackActive
 
@@ -14689,7 +14884,7 @@ ApplicationWindow {
             color: "transparent"
             flags: Qt.FramelessWindowHint | Qt.Tool
             transientParent: root
-            visible: appViewModel.currentView === "player" && root.visible
+            visible: playerPage.mainVideoVisible
                 && playerPage.traditionalLayout
                 && (playerPage.exitConfirmVisible
                     || (!appViewModel.webDavAudioPlaybackActive && playerPage.controlsVisible))
@@ -14860,6 +15055,15 @@ ApplicationWindow {
                                     color: "#c6c6c6"
                                     font.pixelSize: 10
                                     horizontalAlignment: Text.AlignRight
+                                }
+
+                                PlayerChromeButton {
+                                    objectName: "traditionalMiniPlayerButton"
+                                    visible: !playerPage.exitConfirmVisible && mpvVideo.pictureInPictureSupported
+                                    compact: true
+                                    iconKind: "pip"
+                                    Accessible.name: t("action.pictureInPicture")
+                                    onClicked: playerPage.openMiniPlayer()
                                 }
 
                                 PlayerChromeButton {
@@ -15066,7 +15270,7 @@ ApplicationWindow {
             color: "transparent"
             flags: Qt.FramelessWindowHint | Qt.Tool
             transientParent: root
-            visible: appViewModel.currentView === "player" && root.visible
+            visible: playerPage.mainVideoVisible
                 && !appViewModel.webDavAudioPlaybackActive
                 && !playerPage.traditionalLayout
                 && (playerPage.controlsVisible || playerPage.exitConfirmVisible)
@@ -15187,6 +15391,15 @@ ApplicationWindow {
                         danger: true
                         Accessible.name: text
                         onClicked: playerPage.confirmExitPlayback()
+                    }
+
+                    PlayerChromeButton {
+                        objectName: "miniPlayerButton"
+                        visible: !playerPage.exitConfirmVisible && mpvVideo.pictureInPictureSupported
+                        iconKind: "pip"
+                        text: t("action.pictureInPicture")
+                        Accessible.name: text
+                        onClicked: playerPage.openMiniPlayer()
                     }
 
                     PlayerChromeButton {

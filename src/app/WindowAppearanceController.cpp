@@ -3,6 +3,7 @@
 #include <QColor>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QTimer>
 #include <QWindow>
 
@@ -68,6 +69,11 @@ void WindowAppearanceController::applyTheme(const QString& effectiveTheme)
 bool WindowAppearanceController::startSystemMove()
 {
     return m_window && m_window->startSystemMove();
+}
+
+QRect WindowAppearanceController::availableGeometry(QWindow* window) const
+{
+    return window && window->screen() ? window->screen()->availableGeometry() : QRect();
 }
 
 bool WindowAppearanceController::startSystemResize(int edges)

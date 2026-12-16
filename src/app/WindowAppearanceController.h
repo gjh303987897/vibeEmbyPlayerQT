@@ -2,7 +2,9 @@
 
 #include <QObject>
 #include <QPointer>
+#include <QRect>
 #include <QString>
+#include <QWindow>
 
 class QQuickWindow;
 
@@ -16,6 +18,7 @@ public:
     Q_INVOKABLE void applyTheme(const QString& effectiveTheme);
     Q_INVOKABLE bool startSystemMove();
     Q_INVOKABLE bool startSystemResize(int edges);
+    Q_INVOKABLE QRect availableGeometry(QWindow* window) const;
 
 private:
     void apply();

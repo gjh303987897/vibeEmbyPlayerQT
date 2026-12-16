@@ -437,7 +437,46 @@ This prevents `StackLayout` page retention or navigation away from leaving video
 
 `MpvVideoItem` must not initialize libmpv while the item is hidden or has zero size. If a playback URL arrives before the page is visible, the item records a pending playback request and retries when the item becomes visible or its geometry becomes valid. This prevents the second-playback black-screen case where the server stream is loaded but the native child window is not repainted until a later fullscreen geometry change.
 
-Normal playback exit stops mpv and hides the native child window, but it does not destroy the mpv handle or the child window. The window is reused by the next playback session and is destroyed only when the QML item leaves the scene or is destroyed. `PlayerController` emits `videoOutputChanged()` on libmpv file-loaded and video-reconfig events; `MpvVideoItem` responds by syncing geometry and hide/show/raising the child window. A playback-restart event still completes seek/loading state, but it does not invalidate or reposition the native child window because an ordinary seek does not rebuild the video output. Each successful `loadfile` request also schedules extra native-window refreshes at startup, so the repaint that previously only happened after pressing fullscreen happens automatically even if a platform delays video output events.
+`PlayerController` emits `videoOutputChanged()` on libmpv file-loaded and video-reconfig events; `MpvVideoItem` responds by syncing geometry and hide/show/raising the child window. A playback-restart event still completes seek/loading state, but it does not invalidate or reposition the native child window because an ordinary seek does not rebuild the video output. Each successful `loadfile` request also schedules extra native-window refreshes at startup, so the repaint that previously only happened after pressing fullscreen happens automatically even if a platform delays video output events.
+
+## Video mini player
+
+Both player layouts open `qml/PictureInPicture.qml` beside the fullscreen action.
+The main window minimizes while `AppViewModel::currentView` stays on the player.
+Restoring the main window, pressing Escape, double-clicking the picture or using
+the return button restores the prior normal, maximized or fullscreen view.
+Closing the mini player uses the regular
+stop, progress-reporting and navigation path. WebDAV music keeps its own mini player.
+
+`MpvVideoItem::setPictureInPictureWindow` reparents the native video host before
+minimizing the main window. The QML item stays attached to the original scene
+throughout. This preserves the `wid`, controller, source, proxy and server session.
+The floating window uses its own client size and DPI. Reparenting resets the
+geometry animation so the first frame immediately fits the new window.
+The initial position uses the current screen's available area, including its
+offset in a multi-monitor desktop. One transparent tool window handles the
+controls, dragging and proportional corner resizing.
+Controls fade after two seconds. The pin button toggles the topmost hint.
+
+The supported Qt platform plugins are `windows`, `xcb` and `cocoa`. Native
+Wayland hides the entry point. Verify embedding and stacking on the target
+macOS or X11 desktop with its installed libmpv before release.
+
+Run `ctest -R native_picture_in_picture --output-on-failure` on Windows with
+FFmpeg on PATH. On other native desktops run `app_viewmodel_state_test
+nativePictureInPicture` directly. The test uses a generated dual-audio video
+and external subtitle, switches layouts, moves and resizes the small window,
+toggles pinning, restores fullscreen and checks playback continuity and close
+behavior. It also checks the HTTP request count for direct and WebDAV-proxied
+playback. Windows additionally checks that the original child HWND survives.
+
+During repeated playback with audio, Windows diagnostics showed libmpv
+releasing a COM reference on the calling thread at each handle teardown.
+This could exhaust Qt's UI thread references and crash WinRT cleanup on exit.
+On Windows, after stopping the event timers, PlayerController hands the
+detached handle exclusively to a short-lived thread for termination and waits
+for it to finish before the native host is destroyed. Switching windows never
+performs this teardown.
 
 Esc behavior:
 

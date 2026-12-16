@@ -17,6 +17,7 @@ class MpvVideoItem : public QQuickItem {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QUrl source READ source WRITE setSource NOTIFY sourceChanged)
+    Q_PROPERTY(bool pictureInPictureSupported READ pictureInPictureSupported CONSTANT)
     Q_PROPERTY(double startPosition READ startPosition WRITE setStartPosition NOTIFY startPositionChanged)
     Q_PROPERTY(int preferredSubtitleStreamIndex READ preferredSubtitleStreamIndex WRITE setPreferredSubtitleStreamIndex NOTIFY preferredSubtitleStreamIndexChanged)
     Q_PROPERTY(QString httpUsername READ httpUsername WRITE setHttpUsername NOTIFY httpAuthChanged)
@@ -60,6 +61,8 @@ public:
     ~MpvVideoItem() override;
 
     QUrl source() const;
+    bool pictureInPictureSupported() const;
+    Q_INVOKABLE bool setPictureInPictureWindow(QWindow* target);
     void setSource(const QUrl& value);
     double startPosition() const;
     void setStartPosition(double value);
@@ -158,6 +161,7 @@ protected:
 
 private:
     void ensureNativeWindow();
+    bool reparentNativeWindow(QWindow* target);
     void destroyNativeWindow();
     void hideNativeWindow();
     void syncWindowGeometry();
@@ -169,6 +173,7 @@ private:
 
     PlayerController m_controller;
     QPointer<QWindow> m_nativeWindow;
+    QPointer<QWindow> m_pictureInPictureWindow;
     QTimer m_geometryAnimationTimer;
     QElapsedTimer m_geometryAnimationClock;
     QRectF m_currentNativeGeometry;
