@@ -7753,6 +7753,8 @@ ApplicationWindow {
     component PosterImage: Rectangle {
         id: posterFrame
         readonly property bool useMask: GraphicsInfo.api !== GraphicsInfo.Software
+        property bool hasOverlayBorder: false
+        readonly property int imageStatus: softwarePoster.item ? softwarePoster.item.imageStatus : posterImage.status
         property string imageUrl: ""
         property string fallbackText: "?"
         // tvOS-style focus: a bright inner ring plus a slight lift in light.
@@ -7767,7 +7769,7 @@ ApplicationWindow {
         Rectangle {
             anchors.fill: parent
             radius: posterFrame.radius
-            visible: posterImage.status !== Image.Ready
+            visible: posterFrame.imageStatus !== Image.Ready
             gradient: Gradient {
                 GradientStop { position: 0.0; color: theme.elevatedHover }
                 GradientStop { position: 1.0; color: theme.elevated }
@@ -7777,10 +7779,52 @@ ApplicationWindow {
         Image {
             id: posterImage
             anchors.fill: parent
-            source: imageUrl
+            source: softwarePoster.active ? "" : posterFrame.imageUrl
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            visible: !posterFrame.useMask
+            visible: !posterFrame.useMask && !softwarePoster.active
+        }
+
+        // Qt Quick's software backend cannot apply the MultiEffect alpha mask.
+        Loader {
+            id: softwarePoster
+            anchors.fill: parent
+            active: posterFrame.hasOverlayBorder && !posterFrame.useMask
+            sourceComponent: Canvas {
+                readonly property url artwork: posterFrame.imageUrl
+                property url loadedArtwork
+                property int imageStatus: Image.Null
+                onArtworkChanged: {
+                    if (loadedArtwork.toString()) unloadImage(loadedArtwork)
+                    loadedArtwork = artwork
+                    imageStatus = artwork.toString() ? Image.Loading : Image.Null
+                    if (imageStatus === Image.Loading) loadImage(artwork)
+                    requestPaint()
+                }
+                onImageLoaded: {
+                    if (isImageLoading(artwork)) return
+                    imageStatus = isImageLoaded(artwork) ? Image.Ready : Image.Error
+                    requestPaint()
+                }
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    if (!isImageLoaded(artwork)) return
+                    const pixels = ctx.createImageData(artwork.toString())
+                    if (!pixels.width || !pixels.height) return
+                    const fit = Math.max(width / pixels.width, height / pixels.height)
+                    const w = pixels.width * fit
+                    const h = pixels.height * fit
+                    ctx.save()
+                    ctx.beginPath()
+                    ctx.roundedRect(0, 0, width, height, posterFrame.radius, posterFrame.radius)
+                    ctx.clip()
+                    ctx.drawImage(pixels, (width - w) / 2, (height - h) / 2, w, h)
+                    ctx.restore()
+                }
+            }
         }
 
         Rectangle {
@@ -7796,6 +7840,8 @@ ApplicationWindow {
 
         MultiEffect {
             anchors.fill: parent
+            // Keep the mask edge beneath the antialiased episode border.
+            anchors.margins: posterFrame.hasOverlayBorder ? 0.5 : 0
             visible: posterFrame.useMask
             source: posterImage
             autoPaddingEnabled: false
@@ -7806,12 +7852,12 @@ ApplicationWindow {
         ThumbnailLoadingIcon {
             anchors.centerIn: parent
             iconSize: Math.min(30, Math.max(20, Math.round(Math.min(parent.width, parent.height) * 0.18)))
-            running: imageUrl.length > 0 && posterImage.status === Image.Loading
+            running: imageUrl.length > 0 && posterFrame.imageStatus === Image.Loading
         }
 
         Label {
             anchors.centerIn: parent
-            visible: imageUrl.length === 0 || posterImage.status === Image.Error
+            visible: imageUrl.length === 0 || posterFrame.imageStatus === Image.Error
             text: fallbackText
             color: theme.subtle
             font.pixelSize: 38
@@ -10927,29 +10973,6 @@ ApplicationWindow {
         }
     }
 
-    component DetailThumbnailCorner: Canvas {
-        property color fillColor: theme.bg
-        implicitWidth: 12
-        implicitHeight: 12
-        antialiasing: true
-
-        onFillColorChanged: requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-
-        onPaint: {
-            var context = getContext("2d")
-            context.clearRect(0, 0, width, height)
-            context.fillStyle = fillColor
-            context.beginPath()
-            context.moveTo(0, 0)
-            context.lineTo(width, 0)
-            context.quadraticCurveTo(0, 0, 0, height)
-            context.closePath()
-            context.fill()
-        }
-    }
-
     component DetailEpisodeCard: Item {
         id: detailEpisodeCard
         signal activated()
@@ -10977,53 +11000,19 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 8
 
-            Rectangle {
-                id: episodeThumbnailFrame
+            PosterImage {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 154
                 radius: 12
-                color: theme.elevated
-                border.color: "transparent"
-
-                PosterImage {
-                    anchors.fill: parent
-                    radius: episodeThumbnailFrame.radius
-                    highlighted: episodeMouse.containsMouse && !detailEpisodeCard.selected
-                    imageUrl: detailEpisodeCard.imageUrl
-                    fallbackText: detailEpisodeCard.title.length > 0 ? detailEpisodeCard.title[0] : "?"
-                }
+                hasOverlayBorder: true
+                highlighted: episodeMouse.containsMouse && !detailEpisodeCard.selected
+                imageUrl: detailEpisodeCard.imageUrl
+                fallbackText: detailEpisodeCard.title.length > 0 ? detailEpisodeCard.title[0] : "?"
 
                 Rectangle {
                     anchors.fill: parent
                     radius: parent.radius
                     color: episodeMouse.containsMouse ? "#12000000" : "transparent"
-                }
-
-                DetailThumbnailCorner {
-                    anchors.left: parent.left
-                    anchors.top: parent.top
-                    z: 2
-                }
-
-                DetailThumbnailCorner {
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    rotation: 90
-                    z: 2
-                }
-
-                DetailThumbnailCorner {
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    rotation: 180
-                    z: 2
-                }
-
-                DetailThumbnailCorner {
-                    anchors.left: parent.left
-                    anchors.bottom: parent.bottom
-                    rotation: 270
-                    z: 2
                 }
 
                 Rectangle {
