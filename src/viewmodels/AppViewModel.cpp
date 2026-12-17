@@ -4054,6 +4054,19 @@ void AppViewModel::setPlayerLayout(const QString& value)
     emit playerLayoutChanged();
 }
 
+int AppViewModel::playerVolume() const
+{
+    return m_repository.playerVolume();
+}
+
+void AppViewModel::setPlayerVolume(int volume)
+{
+    const int normalized = std::clamp(volume, 0, 100);
+    if (playerVolume() == normalized) return;
+    m_repository.setPlayerVolume(normalized);
+    emit playerVolumeChanged();
+}
+
 bool AppViewModel::preferVulkanVideoOutput() const
 {
     return m_repository.preferVulkanVideoOutput();

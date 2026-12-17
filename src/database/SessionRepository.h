@@ -136,6 +136,8 @@ public:
     void setJellyfinHomeLayout(const QString& layout);
     QString playerLayout() const;
     void setPlayerLayout(const QString& layout);
+    int playerVolume() const;
+    void setPlayerVolume(int volume);
     bool preferVulkanVideoOutput() const;
     void setPreferVulkanVideoOutput(bool enabled);
     QString videoOutputMemory() const;

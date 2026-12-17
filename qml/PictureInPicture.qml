@@ -152,7 +152,7 @@ Window {
                 }
                 onDoubleClicked: pip.restore()
                 onWheel: function(wheel) {
-                    pip.video.volume = Math.max(0, Math.min(100, pip.video.volume + Math.sign(wheel.angleDelta.y) * 5))
+                    pip.video.setVolume(pip.video.volume + Math.sign(wheel.angleDelta.y) * 5)
                     pip.reveal()
                 }
             }

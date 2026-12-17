@@ -210,6 +210,7 @@ class AppViewModel final : public QObject {
     Q_PROPERTY(QVariantList updateAssets READ updateAssets NOTIFY updateStateChanged)
     Q_PROPERTY(QString jellyfinHomeLayout READ jellyfinHomeLayout WRITE setJellyfinHomeLayout NOTIFY jellyfinHomeLayoutChanged)
     Q_PROPERTY(QString playerLayout READ playerLayout WRITE setPlayerLayout NOTIFY playerLayoutChanged)
+    Q_PROPERTY(int playerVolume READ playerVolume WRITE setPlayerVolume NOTIFY playerVolumeChanged)
     Q_PROPERTY(bool preferVulkanVideoOutput READ preferVulkanVideoOutput WRITE setPreferVulkanVideoOutput NOTIFY preferVulkanVideoOutputChanged)
     Q_PROPERTY(QString videoOutputMemory READ videoOutputMemory WRITE setVideoOutputMemory NOTIFY videoOutputMemoryChanged)
     Q_PROPERTY(int serviceCardSizePercent READ serviceCardSizePercent WRITE setServiceCardSizePercent NOTIFY serviceCardSizePercentChanged)
@@ -522,6 +523,8 @@ public:
     void setJellyfinHomeLayout(const QString& value);
     QString playerLayout() const;
     void setPlayerLayout(const QString& value);
+    int playerVolume() const;
+    void setPlayerVolume(int volume);
     bool preferVulkanVideoOutput() const;
     void setPreferVulkanVideoOutput(bool enabled);
     QString videoOutputMemory() const;
@@ -887,6 +890,7 @@ signals:
     void updateStateChanged();
     void jellyfinHomeLayoutChanged();
     void playerLayoutChanged();
+    void playerVolumeChanged();
     void preferVulkanVideoOutputChanged();
     void videoOutputMemoryChanged();
     void serviceCardSizePercentChanged();

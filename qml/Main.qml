@@ -10962,6 +10962,7 @@ ApplicationWindow {
         property string overview: ""
         property string imageUrl: ""
         property real progress: 0
+        property bool played: false
         property bool selected: false
 
         implicitWidth: 330
@@ -11040,7 +11041,7 @@ ApplicationWindow {
                 }
 
                 Rectangle {
-                    visible: detailEpisodeCard.selected
+                    visible: detailEpisodeCard.played
                     anchors.top: parent.top
                     anchors.right: parent.right
                     anchors.margins: 10
@@ -12055,6 +12056,7 @@ ApplicationWindow {
                             overview: model.overview
                             imageUrl: model.imageUrl
                             progress: model.playedPercentage
+                            played: model.played
                             selected: model.itemId === detailPage.info.targetId
                             onActivated: appViewModel.openEpisode(index)
                         }
@@ -12722,6 +12724,8 @@ ApplicationWindow {
         MpvVideoItem {
             id: mpvVideo
             anchors.fill: parent
+            volume: appViewModel.playerVolume
+            onVolumeChanged: appViewModel.playerVolume = volume
             audioOnly: appViewModel.webDavAudioPlaybackActive
             startPosition: appViewModel.currentPlaybackStartSeconds
             preferredSubtitleStreamIndex: appViewModel.currentPlaybackSubtitleStreamIndex

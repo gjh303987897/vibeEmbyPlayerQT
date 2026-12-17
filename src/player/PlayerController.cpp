@@ -473,6 +473,11 @@ bool PlayerController::initializeInternal(qintptr windowId, bool headless, bool 
     mpv_set_option_string(m_mpv, "idle", "yes");
     mpv_set_option_string(m_mpv, "keep-open", m_headless ? "no" : "yes");
     mpv_set_option_string(m_mpv, "input-default-bindings", "yes");
+    // The desktop can supply its saved level before the native host exists.
+    // Apply it on every new handle before any media can start playing.
+    if (mpv_set_option_string(m_mpv, "volume", QByteArray::number(m_volume).constData()) < 0) {
+        AppLogger::warning(QStringLiteral("player"), QStringLiteral("Unable to set initial playback volume"));
+    }
     if (m_headless) {
         mpv_set_option_string(m_mpv, "vo", "null");
         if (!m_headlessAudioOutput) {
@@ -966,11 +971,15 @@ void PlayerController::seekAbsolute(double seconds)
 
 void PlayerController::setVolume(int volume)
 {
-    if (!m_mpv) {
-        return;
+    const int normalized = std::clamp(volume, 0, 100);
+    if (m_volume == normalized) return;
+    if (m_mpv) {
+        double value = normalized;
+        if (!setProperty("volume", MPV_FORMAT_DOUBLE, &value)) return;
     }
-    double value = static_cast<double>(std::clamp(volume, 0, 100));
-    setProperty("volume", MPV_FORMAT_DOUBLE, &value);
+    // Publish synchronously so stopping immediately after a drag keeps the last value.
+    m_volume = normalized;
+    emit volumeChanged();
 }
 
 void PlayerController::setSpeed(double speed)
@@ -1481,8 +1490,8 @@ void PlayerController::handlePropertyChange(const char* name, int format, void* 
     } else if (propertyName == QStringLiteral("volume") && format == MPV_FORMAT_DOUBLE) {
         const auto value = *static_cast<double*>(data);
         if (std::isfinite(value)) {
-            m_volume = std::clamp(static_cast<int>(value), 0, 100);
-            emit volumeChanged();
+            const int volume = static_cast<int>(std::clamp(value, 0.0, 100.0));
+            if (std::exchange(m_volume, volume) != volume) emit volumeChanged();
         }
     } else if (propertyName == QStringLiteral("speed") && format == MPV_FORMAT_DOUBLE) {
         const auto value = *static_cast<double*>(data);

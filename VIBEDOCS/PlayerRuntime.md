@@ -112,7 +112,7 @@ QML owns only the page layout and buttons. It does not call libmpv directly.
 - `wid` option setup
 - play, pause, resume, stop
 - relative seek and absolute seek
-- volume
+- software volume, limited to 0–100
 - speed, clamped to the supported `0.5x-5.0x` range before it is sent to
   libmpv; the player page offers `0.5x`, `0.75x`, `1x`, `1.25x`, `1.5x`,
   `2x`, `2.5x`, `3x`, `4x`, and `5x` presets
@@ -125,6 +125,14 @@ QML owns only the page layout and buttons. It does not call libmpv directly.
 - audio tag parsing from the libmpv `metadata` node map, with stale values cleared before each replacement load
 - subtitle and audio track switching through libmpv properties
 - asynchronous external subtitle loading through libmpv `sub-add`
+
+The desktop stores its last volume in the current profile's `playback/volume`
+setting. Both video layouts, picture-in-picture wheel gestures and WebDAV audio
+share this level. The default is 100 and a saved 0 stays silent. The controller
+accepts a volume before the native window exists and applies it when creating
+each libmpv handle. Successful changes update the setting immediately, even if
+playback closes before the next property observation. The CLI keeps its own
+`player/volume` default.
 
 Ordinary embedded video instances use a smooth-playback profile before libmpv
 initialization. Hardware decoding uses `hwdec=auto`, which keeps libmpv's

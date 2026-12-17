@@ -1948,6 +1948,18 @@ void SessionRepository::setPlayerLayout(const QString& layout)
     m_settings.setValue(QStringLiteral("appearance/playerLayout"), layout);
 }
 
+int SessionRepository::playerVolume() const
+{
+    bool ok = false;
+    const int volume = m_settings.value(QStringLiteral("playback/volume"), 100).toInt(&ok);
+    return ok ? std::clamp(volume, 0, 100) : 100;
+}
+
+void SessionRepository::setPlayerVolume(int volume)
+{
+    m_settings.setValue(QStringLiteral("playback/volume"), std::clamp(volume, 0, 100));
+}
+
 bool SessionRepository::preferVulkanVideoOutput() const
 {
     return m_settings.value(QStringLiteral("playback/preferVulkanVideoOutput"), false).toBool();

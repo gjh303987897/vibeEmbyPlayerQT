@@ -1549,6 +1549,39 @@ private slots:
         vm.closePlayerToDetails();
     }
 
+    void playerVolumePersists()
+    {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const auto path = temporary.filePath("volume.db");
+        QSettings settings(QSettings::IniFormat, QSettings::UserScope, "vibePlayerQT", "vibePlayerQT");
+        settings.setFallbacksEnabled(false);
+        settings.remove("playback/volume");
+        const auto cliVolume = settings.value("player/volume");
+        {
+            AppViewModel vm(nullptr, path);
+            QCOMPARE(vm.playerVolume(), 100);
+            QSignalSpy changed(&vm, &AppViewModel::playerVolumeChanged);
+            vm.setPlayerVolume(37);
+            vm.setPlayerVolume(37);
+            QCOMPARE(changed.count(), 1);
+        }
+        {
+            AppViewModel vm(nullptr, path);
+            QCOMPARE(vm.playerVolume(), 37);
+            vm.setPlayerVolume(-5);
+            QCOMPARE(vm.playerVolume(), 0);
+        }
+        {
+            AppViewModel vm(nullptr, path);
+            QCOMPARE(vm.playerVolume(), 0);
+            vm.setPlayerVolume(120);
+            QCOMPARE(vm.playerVolume(), 100);
+        }
+        QCOMPARE(settings.value("player/volume"), cliVolume);
+        settings.remove("playback/volume");
+    }
+
     void nativePictureInPicture()
     {
         if (QGuiApplication::platformName() == "offscreen") QSKIP("Requires a native desktop");
@@ -1569,6 +1602,8 @@ private slots:
         subtitles.close();
 
         AppViewModel vm(nullptr, temporary.filePath("session.db"));
+        vm.setPlayerVolume(37);
+        QTest::failOnWarning(QRegularExpression(".*Binding loop.*volume.*", QRegularExpression::CaseInsensitiveOption));
         vm.setAutomaticUpdateCheck(false);
         TrayController tray;
         WindowAppearanceController appearance;
@@ -1586,8 +1621,12 @@ private slots:
         auto* pip = window->findChild<QQuickWindow*>("pictureInPicture");
         QVERIFY(player && pip);
         if (!player->pictureInPictureSupported()) QSKIP("Requires native embedding support");
+        QCOMPARE(player->volume(), 37);
         vm.openLocalPlaybackForVerification(QUrl::fromLocalFile(video));
         QTRY_VERIFY(player->position() > 0.2);
+        QCOMPARE(player->volume(), 37);
+        player->setVolume(23);
+        QCOMPARE(vm.playerVolume(), 23);
         player->pause();
         QTRY_VERIFY(player->paused());
         player->setSpeed(1.25);
@@ -1645,6 +1684,7 @@ private slots:
             QCOMPARE(player->paused(), true);
             QCOMPARE(player->position(), position);
             QCOMPARE(player->speed(), 1.25);
+            QCOMPARE(player->volume(), 23);
             QVERIFY(player->audioTracks()->trackAt(1)->selected);
             QVERIFY(player->subtitleTracks()->trackAt(0)->selected);
             if (traditional) {
@@ -1705,6 +1745,9 @@ private slots:
             const auto initialRequests = requests;
             vm.openLocalPlaybackForVerification(url);
             QTRY_VERIFY(requests > initialRequests && player->position() > 0.2);
+            QCOMPARE(player->volume(), url == direct ? 23 : 0);
+            player->setVolume(0);
+            QCOMPARE(vm.playerVolume(), 0);
             const auto before = requests;
             QVERIFY(QMetaObject::invokeMethod(pip, "open"));
             QTRY_VERIFY(pip->isVisible());
