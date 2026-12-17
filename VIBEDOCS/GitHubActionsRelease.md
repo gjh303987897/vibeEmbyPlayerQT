@@ -27,6 +27,21 @@ The workflow separates compilation from packaging. A five-platform `build` matri
 
 This separation keeps a Flatpak, installer, or archive failure in its own GitHub Actions job instead of mixing every format into the platform compilation job. Windows and macOS build inputs are transported inside ZIP files; Linux uses tar.gz so executable modes and symbolic links survive `upload-artifact` transfer.
 
+### Build input upload retries
+
+The build job checks that the platform archive and `CPackConfig.cmake` are both
+nonempty files before uploading them. A staging error fails the job immediately.
+The archive is already compressed, so the outer artifact uses compression level 0.
+
+If GitHub's artifact service times out during `CreateArtifact` or the upload
+otherwise fails, the same runner retries after 30 seconds and then 90 seconds.
+Only the first two attempts allow the job to continue on error. Each delay and
+retry checks the preceding upload's [step outcome](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#steps-context).
+The retries use [overwrite](https://github.com/actions/upload-artifact#overwriting-an-artifact)
+in case GitHub created the artifact before the client timed out. All attempts
+use the same platform-specific name and one-day retention. The last attempt
+propagates failures so packaging cannot proceed without the build input.
+
 The `build` step compiles **every** target, including all `*_test` executables, and the `ctest` step then
 runs them, so a unit test target is as much a CI gate as the application binary. Two consequences are
 recorded because both broke the matrix:

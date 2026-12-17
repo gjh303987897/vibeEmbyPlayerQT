@@ -466,13 +466,59 @@ jobs:
           tar -C "$PACKAGE_DIR" -czf build-input/package.tar.gz .
           cp build/CPackConfig.cmake build-input/CPackConfig.cmake
 
+      - name: Verify staged build input
+        shell: bash
+        run: |
+          set -euo pipefail
+          package=build-input/package.zip
+          if [[ "$RUNNER_OS" == Linux ]]; then package=build-input/package.tar.gz; fi
+          for file in "$package" build-input/CPackConfig.cmake; do
+            if [[ ! -f "$file" || ! -s "$file" ]]; then
+              echo "::error::Missing or empty build input: $file"
+              exit 1
+            fi
+          done
+
+      # CreateArtifact can time out even after the action's internal retries.
+      # Keep the staged files and retry only this matrix entry's upload.
       - name: Upload build input
-        uses: actions/upload-artifact@v4
+        id: upload_input
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
         with:
           name: build-input-${{ matrix.package-suffix }}
           path: build-input/*
           if-no-files-found: error
           retention-days: 1
+          compression-level: 0
+
+      - name: Wait before retrying build input upload
+        if: steps.upload_input.outcome == 'failure'
+        shell: bash
+        run: sleep 30
+
+      - name: Retry build input upload
+        id: retry_input
+        if: steps.upload_input.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with: &retry-build-input
+          name: build-input-${{ matrix.package-suffix }}
+          path: build-input/*
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+
+      - name: Wait before final build input upload
+        if: steps.retry_input.outcome == 'failure'
+        shell: bash
+        run: sleep 90
+
+      - name: Final build input upload
+        if: steps.retry_input.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with: *retry-build-input
 
   portable:
     name: Package portable ${{ matrix.package-suffix }}
