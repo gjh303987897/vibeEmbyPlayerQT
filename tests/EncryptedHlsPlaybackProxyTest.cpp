@@ -37,6 +37,22 @@ bool writeFile(const QString& path, const QByteArray& bytes)
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
 }
 
+QByteArray silentWave(int durationMs)
+{
+    constexpr int sampleRate = 8000;
+    constexpr int bytesPerSample = 2; // 16-bit mono PCM
+    constexpr int bytesPerSecond = sampleRate * bytesPerSample;
+    const int dataSize = bytesPerSecond * durationMs / 1000;
+    QByteArray wave("RIFF", 4);
+    const auto number = [&](quint32 value, int bytes) {
+        for (int i = 0; i < bytes; ++i) wave.append(char((value >> (8 * i)) & 255));
+    };
+    number(36 + dataSize, 4); wave += "WAVEfmt "; number(16, 4); number(1, 2); number(1, 2);
+    number(sampleRate, 4); number(bytesPerSecond, 4); number(bytesPerSample, 2); number(16, 2);
+    wave += "data"; number(dataSize, 4); wave += QByteArray(dataSize, '\0');
+    return wave;
+}
+
 QByteArray identifierBytes(char value = 'A')
 {
     return QByteArray(TsslPackage::identifierLength, value);
@@ -237,15 +253,8 @@ private slots:
 void EncryptedHlsPlaybackProxyTest::subsecondResumeStartsAtTheRequestedPosition()
 {
     QTemporaryDir temporary;
-    QByteArray wave("RIFF", 4);
-    const auto number = [&](quint32 value, int bytes) {
-        for (int i = 0; i < bytes; ++i) wave.append(char((value >> (8 * i)) & 255));
-    };
-    number(160036, 4); wave += "WAVEfmt "; number(16, 4); number(1, 2); number(1, 2);
-    number(8000, 4); number(16000, 4); number(2, 2); number(16, 2);
-    wave += "data"; number(160000, 4); wave += QByteArray(160000, '\0');
     const auto path = temporary.filePath("resume.wav");
-    QVERIFY(writeFile(path, wave));
+    QVERIFY(writeFile(path, silentWave(10000)));
     PlayerController player;
     QVERIFY(player.initializeHeadless());
     double firstPosition = -1;
@@ -347,16 +356,13 @@ void EncryptedHlsPlaybackProxyTest::shutsDownFromPlaybackCallback()
 {
     QFETCH(QString, signal);
     QTemporaryDir temporary;
-    // 500 ms of mono PCM silence exercises real libmpv events without a GUI.
-    QByteArray wave("RIFF", 4);
-    const auto number = [&](quint32 value, int bytes) {
-        for (int i = 0; i < bytes; ++i) wave.append(char((value >> (8 * i)) & 255));
-    };
-    number(8036, 4); wave += "WAVEfmt "; number(16, 4); number(1, 2); number(1, 2);
-    number(8000, 4); number(16000, 4); number(2, 2); number(16, 2);
-    wave += "data"; number(8000, 4); wave += QByteArray(8000, '\0');
+    // mpv coalesces time-pos updates. Keep the state fixture playing beyond
+    // the wait budget so a delayed event drain cannot miss progress at EOF.
+    constexpr int callbackTimeoutMs = 5000;
     const auto path = temporary.filePath("silence.wav");
-    QVERIFY(writeFile(path, wave));
+    if (signal != "error") {
+        QVERIFY(writeFile(path, silentWave(signal == "state" ? 2 * callbackTimeoutMs : 500)));
+    }
     PlayerController player;
     QVERIFY(player.initializeHeadless());
     bool closed = false;
@@ -371,7 +377,7 @@ void EncryptedHlsPlaybackProxyTest::shutsDownFromPlaybackCallback()
     if (signal == "ended") connect(&player, &PlayerController::playbackEnded, &player, shutdown);
     if (signal == "error") connect(&player, &PlayerController::errorOccurred, &player, shutdown);
     player.playUrl(QUrl::fromLocalFile(signal == "error" ? temporary.filePath("missing.wav") : path).toString());
-    QTRY_VERIFY_WITH_TIMEOUT(closed, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(closed, callbackTimeoutMs);
     QTest::qWait(100);
     QVERIFY(player.initializeHeadless());
     player.shutdown();

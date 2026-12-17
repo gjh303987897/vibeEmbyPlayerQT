@@ -592,8 +592,13 @@ which could reuse the same handle address. Native libmpv event storage is never
 read again through an end-file pointer after shutdown.
 
 The proxy test suite exercises shutdown from position, end-of-file and error
-callbacks using real headless libmpv, then reinitialization. Its existing playback
-case covers local encrypted playback, HTTP/WebDAV ranges, seeking, audio-track
+callbacks using real headless libmpv, then reinitialization. The position case
+uses a 10-second WAV and shuts down on the first positive position within the
+5-second wait. [libmpv coalesces property updates](https://github.com/mpv-player/mpv/blob/master/include/mpv/client.h),
+so a short clip can reach EOF before the event loop observes a positive
+`time-pos`. The EOF case uses a 500 ms WAV to reach the end quickly.
+
+The playback case covers local encrypted playback, HTTP/WebDAV ranges, seeking, audio-track
 selection and an external subtitle. This does not validate GPU output, native-window
 stress on every platform or a live SMB share. QObject destruction from a signal
 handler should follow Qt's normal `deleteLater()` lifecycle.
