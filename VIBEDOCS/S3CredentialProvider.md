@@ -15,8 +15,8 @@
 | --s3-external-id ID | 跨账户 ExternalId |
 
 ~~~powershell
-.\vibePlayerQT tssl backup --target s3 --s3-endpoint https://s3.us-east-1.amazonaws.com --s3-bucket media --s3-region us-east-1 --s3-credentials env
-.\vibePlayerQT tssl backup --target s3 --s3-endpoint https://s3.us-east-1.amazonaws.com --s3-bucket media --s3-region us-east-1 --s3-credentials profile --s3-profile default --s3-role-arn arn:aws:iam::123456789012:role/Backup
+.\Vesper tssl backup --target s3 --s3-endpoint https://s3.us-east-1.amazonaws.com --s3-bucket media --s3-region us-east-1 --s3-credentials env
+.\Vesper tssl backup --target s3 --s3-endpoint https://s3.us-east-1.amazonaws.com --s3-bucket media --s3-region us-east-1 --s3-credentials profile --s3-profile default --s3-role-arn arn:aws:iam::123456789012:role/Backup
 ~~~
 
 X-Amz-Security-Token 纳入签名，凭据换行被拒绝，不输出 secret/token。

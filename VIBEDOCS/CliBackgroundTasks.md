@@ -5,15 +5,15 @@ QLocalServer/QLocalSocket 传递单行 JSON。socket 名基于 profile 摘要，
 同一 profile 一个宿主。桌面 TransferManager 的任务不属于此宿主。
 
 ~~~powershell
-.\vibePlayerQT webdav download "家庭 DAV" /电影 "D:\下载\电影" --background --password-env DAV_PASSWORD
-.\vibePlayerQT task list
-.\vibePlayerQT task show TASK_ID
-.\vibePlayerQT task pause TASK_ID
-.\vibePlayerQT task resume TASK_ID
-.\vibePlayerQT task retry TASK_ID
-.\vibePlayerQT task cancel TASK_ID
-.\vibePlayerQT task remove TASK_ID --yes
-.\vibePlayerQT daemon stop
+.\Vesper webdav download "家庭 DAV" /电影 "D:\下载\电影" --background --password-env DAV_PASSWORD
+.\Vesper task list
+.\Vesper task show TASK_ID
+.\Vesper task pause TASK_ID
+.\Vesper task resume TASK_ID
+.\Vesper task retry TASK_ID
+.\Vesper task cancel TASK_ID
+.\Vesper task remove TASK_ID --yes
+.\Vesper daemon stop
 ~~~
 
 支持后台 WebDAV/SMB upload/download、video pack/restore、tssl backup/restore。

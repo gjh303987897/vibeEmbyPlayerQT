@@ -12,6 +12,7 @@
 #include "utils/ErrorPresentation.h"
 #include "utils/AppLogger.h"
 #include <QGuiApplication>
+#include <QIcon>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -31,6 +32,8 @@ int main(int argc, char* argv[])
 {
     QGuiApplication app(argc,argv);
     app.setOrganizationName("vibePlayerQT"); app.setApplicationName("vibePlayerQT");
+    app.setApplicationDisplayName("Vesper");
+    app.setWindowIcon(QIcon(QStringLiteral(":/app/icons/vesper/vesper.png")));
     AppLogger::setSanitizer([](const QString& message) { return ErrorPresentation::sanitizeDetails(message); });
     const auto args = app.arguments();
     const auto profile = args.contains("--data-dir") ? args.value(args.indexOf("--data-dir") + 1) : QString();
@@ -49,7 +52,7 @@ int main(int argc, char* argv[])
     const auto databasePath = profile.isEmpty() ? QString() : QDir(profile).filePath("vibeplayer.sqlite3");
     SessionRepository repository("cli-player",databasePath);
     if (!repository.initialize()) return 1;
-    QWindow window; window.resize(1100,650); window.setTitle("vibePlayerQT");
+    QWindow window; window.resize(1100,650); window.setTitle(app.applicationDisplayName());
     PlayerController player;
     TsslStore store(profile.isEmpty() ? QString() : QDir(profile).filePath("tssl"));
     EncryptedHlsPlaybackProxy proxy(store);
@@ -195,7 +198,7 @@ int main(int argc, char* argv[])
             player.stop(); player.shutdown();
             privatePlayback = sourcePrivate; session.reset();
             currentServiceId = serviceId;
-            title = request.value("title").toString("vibePlayerQT"); lastError.clear();
+            title = request.value("title").toString(app.applicationDisplayName()); lastError.clear();
             ended = false; failed = false;
             if (!request.value("itemId").toString().isEmpty()) {
                 auto saved = repository.loadSession(request.value("serviceId").toString());

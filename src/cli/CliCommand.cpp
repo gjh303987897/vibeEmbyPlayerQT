@@ -6,6 +6,12 @@
 #include <QTextStream>
 
 namespace {
+#ifdef Q_OS_WIN
+const auto cliName = QStringLiteral("Vesper");
+#else
+const auto cliName = QStringLiteral("Vesper-cli");
+#endif
+
 struct Spec { int minimum; int maximum; QStringList options; QString usage; };
 const QMap<QString, Spec>& specs()
 {
@@ -136,7 +142,7 @@ std::expected<Cli::Invocation, Cli::Error> Cli::parse(const QStringList& input)
     for (const auto& name : optionNames)
         parser.addOption(QCommandLineOption(name, name, booleanOptions.contains(name) || name == "help" ||
                                             name == "version" ? QString() : QStringLiteral("value")));
-    if (!parser.parse(QStringList {"vibePlayerQT"} + input))
+    if (!parser.parse(QStringList {cliName} + input))
         return std::unexpected(Error {ExitCode::Usage, parser.errorText()});
     Invocation command;
     for (const auto& name : parser.optionNames()) {
@@ -211,7 +217,7 @@ std::expected<QStringList, Cli::Error> Cli::splitLine(const QString& line)
 
 QString Cli::help(const QString& command)
 {
-    QString text = QStringLiteral("vibePlayerQT CLI\n\nUsage: vibePlayerQT <command> [arguments] [options]\n");
+    QString text = QStringLiteral("Vesper CLI\n\nUsage: %1 <command> [arguments] [options]\n").arg(cliName);
     const QList<QPair<QString,QString>> groups {{"service","Services"}, {"webdav","WebDAV files"},
         {"tssl","TSSL packages and backups"}, {"video","Video packaging and restore"},
         {"config","Configuration"}, {"privacy","Privacy PIN"}, {"media","Media browsing"}, {"player","Playback controls"},
@@ -259,12 +265,12 @@ QString Cli::help(const QString& command)
             "  Restore discovers ZIP archives and legacy .tssl files together; no --format is needed.\n"
             "  ZIP compression does not encrypt the TSSL keys. Progress is written to stderr.\n");
     text += QStringLiteral("\nExamples\n"
-        "  vibePlayerQT list\n"
-        "  vibePlayerQT webdav ls \"My WebDAV\" /\n"
-        "  vibePlayerQT service list --json\n\n"
+        "  %1 list\n"
+        "  %1 webdav ls \"My WebDAV\" /\n"
+        "  %1 service list --json\n\n"
         "list is an alias for service list. No arguments opens the desktop application.\n"
         "Shell shortcuts: ls, mkdir, upload, download (after use <service>).\n"
-        "Commands wait until completion. No plaintext password/PIN arguments are accepted.\n");
+        "Commands wait until completion. No plaintext password/PIN arguments are accepted.\n").arg(cliName);
     if (command.isEmpty() || command == "video" || command == "video pack")
         text += QStringLiteral("\nVideo overrides (not persisted)\n"
             "  --segment-duration 2..30   HLS segment duration in seconds\n"

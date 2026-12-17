@@ -7,24 +7,24 @@
 
 ## 入口与运行
 
-Windows 发行包的 `bin` 中同时安装 `vibePlayerQT.exe`（桌面）和
-`vibePlayerQT.com`（控制台 PE 程序）。CMD 和 PowerShell 默认的 PATHEXT
+Windows 发行包的 `bin` 中同时安装 `Vesper.exe`（桌面）和
+`Vesper.com`（控制台 PE 程序）。CMD 和 PowerShell 默认的 PATHEXT
 先匹配 `.COM`，因此可以使用同名入口；如果自定义过 PATHEXT，请显式写 `.com`。
 
 ```powershell
 cd D:\workspace\vibeEmbyPlayerQT\build-clang
-.\vibePlayerQT list
-.\vibePlayerQT.com list --json
-.\vibePlayerQT shell
-.\vibePlayerQT.exe
+.\Vesper list
+.\Vesper.com list --json
+.\Vesper shell
+.\Vesper.exe
 ```
 
 `.com` 无参数启动旁边的桌面 `.exe`。查询命令仅创建 `QCoreApplication`，
 不初始化 QML、窗口、托盘、播放器、定时播放或更新检查。
-macOS 的入口位于 `vibePlayerQT.app/Contents/MacOS/vibePlayerQT-cli`；
-Linux 使用 `bin/vibePlayerQT-cli`，便携包的 `vibePlayerQT.sh` 有参数时转到 CLI。
+macOS 的入口位于 `Vesper.app/Contents/MacOS/Vesper-cli`；
+Linux 使用 `bin/Vesper-cli`，便携包的 `Vesper.sh` 有参数时转到 CLI。
 CLI 与桌面任务各自运行。CLI 后台任务由独立任务进程管理；
-play 另启动同目录的 vibePlayerPlayback.exe，由 PlayerController 管理 libmpv。
+play 另启动同目录的 VesperPlayback.exe，由 PlayerController 管理 libmpv。
 
 默认使用与桌面相同的应用名称、SQLite、QSettings、TSSL 目录和系统凭据。
 `--data-dir DIR` 可隔离 SQLite、TSSL、IPTV 导入目录和 INI 配置，适合测试或
@@ -101,8 +101,8 @@ Windows 会话 Token 由用户范围 DPAPI 加密；旧会话在写模式初始�
 目标表示最终路径，而不是目标的父目录。例如：
 
 ```powershell
-.\vibePlayerQT webdav upload "家庭 DAV" "D:\视频\合集" "/电影/合集"
-.\vibePlayerQT webdav download "家庭 DAV" "/电影/合集" "D:\下载\合集"
+.\Vesper webdav upload "家庭 DAV" "D:\视频\合集" "/电影/合集"
+.\Vesper webdav download "家庭 DAV" "/电影/合集" "D:\下载\合集"
 ```
 
 文件夹保留层级，上传不跟随符号链接。父目录 `/电影` 必须已存在。
@@ -144,10 +144,10 @@ FFmpeg 未捆绑，由已有定位与能力探测模块处理。
 ### TSSL 备份目标
 
 ```powershell
-.\vibePlayerQT tssl backup --target local --local-path "D:\备份\TSSL"
-.\vibePlayerQT tssl backup --target local --local-path "D:\备份\TSSL" --format files
-.\vibePlayerQT tssl restore --target webdav --service "家庭 DAV" --path "/备份/TSSL"
-.\vibePlayerQT tssl backup --target s3 --s3-endpoint "https://s3.example.com" --s3-bucket media --s3-region us-east-1 --s3-prefix tssl --s3-access-key ACCESS_KEY --s3-secret-env S3_SECRET
+.\Vesper tssl backup --target local --local-path "D:\备份\TSSL"
+.\Vesper tssl backup --target local --local-path "D:\备份\TSSL" --format files
+.\Vesper tssl restore --target webdav --service "家庭 DAV" --path "/备份/TSSL"
+.\Vesper tssl backup --target s3 --s3-endpoint "https://s3.example.com" --s3-bucket media --s3-region us-east-1 --s3-prefix tssl --s3-access-key ACCESS_KEY --s3-secret-env S3_SECRET
 ```
 
 不提供目标覆盖时使用 `tsslBackup/*` 保存设置。WebDAV 备份目录需要已存在。
@@ -175,9 +175,9 @@ PIN 为 4 至 12 位数字。移除 PIN 后隐私服务仍保留，设置新 PIN
 即使知道完整私密服务 ID，也无法跳过校验。
 
 ```powershell
-.\vibePlayerQT list --private --pin-env PLAYER_PIN
-.\vibePlayerQT service login "家庭 DAV" --password-env DAV_PASSWORD
-.\vibePlayerQT shell --password-env DAV_PASSWORD --pin-env PLAYER_PIN
+.\Vesper list --private --pin-env PLAYER_PIN
+.\Vesper service login "家庭 DAV" --password-env DAV_PASSWORD
+.\Vesper shell --password-env DAV_PASSWORD --pin-env PLAYER_PIN
 ```
 
 环境参数的值是**变量名称**。CLI 优先使用已有安全存储；缺失时，真正的
@@ -243,10 +243,10 @@ Shell 的 JSON 模式每条输入命令各输出一行对象。
 | 130 | 取消 |
 
 ```powershell
-.\vibePlayerQT list --json > services.json
+.\Vesper list --json > services.json
 if ($LASTEXITCODE -ne 0) { throw "查询失败" }
 $services = Get-Content services.json -Raw | ConvertFrom-Json
-.\vibePlayerQT webdav upload $services.data[0].id "D:\视频\影片.mp4" "/影片.mp4" --password-env DAV_PASSWORD --json 2> progress.log
+.\Vesper webdav upload $services.data[0].id "D:\视频\影片.mp4" "/影片.mp4" --password-env DAV_PASSWORD --json 2> progress.log
 exit $LASTEXITCODE
 ```
 

@@ -361,28 +361,28 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          cat > "$PACKAGE_DIR/vibePlayerQT.sh" <<'EOF'
+          cat > "$PACKAGE_DIR/Vesper.sh" <<'EOF'
           #!/usr/bin/env bash
           set -euo pipefail
           app_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
           if [[ $# -gt 0 ]]; then
-            exec "$app_dir/bin/vibePlayerQT-cli" "$@"
+            exec "$app_dir/bin/Vesper-cli" "$@"
           fi
-          exec "$app_dir/bin/vibePlayerQT" "$@"
+          exec "$app_dir/bin/Vesper" "$@"
           EOF
-          sed -i 's/^          //' "$PACKAGE_DIR/vibePlayerQT.sh"
-          chmod +x "$PACKAGE_DIR/vibePlayerQT.sh"
+          sed -i 's/^          //' "$PACKAGE_DIR/Vesper.sh"
+          chmod +x "$PACKAGE_DIR/Vesper.sh"
 
       - name: Validate Windows package
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          if (!(Test-Path "$env:PACKAGE_DIR\bin\vibePlayerQT.exe")) { throw "Missing vibePlayerQT.exe" }
-          if (!(Test-Path "$env:PACKAGE_DIR\bin\vibePlayerQT.com")) { throw "Missing CLI entry" }
-          if (!(Test-Path "$env:PACKAGE_DIR\bin\vibePlayerPlayback.exe")) { throw "Missing CLI playback host" }
-          & "$env:PACKAGE_DIR\bin\vibePlayerQT.com" --version
+          if (!(Test-Path "$env:PACKAGE_DIR\bin\Vesper.exe")) { throw "Missing Vesper.exe" }
+          if (!(Test-Path "$env:PACKAGE_DIR\bin\Vesper.com")) { throw "Missing CLI entry" }
+          if (!(Test-Path "$env:PACKAGE_DIR\bin\VesperPlayback.exe")) { throw "Missing CLI playback host" }
+          & "$env:PACKAGE_DIR\bin\Vesper.com" --version
           if ($LASTEXITCODE -ne 0) { throw "CLI failed to start" }
-          $result = & "$env:PACKAGE_DIR\bin\vibePlayerQT.com" list --json --data-dir "$env:RUNNER_TEMP\cli-empty-profile"
+          $result = & "$env:PACKAGE_DIR\bin\Vesper.com" list --json --data-dir "$env:RUNNER_TEMP\cli-empty-profile"
           if ($LASTEXITCODE -ne 0 -or !($result | ConvertFrom-Json).ok) { throw "CLI JSON smoke check failed" }
           if (!(Test-Path "$env:PACKAGE_DIR\bin\libmpv-2.dll")) { throw "Missing libmpv-2.dll" }
           if (!(Test-Path "$env:PACKAGE_DIR\bin\vulkan-1.dll")) { throw "Missing vulkan-1.dll" }
@@ -392,21 +392,21 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          app="$PACKAGE_DIR/vibePlayerQT.app"
-          test -x "$app/Contents/MacOS/vibePlayerQT"
-          test -x "$app/Contents/MacOS/vibePlayerQT-cli"
-          test -x "$app/Contents/MacOS/vibePlayerPlayback"
+          app="$PACKAGE_DIR/Vesper.app"
+          test -x "$app/Contents/MacOS/Vesper"
+          test -x "$app/Contents/MacOS/Vesper-cli"
+          test -x "$app/Contents/MacOS/VesperPlayback"
           test -f "$app/Contents/Frameworks/libcrypto.3.dylib" || {
             echo "Missing bundled OpenSSL 3 crypto library"
-            otool -L "$app/Contents/MacOS/vibePlayerQT-cli"
+            otool -L "$app/Contents/MacOS/Vesper-cli"
             exit 1
           }
-          if otool -l "$app/Contents/MacOS/vibePlayerQT" | grep -F 'path ' | grep -F '/intel-mpv/deps/'; then
+          if otool -l "$app/Contents/MacOS/Vesper" | grep -F 'path ' | grep -F '/intel-mpv/deps/'; then
             echo "Intel dependency search path survived deployment"
             exit 1
           fi
-          "$app/Contents/MacOS/vibePlayerQT-cli" --version
-          "$app/Contents/MacOS/vibePlayerQT-cli" list --json --data-dir "$RUNNER_TEMP/cli-empty-profile"
+          "$app/Contents/MacOS/Vesper-cli" --version
+          "$app/Contents/MacOS/Vesper-cli" list --json --data-dir "$RUNNER_TEMP/cli-empty-profile"
           test -f "$app/Contents/Resources/app_icon.icns"
           plutil -extract CFBundleIconFile raw -o - "$app/Contents/Info.plist" | grep -Fx 'app_icon.icns'
           test -d "$app/Contents/Frameworks"
@@ -425,14 +425,15 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          test -x "$PACKAGE_DIR/bin/vibePlayerQT"
-          test -x "$PACKAGE_DIR/bin/vibePlayerQT-cli"
-          "$PACKAGE_DIR/bin/vibePlayerQT-cli" --version
-          "$PACKAGE_DIR/bin/vibePlayerQT-cli" list --json --data-dir "$RUNNER_TEMP/cli-empty-profile"
-          test -x "$PACKAGE_DIR/vibePlayerQT.sh"
-          test -f "$PACKAGE_DIR/share/applications/vibePlayerQT.desktop"
-          test -f "$PACKAGE_DIR/share/icons/hicolor/1024x1024/apps/vibePlayerQT.png"
-          ldd "$PACKAGE_DIR/bin/vibePlayerQT"
+          test -x "$PACKAGE_DIR/bin/Vesper"
+          test -x "$PACKAGE_DIR/bin/Vesper-cli"
+          test -x "$PACKAGE_DIR/bin/VesperPlayback"
+          "$PACKAGE_DIR/bin/Vesper-cli" --version
+          "$PACKAGE_DIR/bin/Vesper-cli" list --json --data-dir "$RUNNER_TEMP/cli-empty-profile"
+          test -x "$PACKAGE_DIR/Vesper.sh"
+          test -f "$PACKAGE_DIR/share/applications/Vesper.desktop"
+          test -f "$PACKAGE_DIR/share/icons/hicolor/1024x1024/apps/Vesper.png"
+          ldd "$PACKAGE_DIR/bin/Vesper"
 
       - name: Stage Windows build input
         if: runner.os == 'Windows'
@@ -452,7 +453,7 @@ jobs:
           set -euo pipefail
           mkdir -p build-input
           ditto -c -k --sequesterRsrc --keepParent \
-            "$PACKAGE_DIR/vibePlayerQT.app" \
+            "$PACKAGE_DIR/Vesper.app" \
             build-input/package.zip
           cp build/CPackConfig.cmake build-input/CPackConfig.cmake
 
@@ -516,7 +517,7 @@ jobs:
           mkdir -p dist
           cp \
             "build-input/${{ matrix.input-file }}" \
-            "dist/vibePlayerQT-${PACKAGE_VERSION}-${{ matrix.package-suffix }}.${{ matrix.extension }}"
+            "dist/Vesper-${PACKAGE_VERSION}-${{ matrix.package-suffix }}.${{ matrix.extension }}"
 
       - name: Upload portable artifact
         uses: actions/upload-artifact@v4
@@ -689,9 +690,9 @@ jobs:
             "-B", "$outputDir",
             "-D", "CPACK_INSTALL_CMAKE_PROJECTS=",
             "-D", "CPACK_INSTALLED_DIRECTORIES=$packageDir;.",
-            "-D", "CPACK_NSIS_MUI_ICON=$workspaceDir/icon/app_icon.ico",
-            "-D", "CPACK_NSIS_MUI_UNIICON=$workspaceDir/icon/app_icon.ico",
-            "-D", "CPACK_WIX_PRODUCT_ICON=$workspaceDir/icon/app_icon.ico"
+            "-D", "CPACK_NSIS_MUI_ICON=$workspaceDir/icon/vesper/app_icon.ico",
+            "-D", "CPACK_NSIS_MUI_UNIICON=$workspaceDir/icon/vesper/app_icon.ico",
+            "-D", "CPACK_WIX_PRODUCT_ICON=$workspaceDir/icon/vesper/app_icon.ico"
           )
           cpack @cpackArgs
           if ($LASTEXITCODE -ne 0) {
@@ -703,7 +704,7 @@ jobs:
             throw "Expected one ${{ matrix.extension }} package, found $($packages.Count)"
           }
           Copy-Item $packages[0].FullName `
-            "dist\vibePlayerQT-$($env:PACKAGE_VERSION)-${{ matrix.package-suffix }}${{ matrix.file-suffix }}.${{ matrix.extension }}"
+            "dist\Vesper-$($env:PACKAGE_VERSION)-${{ matrix.package-suffix }}${{ matrix.file-suffix }}.${{ matrix.extension }}"
 
       - name: Package Unix native artifact
         if: runner.os != 'Windows'
@@ -736,7 +737,7 @@ jobs:
             echo "Expected one ${{ matrix.extension }} package, found ${#packages[@]}"
             exit 1
           fi
-          output="dist/vibePlayerQT-${PACKAGE_VERSION}-${{ matrix.package-suffix }}${{ matrix.file-suffix }}.${{ matrix.extension }}"
+          output="dist/Vesper-${PACKAGE_VERSION}-${{ matrix.package-suffix }}${{ matrix.file-suffix }}.${{ matrix.extension }}"
           cp "${packages[0]}" "$output"
 
           case "${{ matrix.cpack-generator }}" in
@@ -797,7 +798,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          appdir="$RUNNER_TEMP/vibePlayerQT.AppDir"
+          appdir="$RUNNER_TEMP/Vesper.AppDir"
           rm -rf "$appdir"
           mkdir -p "$appdir"
           cp -a package/. "$appdir/"
@@ -808,16 +809,16 @@ jobs:
           app_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
           export LD_LIBRARY_PATH="$app_dir/lib:${LD_LIBRARY_PATH:-}"
           if [[ $# -gt 0 ]]; then
-            exec "$app_dir/bin/vibePlayerQT-cli" "$@"
+            exec "$app_dir/bin/Vesper-cli" "$@"
           fi
-          exec "$app_dir/bin/vibePlayerQT" "$@"
+          exec "$app_dir/bin/Vesper" "$@"
           EOF
           chmod +x "$appdir/AppRun"
 
-          cp "$appdir/share/applications/vibePlayerQT.desktop" "$appdir/vibePlayerQT.desktop"
-          sed -i 's/^Exec=.*/Exec=AppRun/' "$appdir/vibePlayerQT.desktop"
-          cp "$appdir/share/icons/hicolor/1024x1024/apps/vibePlayerQT.png" "$appdir/vibePlayerQT.png"
-          ln -sf vibePlayerQT.png "$appdir/.DirIcon"
+          cp "$appdir/share/applications/Vesper.desktop" "$appdir/Vesper.desktop"
+          sed -i 's/^Exec=.*/Exec=AppRun/' "$appdir/Vesper.desktop"
+          cp "$appdir/share/icons/hicolor/1024x1024/apps/Vesper.png" "$appdir/Vesper.png"
+          ln -sf Vesper.png "$appdir/.DirIcon"
 
           appimagetool="$RUNNER_TEMP/appimagetool-${{ matrix.appimage-arch }}.AppImage"
           curl -L --retry 3 \
@@ -825,7 +826,7 @@ jobs:
             -o "$appimagetool"
           chmod +x "$appimagetool"
 
-          output="dist/vibePlayerQT-${PACKAGE_VERSION}-${{ matrix.package-suffix }}.AppImage"
+          output="dist/Vesper-${PACKAGE_VERSION}-${{ matrix.package-suffix }}.AppImage"
           ARCH="${{ matrix.appimage-arch }}" APPIMAGE_EXTRACT_AND_RUN=1 \
             "$appimagetool" "$appdir" "$output"
           test -s "$output"
@@ -913,7 +914,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          output="dist/vibePlayerQT-${PACKAGE_VERSION}-${{ matrix.package-suffix }}.flatpak"
+          output="dist/Vesper-${PACKAGE_VERSION}-${{ matrix.package-suffix }}.flatpak"
           bash packaging/flatpak/build-bundle.sh \
             package \
             "$output" \
@@ -1045,7 +1046,7 @@ jobs:
       - name: Write release notes
         run: |
           cat <<EOF > release-notes.md
-          vibePlayerQT ${GITHUB_REF_NAME}
+          Vesper ${GITHUB_REF_NAME}
 
           Built from commit ${GITHUB_SHA}.
 
@@ -1073,7 +1074,7 @@ jobs:
           fi
           if gh release view "$release_tag" >/dev/null 2>&1; then
             gh release edit "$release_tag" \
-              --title "vibePlayerQT ${release_tag}" \
+              --title "Vesper ${release_tag}" \
               --notes-file release-notes.md \
               "${edit_release_flags[@]}"
             gh release view "$release_tag" --json assets --jq '.assets[].name' |
@@ -1084,7 +1085,7 @@ jobs:
           else
             gh release create "$release_tag" \
               release-assets/* \
-              --title "vibePlayerQT ${release_tag}" \
+              --title "Vesper ${release_tag}" \
               --notes-file release-notes.md \
               "${create_release_flags[@]}"
           fi

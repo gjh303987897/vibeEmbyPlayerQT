@@ -39,9 +39,9 @@ int run(const QStringList& arguments)
     }
     if (parsed->command == "gui") {
 #ifdef Q_OS_WIN
-        const auto program = QDir(QCoreApplication::applicationDirPath()).filePath("vibePlayerQT.exe");
+        const auto program = QDir(QCoreApplication::applicationDirPath()).filePath("Vesper.exe");
 #else
-        const auto program = QDir(QCoreApplication::applicationDirPath()).filePath("vibePlayerQT");
+        const auto program = QDir(QCoreApplication::applicationDirPath()).filePath("Vesper");
 #endif
         if (CliConsole::launchDesktop(program)) return 0;
         Cli::writeResult(*parsed, {Cli::ExitCode::Failed, {}, "Unable to start the desktop application"});

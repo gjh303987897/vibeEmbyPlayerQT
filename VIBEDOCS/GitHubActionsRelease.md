@@ -12,7 +12,9 @@ The pipeline lives at `.github/workflows/build-release.yml` and builds:
 - Linux x86_64: tar.gz, AppImage, `.deb`, `.rpm`, and `.flatpak`
 - Linux arm64: tar.gz, AppImage, `.deb`, `.rpm`, and `.flatpak`
 
-Each push to `main` builds all packages. Pushing a version tag such as `v1.0.0` or `v1.0.1-beta.1` builds the same packages and publishes them to the matching GitHub Release.
+Each push to `main` builds all packages. Pushing a version tag such as `v1.0.0-stable` or `v1.0.1-beta.1` builds the same packages and publishes them to the matching GitHub Release.
+
+Release filenames start with `Vesper-<version>-<platform>-<architecture>`. Windows installers add `-installer` before the extension. The NSIS uninstall key and MSI upgrade GUID still identify previous installations. Linux DEB and RPM packages use `vesper` and declare the transition from `vibeplayerqt`. Flatpak keeps its existing application ID.
 
 ## Build Model
 
@@ -189,7 +191,7 @@ executables and the deployed application away from Apple's private libcrypto
 compatibility shim, which aborts direct loads on Apple Silicon.
 
 Qt's deployment script checks the desktop, CLI and playback executables and
-searches `MPV_ROOT/lib` for libraries to copy into `vibePlayerQT.app/Contents/Frameworks`.
+searches `MPV_ROOT/lib` for libraries to copy into `Vesper.app/Contents/Frameworks`.
 Package validation rejects absolute links to Homebrew and the temporary Intel prefix.
 ZIP and DMG artifacts are currently unsigned. Apple Developer ID signing and notarization must be added before treating the DMG as a signed public distribution.
 
@@ -240,11 +242,11 @@ The release job also inspects the generated source archive and every uploaded bi
 
 ## CLI entry points
 
-The installed bundle includes the headless CLI: `bin/vibePlayerQT.com` on Windows,
-`vibePlayerQT.app/Contents/MacOS/vibePlayerQT-cli` on macOS, and
-`bin/vibePlayerQT-cli` on Linux. Windows keeps the same-name desktop `.exe`;
+The installed bundle includes the headless CLI: `bin/Vesper.com` on Windows,
+`Vesper.app/Contents/MacOS/Vesper-cli` on macOS, and
+`bin/Vesper-cli` on Linux. Windows keeps the same-name desktop `.exe`;
 the Linux portable launcher and AppImage `AppRun` forward arguments to the CLI.
-Flatpak supports `flatpak run --command=vibePlayerQT-cli io.github.gjh303987897.vibeEmbyPlayerQT list`.
+Flatpak supports `flatpak run --command=Vesper-cli io.github.gjh303987897.vibeEmbyPlayerQT list`.
 
 The build runs the shared CLI unit and integration tests. Installed packages run
 the version and an isolated JSON list smoke check before packaging. The macOS
@@ -252,9 +254,9 @@ deployment step passes both helper paths relative to the install prefix, the
 working directory of `macdeployqt`. For the Intel conda environment the main
 executable supplies the staging library directory via `LC_RPATH` so Qt can
 resolve `@rpath/libcrypto.3.dylib` and other dependencies. CI checks that Qt
-removed this staging path, bundled OpenSSL 3 and installed both executables
+removed this staging path, bundled OpenSSL 3 and installed all three executables
 before running the CLI smoke test.
-The bundle also installs vibePlayerPlayback, the independent CLI playback host.
+The bundle also installs VesperPlayback, the independent CLI playback host.
 Windows package validation requires its executable alongside .com, .exe and libmpv.
 See [CLI.md](CLI.md) for commands and [CliVerification.md](CliVerification.md)
 for the Windows verification scope; this local change did not trigger Actions.

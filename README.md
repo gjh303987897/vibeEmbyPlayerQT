@@ -1,17 +1,25 @@
-# vibePlayerQT
+<img src="icon/vesper/vesper.png" width="88" height="88" alt="Vesper">
+
+# Vesper
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-vibePlayerQT is a cross-platform desktop media center built with Qt Quick, C++23 and libmpv. It aims to provide a modern native alternative for browsing Emby, Jellyfin, WebDAV and IPTV sources while keeping playback fast, direct and maintainable.
+Vesper is a cross-platform desktop media center built with Qt Quick, C++23 and libmpv. It brings Emby, Jellyfin, WebDAV and IPTV together in a native desktop player.
 
-The project is still under active development. The current codebase focuses on native desktop playback, Emby/Jellyfin media browsing, WebDAV file access and local IPTV playlist playback.
+## Launch Vesper
+
+| Platform | Desktop | Command line |
+| --- | --- | --- |
+| Windows | `bin/Vesper.exe` | `bin/Vesper.com` |
+| macOS | `Vesper.app` | `Vesper.app/Contents/MacOS/Vesper-cli` |
+| Linux | `bin/Vesper` | `bin/Vesper-cli` |
+
+When upgrading, update any scripts and custom shortcuts to use these names. Vesper reuses your existing profile, saved services and playback history.
 
 ## Highlights
 
 The console companion supports service management, WebDAV/SMB transfers, TSSL backups,
 video encryption/restoration, media browsing, playback controls and background tasks.
-On Windows, run `.\vibePlayerQT list` or
-`.\vibePlayerQT shell` beside the installed EXE/COM files.
 See the [complete CLI tutorial (中文)](VIBEDOCS/CLI-Tutorial.md) for commands,
 parameters and automation examples, or the [CLI reference](VIBEDOCS/CLI.md) for implementation details.
 
@@ -28,16 +36,16 @@ parameters and automation examples, or the [CLI reference](VIBEDOCS/CLI.md) for 
 
 ## CLI Guide
 
-Open a terminal in the installed `bin` directory:
+On Windows, open PowerShell in the installed `bin` directory.
 
 ```powershell
-.\vibePlayerQT.com --version
-.\vibePlayerQT.com list
-.\vibePlayerQT.com help webdav
-.\vibePlayerQT.com shell
+.\Vesper.com --version
+.\Vesper.com list
+.\Vesper.com help webdav
+.\Vesper.com shell
 ```
 
-The `.com` entry point runs the CLI; running without a command opens the desktop application.
+Running `Vesper.com` without arguments opens the desktop application.
 The tutorial below is written in Chinese and includes PowerShell, CMD and GitHub Actions examples.
 
 | Guide | Contents |
@@ -143,7 +151,7 @@ From a PowerShell terminal:
 The executable is generated at:
 
 ```text
-build-clang/vibePlayerQT.exe
+build-clang/Vesper.exe
 ```
 
 More Windows build options are documented in `docs/BuildWindows.md`.
@@ -153,20 +161,18 @@ More Windows build options are documented in `docs/BuildWindows.md`.
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/path/to/Qt
 cmake --build build --config Release --parallel
-cmake --install build --config Release --prefix package
+cmake --install build --config Release --prefix "$PWD/package"
 ```
 
 On Linux and macOS, CMake locates libmpv through `pkg-config`.
 
 ## GitHub Releases
 
-The workflow at `.github/workflows/build-release.yml` builds every push to `main`. Pushing a tag such as `v1.0.0` also publishes a GitHub Release with packaged artifacts for:
+The [release workflow](.github/workflows/build-release.yml) builds every push to `main`. Tags such as `v1.0.1-stable` and `v1.0.2-beta.1` publish a [GitHub Release](https://github.com/gjh303987897/vibeEmbyPlayerQT/releases). Look for the Vesper archive or installer that matches your platform, for example `Vesper-1.0.1-stable-windows-x86_64.zip`.
 
-- Windows x86_64
-- macOS x86_64
-- macOS arm64
-- Linux x86_64 tar.gz and AppImage
-- Linux arm64 tar.gz and AppImage
+- Windows x86_64 — portable ZIP, NSIS installer (.exe), MSI
+- macOS x86_64 and arm64 — ZIP, unsigned DMG
+- Linux x86_64 and arm64 — tar.gz, AppImage, DEB, RPM, Flatpak
 
 ## Documentation
 

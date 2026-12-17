@@ -1161,7 +1161,7 @@ void TransferManager::startTask(QueuedTask task)
     }
 
     QNetworkRequest request(active->queued.remoteUrl);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("vibePlayerQT/0.1"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Vesper/0.1"));
     if (!active->queued.server.username.isEmpty() && !active->queued.password.isEmpty()) {
         const auto credentials = active->queued.server.username.toUtf8() + QByteArrayLiteral(":") +
             active->queued.password.toUtf8();

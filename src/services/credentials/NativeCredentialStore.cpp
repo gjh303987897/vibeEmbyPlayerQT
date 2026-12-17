@@ -86,11 +86,11 @@ Result executeNative(Operation operation, const QString& target, const QString& 
             CFArrayAppendValue(trusted, callingApp);
             CFRelease(callingApp);
             const QDir directory(QCoreApplication::applicationDirPath());
-            for (const auto& name : {"vibePlayerQT", "vibePlayerQT-cli", "vibePlayerPlayback"}) {
+            for (const auto& name : {"Vesper", "Vesper-cli", "VesperPlayback"}) {
                 auto path = directory.absoluteFilePath(QString::fromLatin1(name));
                 if (!QFileInfo::exists(path)) continue;
                 const auto bundle = QDir(directory.absoluteFilePath(QStringLiteral("../.."))).absolutePath();
-                if (qstrcmp(name, "vibePlayerQT") == 0 && bundle.endsWith(QStringLiteral(".app"))) path = bundle;
+                if (qstrcmp(name, "Vesper") == 0 && bundle.endsWith(QStringLiteral(".app"))) path = bundle;
                 SecTrustedApplicationRef application = nullptr;
                 const auto encoded = QFile::encodeName(path);
                 status = SecTrustedApplicationCreateFromPath(encoded.constData(), &application);
@@ -98,7 +98,7 @@ Result executeNative(Operation operation, const QString& target, const QString& 
                 CFArrayAppendValue(trusted, application);
                 CFRelease(application);
             }
-            status = SecAccessCreate(CFSTR("vibePlayerQT credentials"), trusted, &access);
+            status = SecAccessCreate(CFSTR("Vesper credentials"), trusted, &access);
             if (status != errSecSuccess) return std::unexpected(QStringLiteral("Unable to create Keychain access policy"));
             CFDictionarySetValue(query, kSecAttrAccess, access);
             CFDictionarySetValue(query, kSecValueData, data);
@@ -160,7 +160,7 @@ Result executeNative(Operation operation, const QString& target, const QString& 
     } else {
         auto bytes = secret.toUtf8();
         const auto wipe = qScopeGuard([&] { bytes.fill('\0'); });
-        if (secret_password_store_sync(schema, nullptr, "vibePlayerQT credential", bytes.constData(),
+        if (secret_password_store_sync(schema, nullptr, "Vesper credential", bytes.constData(),
                                         cancellable, &error, "target", account.constData(), nullptr))
             return std::optional<QString> {};
     }

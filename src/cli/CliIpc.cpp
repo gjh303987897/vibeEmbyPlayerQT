@@ -40,7 +40,7 @@ Cli::Result Cli::rpc(const QString& kind, const QString& profile, const QJsonObj
         process.setStandardErrorFile(QProcess::nullDevice());
         QStringList arguments;
         QString program;
-        if (kind == "player" || kind == "schedule") program = QDir(QCoreApplication::applicationDirPath()).filePath("vibePlayerPlayback"
+        if (kind == "player" || kind == "schedule") program = QDir(QCoreApplication::applicationDirPath()).filePath("VesperPlayback"
 #ifdef Q_OS_WIN
             ".exe"
 #endif

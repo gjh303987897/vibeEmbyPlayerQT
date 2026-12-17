@@ -110,7 +110,7 @@ std::optional<QString> CliConsole::readLine(const QString& prompt, bool hidden)
         const auto input = GetStdHandle(STD_INPUT_HANDLE);
         DWORD original = 0;
         GetConsoleMode(input, &original);
-        if (!hidden && completion && prompt.startsWith("vibe")) {
+        if (!hidden && completion && prompt.startsWith("vesper")) {
             SetConsoleMode(input,original & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT));
             struct Restore { HANDLE handle; DWORD mode; ~Restore() { SetConsoleMode(handle,mode); } } restore {input,original};
             QString line;

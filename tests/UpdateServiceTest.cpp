@@ -18,7 +18,7 @@ QString nativePackageName()
 #endif
     const auto cpu = QSysInfo::currentCpuArchitecture();
     const auto arch = cpu == "arm64" || cpu == "aarch64" ? "arm64" : "x86_64";
-    return QStringLiteral("vibePlayerQT-%1-%2.zip").arg(platform, arch);
+    return QStringLiteral("Vesper-1.0.1-stable-%1-%2.zip").arg(platform, arch);
 }
 QJsonObject release(const QString& version, const QString& package = nativePackageName())
 {
@@ -109,7 +109,7 @@ void UpdateServiceTest::skipsReleasesWithoutPlatformAssets()
 {
     const auto current = *UpdateService::parseVersion("1.0.0-stable");
     auto empty = release("v1.0.4-stable"); empty.insert("assets", QJsonArray {});
-    const auto wrong = release("v1.0.3-stable", "vibePlayerQT-unsupported-platform.zip");
+    const auto wrong = release("v1.0.3-stable", "Vesper-unsupported-platform.zip");
     const auto supported = release("v1.0.2-stable");
     const auto result = UpdateService::parseReleases(QJsonDocument(QJsonArray {empty, wrong, supported}).toJson(), UpdateChannel::Stable, current);
     QVERIFY(result);

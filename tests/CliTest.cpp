@@ -320,6 +320,11 @@ private slots:
         QVERIFY(Cli::parse({"local","ls","root","subfolder"}));
         QVERIFY(Cli::parse({"playback-history","list","--date","2026-10-22","--source","IPTV"}));
         QVERIFY(Cli::parse({"schedule","add","--service","emby","--schedule-type","daily","--time","12:00"}));
+#ifdef Q_OS_WIN
+        QVERIFY(Cli::help().contains("Usage: Vesper <command>"));
+#else
+        QVERIFY(Cli::help().contains("Usage: Vesper-cli <command>"));
+#endif
         QVERIFY(Cli::help("schedule").contains("schedule watch"));
         auto words = Cli::splitLine(QStringLiteral(R"(upload "D:\中文 路径\影片.mp4" '/电影/影片.mp4')"));
         QVERIFY(words);

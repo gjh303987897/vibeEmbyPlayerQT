@@ -32,7 +32,19 @@ Current behavior:
 - Restore main window from tray activation or tray menu.
 - Quit from tray menu.
 - If the platform does not report tray availability, window close is allowed to quit normally instead of hiding an unreachable window.
-- Window and tray surfaces always use the light-theme application icon (`icon_black.png`). Theme changes affect the interface palette only and do not replace the application icon. Startup applies the icon both before QML loading and after the root native window exists so Windows receives a concrete taskbar `HICON` instead of relying only on the application default.
+- Window and tray surfaces use the [Vesper icon](../icon/vesper/vesper.png) in both themes. Startup applies the icon before QML loading and after the root native window exists so Windows receives a concrete taskbar `HICON`.
+
+## Vesper identity
+
+Desktop windows, tray menus and launcher labels use Vesper. Qt's internal
+application and organization names remain `vibePlayerQT` to keep the existing
+profile, session database and credentials accessible. The desktop executable is `Vesper`, the CLI is `Vesper.com` on Windows and
+`Vesper-cli` elsewhere, and the playback host is `VesperPlayback`. Release files
+use the Vesper prefix. The NSIS uninstall key, MSI upgrade GUID, Flatpak ID,
+server device ID and remote backup paths remain stable across upgrades.
+
+The [icon assets](../icon/vesper/README.md) provide PNG for Qt and Linux,
+ICO for Windows binaries and installers, and ICNS for the macOS bundle.
 
 ## Settings
 

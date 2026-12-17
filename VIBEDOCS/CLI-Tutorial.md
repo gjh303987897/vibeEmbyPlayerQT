@@ -1,4 +1,4 @@
-# vibePlayerQT CLI 完整使用教程
+# Vesper CLI 完整使用教程
 
 本教程面向 Windows 的 PowerShell、CMD 和自动化脚本，覆盖当前已实现的 CLI 命令。命令定义以 `src/cli/CliCommand.cpp` 为准；安装后可用 `help` 查看当前版本的帮助。
 
@@ -32,52 +32,52 @@
 
 ### 1.1 找到程序目录
 
-使用解压或安装后的发行包，进入同时包含 `vibePlayerQT.com` 和 `vibePlayerQT.exe` 的目录；当前安装布局通常是 `bin`。运行发行包不需要安装 VS、LLVM、CMake 或 Ninja。
+使用解压或安装后的发行包，进入同时包含 `Vesper.com` 和 `Vesper.exe` 的目录；当前安装布局通常是 `bin`。运行发行包不需要安装 VS、LLVM、CMake 或 Ninja。
 
-Windows 的 `.com` 是控制台入口，`.exe` 是桌面入口。CMD 和 PowerShell 在默认 `PATHEXT` 下优先匹配 `.COM`，因此可以省略扩展名。如果系统修改过扩展名顺序，请显式使用 `.\vibePlayerQT.com`。
+Windows 的 `.com` 是控制台入口，`.exe` 是桌面入口。CMD 和 PowerShell 在默认 `PATHEXT` 下优先匹配 `.COM`，因此可以省略扩展名。如果系统修改过扩展名顺序，请显式使用 `.\Vesper.com`。
 
 以下路径仅为示例，请换成实际安装位置：
 
 ```powershell
-Set-Location "D:\Apps\vibePlayerQT\bin"
-.\vibePlayerQT --version
-.\vibePlayerQT help
-.\vibePlayerQT list
-.\vibePlayerQT shell
+Set-Location "D:\Apps\Vesper\bin"
+.\Vesper --version
+.\Vesper help
+.\Vesper list
+.\Vesper shell
 ```
 
 CMD 的切换目录方式：
 
 ```bat
-cd /d "D:\Apps\vibePlayerQT\bin"
-vibePlayerQT.com --version
-vibePlayerQT.com list
+cd /d "D:\Apps\Vesper\bin"
+Vesper.com --version
+Vesper.com list
 ```
 
-无参数运行 `.\vibePlayerQT` 会打开桌面应用；直接运行 `.\vibePlayerQT.exe` 也会打开桌面应用。查询和文件任务不会打开桌面窗口；`play` 会启动独立播放窗口。
+无参数运行 `.\Vesper` 会打开桌面应用；直接运行 `.\Vesper.exe` 也会打开桌面应用。查询和文件任务不会打开桌面窗口；`play` 会启动独立播放窗口。
 
 本仓库当前已部署的本地验收版本位于：
 
 ```powershell
 Set-Location "D:\workspace\vibeEmbyPlayerQT\build-clang\cli-install-check\bin"
-.\vibePlayerQT.com list
+.\Vesper.com list
 ```
 
 ### 1.2 第一次添加并使用 WebDAV
 
 ```powershell
 # 添加服务卡片；URL 包含要作为根目录使用的路径
-.\vibePlayerQT service add --type webdav --name "家庭 DAV" --url "https://dav.example.com/dav/" --username "alice"
+.\Vesper service add --type webdav --name "家庭 DAV" --url "https://dav.example.com/dav/" --username "alice"
 
 # 交互终端会提示输入密码，输入内容不回显
-.\vibePlayerQT service login "家庭 DAV"
+.\Vesper service login "家庭 DAV"
 
 # 查看目录，并创建上传目标的父目录
-.\vibePlayerQT webdav ls "家庭 DAV" /
-.\vibePlayerQT webdav mkdir "家庭 DAV" "/电影" --parents
+.\Vesper webdav ls "家庭 DAV" /
+.\Vesper webdav mkdir "家庭 DAV" "/电影" --parents
 
 # 上传一个文件
-.\vibePlayerQT webdav upload "家庭 DAV" "D:\视频\影片.mp4" "/电影/影片.mp4"
+.\Vesper webdav upload "家庭 DAV" "D:\视频\影片.mp4" "/电影/影片.mp4"
 ```
 
 将地址、用户名和本地文件替换为自己的值。如果桌面端已经保存服务，可以直接从 `list` 开始。
@@ -85,11 +85,11 @@ Set-Location "D:\workspace\vibeEmbyPlayerQT\build-clang\cli-install-check\bin"
 ### 1.3 查看分组或单个命令帮助
 
 ```powershell
-.\vibePlayerQT help service
-.\vibePlayerQT help webdav download
-.\vibePlayerQT help video pack
-.\vibePlayerQT help tssl backup
-.\vibePlayerQT --help
+.\Vesper help service
+.\Vesper help webdav download
+.\Vesper help video pack
+.\Vesper help tssl backup
+.\Vesper --help
 ```
 
 <a name="conventions"></a>
@@ -98,10 +98,10 @@ Set-Location "D:\workspace\vibeEmbyPlayerQT\build-clang\cli-install-check\bin"
 
 ### 2.1 命令写法
 
-本教程的命令表省略 `.\vibePlayerQT` 前缀：
+本教程的命令表省略 `.\Vesper` 前缀：
 
 ```text
-.\vibePlayerQT <命令分组> <操作> <位置参数> [--选项 值] [--开关]
+.\Vesper <命令分组> <操作> <位置参数> [--选项 值] [--开关]
 ```
 
 - `SERVICE`：服务的完整 ID 或唯一名称。重复名称会报参数错误，必须使用 `list` 返回的完整 ID。
@@ -116,7 +116,7 @@ Set-Location "D:\workspace\vibeEmbyPlayerQT\build-clang\cli-install-check\bin"
 本地路径相对于启动命令的工作目录解析。包含中文、空格或特殊字符时使用双引号：
 
 ```powershell
-.\vibePlayerQT video pack "D:\我的视频\影片 01.mp4" --output "D:\加密输出"
+.\Vesper video pack "D:\我的视频\影片 01.mp4" --output "D:\加密输出"
 ```
 
 WebDAV/SMB 远程路径使用 `/`。卡片配置的根目录就是 CLI 的 `/`。例如卡片地址为 `https://dav.example.com/dav/media/`，CLI 的 `/电影/a.mp4` 对应 `/dav/media/电影/a.mp4`。
@@ -127,10 +127,10 @@ WebDAV/SMB 远程路径使用 `/`。卡片配置的根目录就是 CLI 的 `/`�
 
 ```powershell
 # 合集文件夹的内容保存到 /电影/合集，不再自动追加一层“合集”
-.\vibePlayerQT webdav upload "家庭 DAV" "D:\视频\合集" "/电影/合集"
+.\Vesper webdav upload "家庭 DAV" "D:\视频\合集" "/电影/合集"
 
 # 本地父目录 D:\下载 必须先存在
-.\vibePlayerQT webdav download "家庭 DAV" "/电影/合集" "D:\下载\合集"
+.\Vesper webdav download "家庭 DAV" "/电影/合集" "D:\下载\合集"
 ```
 
 ### 2.3 密码与环境变量
@@ -141,8 +141,8 @@ WebDAV/SMB 远程路径使用 `/`。卡片配置的根目录就是 CLI 的 `/`�
 
 ```powershell
 # DAV_PASSWORD 应由运行环境或秘密管理工具预先注入
-.\vibePlayerQT service login "家庭 DAV" --password-env DAV_PASSWORD
-.\vibePlayerQT webdav ls "家庭 DAV" / --password-env DAV_PASSWORD
+.\Vesper service login "家庭 DAV" --password-env DAV_PASSWORD
+.\Vesper webdav ls "家庭 DAV" / --password-env DAV_PASSWORD
 ```
 
 在本地 PowerShell 中，也可以隐藏输入后设置当前进程的环境变量：
@@ -151,7 +151,7 @@ WebDAV/SMB 远程路径使用 `/`。卡片配置的根目录就是 CLI 的 `/`�
 $enteredSecret = Read-Host "WebDAV 密码" -AsSecureString
 $env:DAV_PASSWORD = [System.Net.NetworkCredential]::new("", $enteredSecret).Password
 try {
-    .\vibePlayerQT service login "家庭 DAV" --password-env DAV_PASSWORD
+    .\Vesper service login "家庭 DAV" --password-env DAV_PASSWORD
 } finally {
     Remove-Item Env:DAV_PASSWORD
     $enteredSecret.Dispose()
@@ -178,9 +178,9 @@ try {
 默认与桌面端共用服务、配置、凭据和 TSSL。CLI 的播放与后台任务各自独立执行。
 
 ```powershell
-.\vibePlayerQT list --data-dir "D:\vibe-cli-profile"
-.\vibePlayerQT config list --data-dir "D:\vibe-cli-profile"
-.\vibePlayerQT shell --data-dir "D:\vibe-cli-profile"
+.\Vesper list --data-dir "D:\vibe-cli-profile"
+.\Vesper config list --data-dir "D:\vibe-cli-profile"
+.\Vesper shell --data-dir "D:\vibe-cli-profile"
 ```
 
 `--data-dir` 隔离 SQLite、TSSL、IPTV 托管文件和 INI 配置。每次独立命令都要传相同目录；后台任务查询和播放控制也要使用相同目录。系统凭据仍按服务 ID 存储，独立目录不隔离系统凭据。
@@ -218,12 +218,12 @@ CLI 可与桌面同时运行。数据库繁忙时最多等待约 3 秒，之后�
 ### 3.1 添加各类服务
 
 ```powershell
-.\vibePlayerQT service add --type emby --name "家庭 Emby" --url "https://emby.example.com" --username "alice"
-.\vibePlayerQT service add --type jellyfin --name "家庭 Jellyfin" --url "https://jellyfin.example.com" --username "alice"
-.\vibePlayerQT service add --type webdav --name "家庭 DAV" --url "https://dav.example.com/dav/" --username "alice"
-.\vibePlayerQT service add --type smb --name "NAS" --url "smb://nas/videos" --username "DOMAIN\alice"
-.\vibePlayerQT service add --type iptv --name "本地电视" --playlist "D:\播放列表\channels.m3u"
-.\vibePlayerQT service add --type iptv --name "在线电视" --playlist "https://example.com/channels.m3u8"
+.\Vesper service add --type emby --name "家庭 Emby" --url "https://emby.example.com" --username "alice"
+.\Vesper service add --type jellyfin --name "家庭 Jellyfin" --url "https://jellyfin.example.com" --username "alice"
+.\Vesper service add --type webdav --name "家庭 DAV" --url "https://dav.example.com/dav/" --username "alice"
+.\Vesper service add --type smb --name "NAS" --url "smb://nas/videos" --username "DOMAIN\alice"
+.\Vesper service add --type iptv --name "本地电视" --playlist "D:\播放列表\channels.m3u"
+.\Vesper service add --type iptv --name "在线电视" --playlist "https://example.com/channels.m3u8"
 ```
 
 Emby/Jellyfin/WebDAV 使用 `--url` 和 `--username`；SMB 地址格式为 `smb://主机/共享名/可选根目录`。IPTV 使用 `--playlist`，支持本地 M3U/M3U8 或 HTTP(S) 播放列表，并保存托管副本。
@@ -241,18 +241,18 @@ Emby/Jellyfin/WebDAV 使用 `--url` 和 `--username`；SMB 地址格式为 `smb:
 ### 3.2 登录、检查、更新和删除
 
 ```powershell
-.\vibePlayerQT service login "家庭 Emby" --password-env EMBY_PASSWORD
-.\vibePlayerQT service check "家庭 Emby"
-.\vibePlayerQT service show "家庭 Emby"
+.\Vesper service login "家庭 Emby" --password-env EMBY_PASSWORD
+.\Vesper service check "家庭 Emby"
+.\Vesper service show "家庭 Emby"
 
-.\vibePlayerQT service update "家庭 Emby" --name "客厅 Emby" --auto-login true
-.\vibePlayerQT service move "客厅 Emby" 0
+.\Vesper service update "家庭 Emby" --name "客厅 Emby" --auto-login true
+.\Vesper service move "客厅 Emby" 0
 
 # 更新 IPTV 内容时重新导入播放列表
-.\vibePlayerQT service update "在线电视" --playlist "https://example.com/new-channels.m3u8"
+.\Vesper service update "在线电视" --playlist "https://example.com/new-channels.m3u8"
 
-.\vibePlayerQT service logout "客厅 Emby"
-.\vibePlayerQT service remove "客厅 Emby" --yes
+.\Vesper service logout "客厅 Emby"
+.\Vesper service remove "客厅 Emby" --yes
 ```
 
 修改服务地址或用户名后，重新登录。移除服务卡片保留本地媒体、历史和 TSSL；不会删除服务器上的文件。
@@ -265,28 +265,28 @@ PIN 为 4 至 12 位数字。可在桌面设置，也可由 CLI 创建、更改�
 
 ```powershell
 # NEW_PIN 和 OLD_PIN 由环境预先提供
-.\vibePlayerQT privacy set --new-pin-env NEW_PIN --confirm-pin-env NEW_PIN
-.\vibePlayerQT privacy change --pin-env OLD_PIN --new-pin-env NEW_PIN --confirm-pin-env NEW_PIN
+.\Vesper privacy set --new-pin-env NEW_PIN --confirm-pin-env NEW_PIN
+.\Vesper privacy change --pin-env OLD_PIN --new-pin-env NEW_PIN --confirm-pin-env NEW_PIN
 
 # 独立命令访问隐私区
-.\vibePlayerQT list --private --pin-env PLAYER_PIN
-.\vibePlayerQT service show "私密 DAV" --private --pin-env PLAYER_PIN
+.\Vesper list --private --pin-env PLAYER_PIN
+.\Vesper service show "私密 DAV" --private --pin-env PLAYER_PIN
 
 # 将现有普通卡片移入隐私区
-.\vibePlayerQT service update "家庭 DAV" --private-mode true --private --pin-env PLAYER_PIN
+.\Vesper service update "家庭 DAV" --private-mode true --private --pin-env PLAYER_PIN
 
 # 在隐私区创建新服务
-.\vibePlayerQT service add --type webdav --name "私密 DAV" --url "https://dav.example.com/private/" --username "alice" --private --pin-env PLAYER_PIN
+.\Vesper service add --type webdav --name "私密 DAV" --url "https://dav.example.com/private/" --username "alice" --private --pin-env PLAYER_PIN
 ```
 
 将普通卡片移入隐私区，以及修改已经位于隐私区的卡片，都需要 `--private` 和 PIN 验证。默认列表隐藏隐私卡片；解锁后可同时访问普通与隐私卡片。
 
 ```powershell
 # 将隐私卡片移回普通区
-.\vibePlayerQT service update "私密 DAV" --private-mode false --private --pin-env PLAYER_PIN
+.\Vesper service update "私密 DAV" --private-mode false --private --pin-env PLAYER_PIN
 
 # 移除 PIN；隐私卡片仍保留，设置新 PIN 后才能访问
-.\vibePlayerQT privacy remove --pin-env PLAYER_PIN --yes
+.\Vesper privacy remove --pin-env PLAYER_PIN --yes
 ```
 
 独立命令需要每次明确请求 `--private` 并验证 PIN，知道服务 ID 也不能绕过。独立运行 `privacy unlock` 不会解锁下一次进程；持续解锁应使用 Shell 中的 `privacy unlock`。
@@ -314,11 +314,11 @@ PIN 为 4 至 12 位数字。可在桌面设置，也可由 CLI 创建、更改�
 ### 5.2 浏览与新建文件夹
 
 ```powershell
-.\vibePlayerQT webdav ls "家庭 DAV"
-.\vibePlayerQT webdav ls "家庭 DAV" "/电影"
-.\vibePlayerQT webdav stat "家庭 DAV" "/电影/影片.mp4"
-.\vibePlayerQT webdav mkdir "家庭 DAV" "/电影/新 文件夹"
-.\vibePlayerQT webdav mkdir "家庭 DAV" "/归档/2026/电影" --parents
+.\Vesper webdav ls "家庭 DAV"
+.\Vesper webdav ls "家庭 DAV" "/电影"
+.\Vesper webdav stat "家庭 DAV" "/电影/影片.mp4"
+.\Vesper webdav mkdir "家庭 DAV" "/电影/新 文件夹"
+.\Vesper webdav mkdir "家庭 DAV" "/归档/2026/电影" --parents
 ```
 
 不加 `--parents` 时，父目录必须已经存在。`--parents` 可以复用已有目录，祖先是文件时仍报错。
@@ -326,18 +326,18 @@ PIN 为 4 至 12 位数字。可在桌面设置，也可由 CLI 创建、更改�
 ### 5.3 上传、下载、覆盖与续传
 
 ```powershell
-.\vibePlayerQT webdav upload "家庭 DAV" "D:\视频\影片.mp4" "/电影/影片.mp4"
-.\vibePlayerQT webdav upload "家庭 DAV" "D:\视频\合集" "/电影/合集"
+.\Vesper webdav upload "家庭 DAV" "D:\视频\影片.mp4" "/电影/影片.mp4"
+.\Vesper webdav upload "家庭 DAV" "D:\视频\合集" "/电影/合集"
 
 # 显式替换同名文件；文件夹上传会合并已有目录
-.\vibePlayerQT webdav upload "家庭 DAV" "D:\视频\影片.mp4" "/电影/影片.mp4" --overwrite
+.\Vesper webdav upload "家庭 DAV" "D:\视频\影片.mp4" "/电影/影片.mp4" --overwrite
 
-.\vibePlayerQT webdav download "家庭 DAV" "/电影/影片.mp4" "D:\下载\影片.mp4"
-.\vibePlayerQT webdav download "家庭 DAV" "/电影/合集" "D:\下载\合集"
-.\vibePlayerQT webdav download "家庭 DAV" "/电影/影片.mp4" "D:\下载\影片.mp4" --overwrite
+.\Vesper webdav download "家庭 DAV" "/电影/影片.mp4" "D:\下载\影片.mp4"
+.\Vesper webdav download "家庭 DAV" "/电影/合集" "D:\下载\合集"
+.\Vesper webdav download "家庭 DAV" "/电影/影片.mp4" "D:\下载\影片.mp4" --overwrite
 
 # 首次执行时就加 --resume；中断后执行相同命令继续
-.\vibePlayerQT webdav download "家庭 DAV" "/电影/长片.mp4" "D:\下载\长片.mp4" --resume
+.\Vesper webdav download "家庭 DAV" "/电影/长片.mp4" "D:\下载\长片.mp4" --resume
 ```
 
 普通上传不会自动创建目标祖先，先使用 `mkdir --parents`。下载目标的本地父目录必须存在，目录传输保留内部层级。
@@ -349,10 +349,10 @@ PIN 为 4 至 12 位数字。可在桌面设置，也可由 CLI 创建、更改�
 ### 5.4 复制、移动、重命名与删除
 
 ```powershell
-.\vibePlayerQT webdav copy "家庭 DAV" "/电影/影片.mp4" "/归档/影片.mp4"
-.\vibePlayerQT webdav move "家庭 DAV" "/归档/影片.mp4" "/电影/移动后的影片.mp4"
-.\vibePlayerQT webdav rename "家庭 DAV" "/电影/移动后的影片.mp4" "/电影/新名称.mp4"
-.\vibePlayerQT webdav remove "家庭 DAV" "/电影/新名称.mp4" --yes
+.\Vesper webdav copy "家庭 DAV" "/电影/影片.mp4" "/归档/影片.mp4"
+.\Vesper webdav move "家庭 DAV" "/归档/影片.mp4" "/电影/移动后的影片.mp4"
+.\Vesper webdav rename "家庭 DAV" "/电影/移动后的影片.mp4" "/电影/新名称.mp4"
+.\Vesper webdav remove "家庭 DAV" "/电影/新名称.mp4" --yes
 ```
 
 COPY/MOVE 需要服务器实现对应 WebDAV 方法。源、目标属于同一卡片；目标父目录应先创建。删除拒绝服务根目录 `/`，目录删除包含其子项。
@@ -364,9 +364,9 @@ COPY/MOVE 需要服务器实现对应 WebDAV 方法。源、目标属于同一�
 Windows CLI 使用系统 SMB 后端。先添加 `smb://host/share` 服务并登录：
 
 ```powershell
-.\vibePlayerQT service add --type smb --name "NAS" --url "smb://nas/videos" --username "DOMAIN\alice"
-.\vibePlayerQT service login "NAS" --password-env NAS_PASSWORD
-.\vibePlayerQT service check "NAS"
+.\Vesper service add --type smb --name "NAS" --url "smb://nas/videos" --username "DOMAIN\alice"
+.\Vesper service login "NAS" --password-env NAS_PASSWORD
+.\Vesper service check "NAS"
 ```
 
 | 命令 | 说明 |
@@ -381,14 +381,14 @@ Windows CLI 使用系统 SMB 后端。先添加 `smb://host/share` 服务并登�
 | `smb remove SERVICE PATH [--yes]` | 删除资源 |
 
 ```powershell
-.\vibePlayerQT smb ls "NAS" /
-.\vibePlayerQT smb stat "NAS" "/电影/影片.mp4"
-.\vibePlayerQT smb mkdir "NAS" "/电影/合集" --parents
-.\vibePlayerQT smb upload "NAS" "D:\视频\影片.mp4" "/电影/影片.mp4"
-.\vibePlayerQT smb download "NAS" "/电影/影片.mp4" "D:\下载\影片.mp4"
-.\vibePlayerQT smb copy "NAS" "/电影/影片.mp4" "/电影/副本.mp4"
-.\vibePlayerQT smb move "NAS" "/电影/副本.mp4" "/电影/新名称.mp4"
-.\vibePlayerQT smb remove "NAS" "/电影/新名称.mp4" --yes
+.\Vesper smb ls "NAS" /
+.\Vesper smb stat "NAS" "/电影/影片.mp4"
+.\Vesper smb mkdir "NAS" "/电影/合集" --parents
+.\Vesper smb upload "NAS" "D:\视频\影片.mp4" "/电影/影片.mp4"
+.\Vesper smb download "NAS" "/电影/影片.mp4" "D:\下载\影片.mp4"
+.\Vesper smb copy "NAS" "/电影/影片.mp4" "/电影/副本.mp4"
+.\Vesper smb move "NAS" "/电影/副本.mp4" "/电影/新名称.mp4"
+.\Vesper smb remove "NAS" "/电影/新名称.mp4" --yes
 ```
 
 `--overwrite` 允许文件替换；`smb move` 不合并或替换目录。拒绝越界路径、设备名、符号链接/junction 和服务根目录删除。
@@ -412,14 +412,14 @@ TSSL 保存解密 M3U8S/M3U8SP 所需密钥和校验元数据。它不是加密�
 | `tssl remove DIGEST... [--yes]` | 批量删除指定密钥包 |
 
 ```powershell
-.\vibePlayerQT tssl list
-.\vibePlayerQT tssl show DIGEST
-.\vibePlayerQT tssl import "D:\密钥\a.tssl" "D:\密钥\b.tssl"
-.\vibePlayerQT tssl import "D:\密钥备份\tssl-backup-快照.zip"
-.\vibePlayerQT tssl export DIGEST "D:\密钥导出\影片.tssl"
-.\vibePlayerQT tssl export DIGEST_A DIGEST_B --output "D:\密钥导出"
-.\vibePlayerQT tssl export --all --output "D:\密钥导出"
-.\vibePlayerQT tssl remove DIGEST_A DIGEST_B --yes
+.\Vesper tssl list
+.\Vesper tssl show DIGEST
+.\Vesper tssl import "D:\密钥\a.tssl" "D:\密钥\b.tssl"
+.\Vesper tssl import "D:\密钥备份\tssl-backup-快照.zip"
+.\Vesper tssl export DIGEST "D:\密钥导出\影片.tssl"
+.\Vesper tssl export DIGEST_A DIGEST_B --output "D:\密钥导出"
+.\Vesper tssl export --all --output "D:\密钥导出"
+.\Vesper tssl remove DIGEST_A DIGEST_B --yes
 ```
 
 将 `DIGEST` 等替换为 `tssl list` 返回的完整摘要。导入重复包不会创建第二份。单包导出的目标父目录应已存在；批量导出会创建输出目录，文件使用 `摘要.tssl` 命名。导出全部/选定包和备份沿用存储模块的写入规则，不要依赖它们保护已有同摘要备份。
@@ -447,10 +447,10 @@ ZIP 快照命名为 `tssl-backup-UTC时间-UUID.zip`。目录恢复只自动发�
 ### 8.1 本地目录
 
 ```powershell
-.\vibePlayerQT tssl backup --target local --local-path "D:\备份\TSSL"
+.\Vesper tssl backup --target local --local-path "D:\备份\TSSL"
 # 为旧客户端生成独立 .tssl 文件
-.\vibePlayerQT tssl backup --target local --local-path "D:\备份\TSSL" --format files
-.\vibePlayerQT tssl restore --target local --local-path "D:\备份\TSSL"
+.\Vesper tssl backup --target local --local-path "D:\备份\TSSL" --format files
+.\Vesper tssl restore --target local --local-path "D:\备份\TSSL"
 ```
 
 本地备份目录可以自动创建。本地恢复读取该目录直接包含的受支持 ZIP 备份和 `*.tssl`，不会递归扫描全部子目录。解压到临时目录并校验后才导入，结束或取消后清理临时文件，已成功导入的包保留。
@@ -458,20 +458,20 @@ ZIP 快照命名为 `tssl-backup-UTC时间-UUID.zip`。目录恢复只自动发�
 保存默认目标后可以简写：
 
 ```powershell
-.\vibePlayerQT config set tsslBackup/target local
-.\vibePlayerQT config set tsslBackup/localPath "D:\备份\TSSL"
-.\vibePlayerQT config set tsslBackup/format zip
-.\vibePlayerQT tssl backup
-.\vibePlayerQT tssl restore
+.\Vesper config set tsslBackup/target local
+.\Vesper config set tsslBackup/localPath "D:\备份\TSSL"
+.\Vesper config set tsslBackup/format zip
+.\Vesper tssl backup
+.\Vesper tssl restore
 ```
 
 ### 8.2 WebDAV
 
 ```powershell
 # 备份目录先创建
-.\vibePlayerQT webdav mkdir "家庭 DAV" "/备份/TSSL" --parents
-.\vibePlayerQT tssl backup --target webdav --service "家庭 DAV" --path "/备份/TSSL"
-.\vibePlayerQT tssl restore --target webdav --service "家庭 DAV" --path "/备份/TSSL"
+.\Vesper webdav mkdir "家庭 DAV" "/备份/TSSL" --parents
+.\Vesper tssl backup --target webdav --service "家庭 DAV" --path "/备份/TSSL"
+.\Vesper tssl restore --target webdav --service "家庭 DAV" --path "/备份/TSSL"
 ```
 
 需要密码时追加 `--password-env DAV_PASSWORD`；隐私服务追加 `--private --pin-env PLAYER_PIN`。恢复按摘要去重，下载暂存会在导入完成或取消后清理。
@@ -482,8 +482,8 @@ ZIP 快照命名为 `tssl-backup-UTC时间-UUID.zip`。目录恢复只自动发�
 
 ```powershell
 # S3_SECRET 已由环境提供；ACCESS_KEY 替换为实际 Access Key ID
-.\vibePlayerQT tssl backup --target s3 --s3-endpoint "https://s3.example.com" --s3-bucket "media" --s3-region "us-east-1" --s3-prefix "tssl" --s3-access-key ACCESS_KEY --s3-secret-env S3_SECRET
-.\vibePlayerQT tssl restore --target s3 --s3-endpoint "https://s3.example.com" --s3-bucket "media" --s3-region "us-east-1" --s3-prefix "tssl" --s3-access-key ACCESS_KEY --s3-secret-env S3_SECRET
+.\Vesper tssl backup --target s3 --s3-endpoint "https://s3.example.com" --s3-bucket "media" --s3-region "us-east-1" --s3-prefix "tssl" --s3-access-key ACCESS_KEY --s3-secret-env S3_SECRET
+.\Vesper tssl restore --target s3 --s3-endpoint "https://s3.example.com" --s3-bucket "media" --s3-region "us-east-1" --s3-prefix "tssl" --s3-access-key ACCESS_KEY --s3-secret-env S3_SECRET
 ```
 
 | 参数 | 说明 |
@@ -512,13 +512,13 @@ S3 使用 HTTPS；仅 `localhost` 开发端点允许 HTTP。服务端点、桶�
 AWS 环境变量来源读取 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，并读取可选 `AWS_SESSION_TOKEN`：
 
 ```powershell
-.\vibePlayerQT tssl backup --target s3 --s3-endpoint "https://s3.us-east-1.amazonaws.com" --s3-bucket "my-media-backup" --s3-region "us-east-1" --s3-credentials env
+.\Vesper tssl backup --target s3 --s3-endpoint "https://s3.us-east-1.amazonaws.com" --s3-bucket "my-media-backup" --s3-region "us-east-1" --s3-credentials env
 
 # 读取 ~/.aws/credentials 中的 default 配置
-.\vibePlayerQT tssl backup --target s3 --s3-endpoint "https://s3.us-east-1.amazonaws.com" --s3-bucket "my-media-backup" --s3-region "us-east-1" --s3-credentials profile --s3-profile default
+.\Vesper tssl backup --target s3 --s3-endpoint "https://s3.us-east-1.amazonaws.com" --s3-bucket "my-media-backup" --s3-region "us-east-1" --s3-credentials profile --s3-profile default
 
 # 由已有配置取得角色临时凭据
-.\vibePlayerQT tssl backup --target s3 --s3-endpoint "https://s3.us-east-1.amazonaws.com" --s3-bucket "my-media-backup" --s3-region "us-east-1" --s3-credentials profile --s3-profile default --s3-role-arn "arn:aws:iam::123456789012:role/Backup"
+.\Vesper tssl backup --target s3 --s3-endpoint "https://s3.us-east-1.amazonaws.com" --s3-bucket "my-media-backup" --s3-region "us-east-1" --s3-credentials profile --s3-profile default --s3-role-arn "arn:aws:iam::123456789012:role/Backup"
 ```
 
 `profile` 支持 `AWS_SHARED_CREDENTIALS_FILE` 和 `AWS_PROFILE`。`instance` 只在明确选择时请求 EC2 IMDSv2。来源参数提供凭据，端点/桶/区域仍需设置。将上述 `backup` 换成 `restore` 即可恢复。
@@ -534,8 +534,8 @@ AWS 环境变量来源读取 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，并
 打包与还原需要外部 FFmpeg。程序没有捆绑 FFmpeg；当前数字版本最低为 `5.0`，具体编码器和封装能力也要满足所选参数。
 
 ```powershell
-.\vibePlayerQT config set m3u8s/ffmpegExecutable "D:\Tools\ffmpeg\bin\ffmpeg.exe"
-.\vibePlayerQT config get m3u8s/ffmpegExecutable
+.\Vesper config set m3u8s/ffmpegExecutable "D:\Tools\ffmpeg\bin\ffmpeg.exe"
+.\Vesper config get m3u8s/ffmpegExecutable
 ```
 
 也可将 FFmpeg 加入 PATH，或通过 `--ffmpeg FILE` 临时指定。
@@ -544,20 +544,20 @@ AWS 环境变量来源读取 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，并
 
 ```powershell
 # 加密一个视频，输出单文件 M3U8SP
-.\vibePlayerQT video pack "D:\视频\影片.mp4" --output "D:\加密输出" --container m3u8sp
+.\Vesper video pack "D:\视频\影片.mp4" --output "D:\加密输出" --container m3u8sp
 
 # 批量输入文件和文件夹，递归发现视频并保留来源层级
-.\vibePlayerQT video pack "D:\视频\合集" "D:\视频\另一部.mkv" --output "D:\加密输出" --jobs 2
+.\Vesper video pack "D:\视频\合集" "D:\视频\另一部.mkv" --output "D:\加密输出" --jobs 2
 
 # 视频/音频复制模式，避免主动重新编码（仍受源格式和容器兼容性限制）
-.\vibePlayerQT video pack "D:\视频\影片.mp4" --output "D:\加密输出" --video copy --audio copy
+.\Vesper video pack "D:\视频\影片.mp4" --output "D:\加密输出" --video copy --audio copy
 
 # 目录式 M3U8S
-.\vibePlayerQT video pack "D:\视频\影片.mp4" --output "D:\加密输出" --container m3u8s
+.\Vesper video pack "D:\视频\影片.mp4" --output "D:\加密输出" --container m3u8s
 
 # 查看对应密钥包，并另行导出或备份
-.\vibePlayerQT tssl list
-.\vibePlayerQT tssl backup --target local --local-path "D:\密钥备份"
+.\Vesper tssl list
+.\Vesper tssl backup --target local --local-path "D:\密钥备份"
 ```
 
 实际输出路径和根摘要见结果中的 `items`。包名基于摘要生成，例如 `m3u8s_摘要.m3u8sp`，不会直接使用原视频文件名。成功打包会将对应密钥存入当前 TSSL 库。
@@ -568,7 +568,7 @@ AWS 环境变量来源读取 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，并
 ### 9.3 加密后上传 WebDAV
 
 ```powershell
-.\vibePlayerQT video pack "D:\视频\合集" --webdav "家庭 DAV" --path "/加密视频" --container m3u8sp --jobs 2 --keep-local
+.\Vesper video pack "D:\视频\合集" --webdav "家庭 DAV" --path "/加密视频" --container m3u8sp --jobs 2 --keep-local
 ```
 
 `--output` 与 `--webdav` 互斥。WebDAV 模式可以准备输出目录祖先，先本地打包再上传。`--keep-local` 使上传成功后仍保留本地结果；上传失败或取消也会保留结果，返回 `localRoot`。
@@ -578,14 +578,14 @@ AWS 环境变量来源读取 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，并
 当前 TSSL 库必须有匹配密钥；在新机器或新 profile 上先导入。下面的包文件名是示例，使用时应替换为打包结果中的真实路径：
 
 ```powershell
-.\vibePlayerQT tssl import "D:\密钥\影片.tssl"
-.\vibePlayerQT video restore "D:\加密输出\影片.m3u8sp" --output "D:\还原视频" --format original
-.\vibePlayerQT video restore "D:\加密输出\合集" --output "D:\还原视频" --format mkv
-.\vibePlayerQT video restore "D:\加密输出\a.m3u8sp" "D:\加密输出\b.m3u8sp" --output "D:\还原视频" --format mp4
+.\Vesper tssl import "D:\密钥\影片.tssl"
+.\Vesper video restore "D:\加密输出\影片.m3u8sp" --output "D:\还原视频" --format original
+.\Vesper video restore "D:\加密输出\合集" --output "D:\还原视频" --format mkv
+.\Vesper video restore "D:\加密输出\a.m3u8sp" "D:\加密输出\b.m3u8sp" --output "D:\还原视频" --format mp4
 
 # 从 WebDAV 下载包到临时目录，再解密还原到本地
-.\vibePlayerQT video restore "/加密视频/影片.m3u8sp" --service "家庭 DAV" --output "D:\还原视频" --format mkv
-.\vibePlayerQT video restore "/加密视频/合集" --service "家庭 DAV" --output "D:\还原视频"
+.\Vesper video restore "/加密视频/影片.m3u8sp" --service "家庭 DAV" --output "D:\还原视频" --format mkv
+.\Vesper video restore "/加密视频/合集" --service "家庭 DAV" --output "D:\还原视频"
 ```
 
 `--output` 或保存的还原输出目录必须有一个已配置。本地、远程目录均递归发现 M3U8S/M3U8SP。远程指定 `.m3u8s` 时会下载其父目录中的分段，因此应将一个包的资源放在独立目录。
@@ -620,13 +620,13 @@ AWS 环境变量来源读取 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，并
 下面示例自动读取真实包名和摘要，避免手动猜测输出文件名。先替换源视频和 FFmpeg 路径；密钥导出目录使用新的文件名，已有同摘要文件会报冲突。
 
 ```powershell
-$cliFile = (Resolve-Path ".\vibePlayerQT.com").Path
+$cliFile = (Resolve-Path ".\Vesper.com").Path
 $ffmpegFile = "D:\Tools\ffmpeg\bin\ffmpeg.exe"
 $sourceFile = "D:\视频\影片.mp4"
 $packDirectory = "D:\加密输出"
 $keyDirectory = "D:\密钥导出"
 $restoreDirectory = "D:\还原视频"
-$restoreProfile = "D:\vibe-restore-profile"
+$restoreProfile = "D:\vesper-restore-profile"
 
 $packText = & $cliFile video pack $sourceFile --output $packDirectory --container m3u8sp --ffmpeg $ffmpegFile --json
 $packExit = $LASTEXITCODE
@@ -659,13 +659,13 @@ if ($LASTEXITCODE -ne 0) { throw "视频还原失败" }
 | `media channels SERVICE` | IPTV 频道 ID、名称和分组 |
 
 ```powershell
-.\vibePlayerQT service login "家庭 Emby" --password-env EMBY_PASSWORD
-.\vibePlayerQT media libraries "家庭 Emby"
-.\vibePlayerQT media ls "家庭 Emby" LIBRARY_ID --offset 0 --limit 50
-.\vibePlayerQT media ls "家庭 Emby" LIBRARY_ID --offset 50 --limit 50
-.\vibePlayerQT media search "家庭 Emby" "影片名称" --limit 20
-.\vibePlayerQT media show "家庭 Emby" ITEM_ID
-.\vibePlayerQT media channels "本地电视"
+.\Vesper service login "家庭 Emby" --password-env EMBY_PASSWORD
+.\Vesper media libraries "家庭 Emby"
+.\Vesper media ls "家庭 Emby" LIBRARY_ID --offset 0 --limit 50
+.\Vesper media ls "家庭 Emby" LIBRARY_ID --offset 50 --limit 50
+.\Vesper media search "家庭 Emby" "影片名称" --limit 20
+.\Vesper media show "家庭 Emby" ITEM_ID
+.\Vesper media channels "本地电视"
 ```
 
 Jellyfin 用法相同。`offset` 默认为 `0`，必须非负；`limit` 默认 `100`，范围 `1..1000`。IPTV 也可用 `media ls SERVICE` 查看频道；WebDAV/SMB 浏览请使用各自文件命令。
@@ -677,13 +677,13 @@ Jellyfin 用法相同。`offset` 默认为 `0`，必须非负；`limit` 默认 `
 ### 11.1 播放来源
 
 ```powershell
-.\vibePlayerQT play "D:\视频\影片.mp4" --start 30
-.\vibePlayerQT play "https://example.com/video.mp4"
-.\vibePlayerQT play "家庭 Emby" ITEM_ID
-.\vibePlayerQT play "家庭 DAV" "/电影/影片.mp4"
-.\vibePlayerQT play "家庭 DAV" "/加密视频/影片.m3u8sp"
-.\vibePlayerQT play "NAS" "/电影/影片.mp4"
-.\vibePlayerQT play "本地电视" CHANNEL_ID
+.\Vesper play "D:\视频\影片.mp4" --start 30
+.\Vesper play "https://example.com/video.mp4"
+.\Vesper play "家庭 Emby" ITEM_ID
+.\Vesper play "家庭 DAV" "/电影/影片.mp4"
+.\Vesper play "家庭 DAV" "/加密视频/影片.m3u8sp"
+.\Vesper play "NAS" "/电影/影片.mp4"
+.\Vesper play "本地电视" CHANNEL_ID
 ```
 
 IPTV 支持完整频道 ID 或唯一频道名称，重复名称需要 ID。加密包播放需要当前库中的 TSSL。
@@ -691,8 +691,8 @@ IPTV 支持完整频道 ID 或唯一频道名称，重复名称需要 ID。加�
 `play` 默认在提交播放请求后返回，实际播放由独立 CLI 播放宿主管理。需要等到播放结束并取得最终失败状态时，加 `--wait`：
 
 ```powershell
-.\vibePlayerQT play "D:\视频\影片.mp4" --wait
-.\vibePlayerQT play "D:\视频\影片.mp4" --headless --wait --json
+.\Vesper play "D:\视频\影片.mp4" --wait
+.\Vesper play "D:\视频\影片.mp4" --headless --wait --json
 ```
 
 `--start` 为非负起始秒数。Emby/Jellyfin 未指定时沿用已有续播位置。`--headless` 关闭音视频输出，适合自动验证；`--wait` 中 Ctrl+C 会停止播放并返回 `130`。
@@ -712,16 +712,16 @@ IPTV 支持完整频道 ID 或唯一频道名称，重复名称需要 ID。加�
 | `player audio ROW` | 切换到状态中返回的音轨行号 |
 
 ```powershell
-.\vibePlayerQT player status
-.\vibePlayerQT player pause
-.\vibePlayerQT player seek 120
-.\vibePlayerQT player volume 75
-.\vibePlayerQT player speed 1.25
-.\vibePlayerQT player subtitle "D:\字幕\影片.srt"
-.\vibePlayerQT player subtitle -- -1
-.\vibePlayerQT player audio 1
-.\vibePlayerQT player resume
-.\vibePlayerQT player stop
+.\Vesper player status
+.\Vesper player pause
+.\Vesper player seek 120
+.\Vesper player volume 75
+.\Vesper player speed 1.25
+.\Vesper player subtitle "D:\字幕\影片.srt"
+.\Vesper player subtitle -- -1
+.\Vesper player audio 1
+.\Vesper player resume
+.\Vesper player stop
 ```
 
 `--` 表示后续内容作为位置参数，使 `-1` 不被当成选项。轨道行号从 `player status` 读取，不要猜测编号。
@@ -742,10 +742,10 @@ IPTV 支持完整频道 ID 或唯一频道名称，重复名称需要 ID。加�
 - `tssl backup` / `tssl restore`
 
 ```powershell
-.\vibePlayerQT webdav download "家庭 DAV" "/电影/合集" "D:\下载\合集" --background
-.\vibePlayerQT video pack "D:\视频\合集" --output "D:\加密输出" --jobs 2 --background
-.\vibePlayerQT tssl backup --target local --local-path "D:\备份\TSSL" --background
-.\vibePlayerQT task list
+.\Vesper webdav download "家庭 DAV" "/电影/合集" "D:\下载\合集" --background
+.\Vesper video pack "D:\视频\合集" --output "D:\加密输出" --jobs 2 --background
+.\Vesper tssl backup --target local --local-path "D:\备份\TSSL" --background
+.\Vesper task list
 ```
 
 提交成功返回任务 ID 和初始状态，表示已入队；是否完成要查看 `task show`。宿主自动启动，退出当前终端不会取消已提交任务。一次运行一个顶层任务，视频内部仍可并行。
@@ -775,12 +775,12 @@ IPTV 支持完整频道 ID 或唯一频道名称，重复名称需要 ID。加�
 | `daemon stop` | 停止当前 profile 的任务宿主 |
 
 ```powershell
-.\vibePlayerQT task show TASK_ID
-.\vibePlayerQT task pause TASK_ID
-.\vibePlayerQT task resume TASK_ID
-.\vibePlayerQT task retry TASK_ID
-.\vibePlayerQT task cancel TASK_ID
-.\vibePlayerQT task remove TASK_ID --yes
+.\Vesper task show TASK_ID
+.\Vesper task pause TASK_ID
+.\Vesper task resume TASK_ID
+.\Vesper task retry TASK_ID
+.\Vesper task cancel TASK_ID
+.\Vesper task remove TASK_ID --yes
 ```
 
 以上展示各命令写法，按任务状态选择操作。运行或排队任务不能直接删除记录；先取消或等待完成。已完成任务拒绝取消。
@@ -790,11 +790,11 @@ IPTV 支持完整频道 ID 或唯一频道名称，重复名称需要 ID。加�
 ### 12.3 进程停止后继续
 
 ```powershell
-.\vibePlayerQT daemon stop
+.\Vesper daemon stop
 
 # 查询时可自动重启宿主；未完成任务显示 interrupted
-.\vibePlayerQT task list
-.\vibePlayerQT task resume TASK_ID
+.\Vesper task list
+.\Vesper task resume TASK_ID
 ```
 
 WebDAV 下载有强 ETag 时可恢复当前文件，并校验已完成文件；SMB 按完整文件检查点继续，当前文件重复制。视频/TSSL 重试重新执行业务流程，不恢复 FFmpeg 内部进度。
@@ -808,12 +808,12 @@ WebDAV 下载有强 ETag 时可恢复当前文件，并校验已完成文件；S
 ## 13. 配置查询与全部配置键
 
 ```powershell
-.\vibePlayerQT config list
-.\vibePlayerQT config get m3u8s/containerFormat
-.\vibePlayerQT config set m3u8s/containerFormat m3u8sp
-.\vibePlayerQT config set m3u8s/parallelJobs 2
-.\vibePlayerQT config set encryptedHlsRestore/outputDirectory "D:\还原视频"
-.\vibePlayerQT config set player/volume 75
+.\Vesper config list
+.\Vesper config get m3u8s/containerFormat
+.\Vesper config set m3u8s/containerFormat m3u8sp
+.\Vesper config set m3u8s/parallelJobs 2
+.\Vesper config set encryptedHlsRestore/outputDirectory "D:\还原视频"
+.\Vesper config set player/volume 75
 ```
 
 配置键采用白名单；未知键会报错。以下默认值指全新配置，已有桌面设置可能不同。`空` 表示未指定。布尔值使用 `true/false`；列表使用逗号分隔。
@@ -894,12 +894,12 @@ WebDAV 下载有强 ETag 时可恢复当前文件，并校验已完成文件；S
 启动：
 
 ```powershell
-.\vibePlayerQT shell
+.\Vesper shell
 # 或让后续命令使用已有环境凭据
-.\vibePlayerQT shell --password-env DAV_PASSWORD --pin-env PLAYER_PIN
+.\Vesper shell --password-env DAV_PASSWORD --pin-env PLAYER_PIN
 ```
 
-以下内容在 `vibe>` 提示符中输入，省略程序名前缀：
+以下内容在 `vesper>` 提示符中输入，省略程序名前缀：
 
 ```text
 list
@@ -952,7 +952,7 @@ Windows 支持 Tab 补全、上下键历史和光标编辑。历史仅保存在�
 
 支持单/双引号，反斜线保留原样；引号内部连续两个相同引号表示字面引号。环境变量支持 `$NAME` 和 `${NAME}`：单引号不展开，双引号展开，缺失变量会报错。
 
-下面是 **vibePlayerQT Shell 内部语法**，请在 `vibe>` 提示符中输入：
+下面是 **Vesper Shell 内部语法**，请在 `vesper>` 提示符中输入：
 
 ```text
 list | select id name type
@@ -995,14 +995,14 @@ exit
 CMD：
 
 ```bat
-vibePlayerQT.com shell --fail-fast --password-env DAV_PASSWORD < commands.txt
+Vesper.com shell --fail-fast --password-env DAV_PASSWORD < commands.txt
 echo %ERRORLEVEL%
 ```
 
 PowerShell 7：
 
 ```powershell
-Get-Content -LiteralPath ".\commands.txt" -Encoding utf8 | .\vibePlayerQT.com shell --fail-fast --password-env DAV_PASSWORD
+Get-Content -LiteralPath ".\commands.txt" -Encoding utf8 | .\Vesper.com shell --fail-fast --password-env DAV_PASSWORD
 $LASTEXITCODE
 ```
 
@@ -1027,8 +1027,8 @@ Windows PowerShell 5.1 向原生程序传输中文脚本时，先将 `$OutputEnc
 失败时 `ok=false`，`error` 包含数字 `code` 与 `message`；批量失败时 `data` 仍可能包含计数和项目明细。Shell 的 `--json` 模式每条输入命令输出一行对象，不是一个整体 JSON 数组。
 
 ```powershell
-.\vibePlayerQT list --json > ".\services.json" 2> ".\services-errors.log"
-.\vibePlayerQT webdav upload "家庭 DAV" "D:\视频\影片.mp4" "/电影/影片.mp4" --json 1> ".\upload-result.json" 2> ".\upload-progress.log"
+.\Vesper list --json > ".\services.json" 2> ".\services-errors.log"
+.\Vesper webdav upload "家庭 DAV" "D:\视频\影片.mp4" "/电影/影片.mp4" --json 1> ".\upload-result.json" 2> ".\upload-progress.log"
 ```
 
 结果写标准输出，进度、日志和错误说明写标准错误。需要解析 JSON 时，不要用 `2>&1` 把两个流合并。
@@ -1036,7 +1036,7 @@ Windows PowerShell 5.1 向原生程序传输中文脚本时，先将 `$OutputEnc
 PowerShell 5.1 的 `>` 输出文件编码可能是 UTF-16；CMD 和新版 PowerShell 的行为不同。需要固定 UTF-8 文件时，捕获后明确写入：
 
 ```powershell
-$resultText = & .\vibePlayerQT.com list --json
+$resultText = & .\Vesper.com list --json
 $commandExit = $LASTEXITCODE
 if ($commandExit -ne 0) { throw "查询失败，退出码：$commandExit" }
 [System.IO.File]::WriteAllText(
@@ -1070,7 +1070,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Service,
     [Parameter(Mandatory = $true)][string]$Source,
     [Parameter(Mandatory = $true)][string]$Target,
-    [string]$Cli = ".\vibePlayerQT.com"
+    [string]$Cli = ".\Vesper.com"
 )
 
 $jsonText = & $Cli webdav upload $Service $Source $Target --password-env DAV_PASSWORD --json 2> ".\upload-progress.log"
@@ -1097,7 +1097,7 @@ exit 0
 ### 15.4 按 ID 操作服务与获取后台任务 ID
 
 ```powershell
-$text = & .\vibePlayerQT.com list --json
+$text = & .\Vesper.com list --json
 $code = $LASTEXITCODE
 if ($code -ne 0) { throw "无法查询服务，退出码：$code" }
 $services = ($text -join [Environment]::NewLine) | ConvertFrom-Json
@@ -1105,12 +1105,12 @@ $davServices = @($services.data | Where-Object { $_.name -eq "家庭 DAV" -and $
 if ($davServices.Count -ne 1) { throw "需要唯一的家庭 DAV 服务，或改用已知完整 ID" }
 $serviceId = $davServices[0].id
 
-$text = & .\vibePlayerQT.com webdav download $serviceId "/电影/合集" "D:\下载\合集" --background --password-env DAV_PASSWORD --json
+$text = & .\Vesper.com webdav download $serviceId "/电影/合集" "D:\下载\合集" --background --password-env DAV_PASSWORD --json
 $code = $LASTEXITCODE
 if ($code -ne 0) { throw "后台提交失败，退出码：$code" }
 $job = ($text -join [Environment]::NewLine) | ConvertFrom-Json
 $taskId = $job.data.id
-.\vibePlayerQT.com task show $taskId --json
+.\Vesper.com task show $taskId --json
 ```
 
 `--background` 的提交成功不表示任务成功，自动化还应根据 `task show` 的状态和最终结果决定后续动作。
@@ -1120,10 +1120,10 @@ $taskId = $job.data.id
 下面是可加入 Windows 工作流的**步骤片段**。工作流需先构建/部署 CLI 和运行依赖，并把 `VIBE_CLI` 设置为 `.com` 的实际完整路径。仓库的 `DAV_PASSWORD` secret 提供密码；示例测试地址、用户和文件请替换。
 
 ```yaml
-- name: Upload with vibePlayerQT CLI
+- name: Upload with Vesper CLI
   shell: pwsh
   env:
-    VIBE_CLI: D:\a\example\example\package\bin\vibePlayerQT.com
+    VIBE_CLI: D:\a\example\example\package\bin\Vesper.com
     VIBE_PROFILE: D:\a\example\example\cli-profile
     DAV_PASSWORD: ${{ secrets.DAV_PASSWORD }}
   run: |
@@ -1142,7 +1142,7 @@ $taskId = $job.data.id
 
 | 情况 | 处理方式 |
 | --- | --- |
-| 运行后打开桌面，没有 CLI 输出 | 显式运行 `vibePlayerQT.com`，检查是否误用了 `.exe` 或没有命令 |
+| 运行后打开桌面，没有 CLI 输出 | 显式运行 `Vesper.com`，检查是否误用了 `.exe` 或没有命令 |
 | 首次 `list` 是空列表 | 没有已保存服务，先添加；也检查是否选错 `--data-dir` |
 | 同名服务报错 | 使用 `list` 中的完整 ID |
 | `Saved` 但连接失败 | 保存状态不代表在线，运行 `service check`；Emby/Jellyfin 重新登录 |
@@ -1193,14 +1193,14 @@ $taskId = $job.data.id
 ### 17.1 IPTV 画质、探测和线路切换
 
 ```powershell
-.\vibePlayerQT config set iptv/streamPreference quality
+.\Vesper config set iptv/streamPreference quality
 # 或者：dataSaver（省流优先）
-.\vibePlayerQT media channels "我的 IPTV"
-.\vibePlayerQT iptv streams "我的 IPTV" "CCTV1" --probe
-.\vibePlayerQT play "我的 IPTV" "CCTV1" --preference dataSaver
-.\vibePlayerQT player streams --probe
-.\vibePlayerQT player streams --json
-.\vibePlayerQT player stream "上一步返回的线路ID"
+.\Vesper media channels "我的 IPTV"
+.\Vesper iptv streams "我的 IPTV" "CCTV1" --probe
+.\Vesper play "我的 IPTV" "CCTV1" --preference dataSaver
+.\Vesper player streams --probe
+.\Vesper player streams --json
+.\Vesper player stream "上一步返回的线路ID"
 ```
 
 `iptv streams SERVICE CHANNEL` 接受频道完整 ID 或唯一名称，不加参数只读缓存。
@@ -1217,8 +1217,8 @@ $taskId = $job.data.id
 ### 17.2 视频分片与本地临时目录
 
 ```powershell
-.\vibePlayerQT config set m3u8s/segmentDuration 6
-.\vibePlayerQT video pack "D:\视频\影片.mp4" --output "D:\视频包" --segment-duration 4
+.\Vesper config set m3u8s/segmentDuration 6
+.\Vesper video pack "D:\视频\影片.mp4" --output "D:\视频包" --segment-duration 4
 ```
 
 分片时长为 2..30 秒，流复制仍受原始关键帧约束。保存值与桌面共享，命令参数
@@ -1228,11 +1228,11 @@ $taskId = $job.data.id
 ### 17.3 本地目录
 
 ```powershell
-.\vibePlayerQT local add "D:\电影" --name "本地电影"
-.\vibePlayerQT local list
-.\vibePlayerQT local ls "本地电影" "合集"
-.\vibePlayerQT local play "本地电影" "合集/影片.mkv" --start 30
-.\vibePlayerQT local remove "本地电影" --yes
+.\Vesper local add "D:\电影" --name "本地电影"
+.\Vesper local list
+.\Vesper local ls "本地电影" "合集"
+.\Vesper local play "本地电影" "合集/影片.mkv" --start 30
+.\Vesper local remove "本地电影" --yes
 ```
 
 根目录支持完整 ID 或唯一名称。浏览和播放不能通过 `..` 或链接逃出根目录。
@@ -1242,13 +1242,13 @@ $taskId = $job.data.id
 ### 17.4 全局播放历史与统计
 
 ```powershell
-.\vibePlayerQT playback-history list --source Local --limit 50 --offset 0
-.\vibePlayerQT playback-history list --date "2026-10-22"
-.\vibePlayerQT playback-history show "记录ID"
-.\vibePlayerQT playback-history play "记录ID" --wait
-.\vibePlayerQT playback-history stats
-.\vibePlayerQT playback-history remove "记录ID" --yes
-.\vibePlayerQT playback-history clear --date "2026-10-22" --yes
+.\Vesper playback-history list --source Local --limit 50 --offset 0
+.\Vesper playback-history list --date "2026-10-22"
+.\Vesper playback-history show "记录ID"
+.\Vesper playback-history play "记录ID" --wait
+.\Vesper playback-history stats
+.\Vesper playback-history remove "记录ID" --yes
+.\Vesper playback-history clear --date "2026-10-22" --yes
 ```
 
 `--source` 支持 Emby/Jellyfin/IPTV/WebDAV/Local/Link，列表最大每页 1000 条。
@@ -1260,18 +1260,18 @@ $taskId = $job.data.id
 ### 17.5 Emby 定时保号播放
 
 ```powershell
-.\vibePlayerQT service login "我的 Emby" --password-env EMBY_PASSWORD
-.\vibePlayerQT schedule add --service "我的 Emby" --schedule-type daily --time "12:00" --duration 90
-.\vibePlayerQT schedule list
-.\vibePlayerQT schedule show "任务ID"
-.\vibePlayerQT schedule update "任务ID" --schedule-type custom_monthly --days "14,21,28" --time "12:00" --duration 120
-.\vibePlayerQT schedule watch
-.\vibePlayerQT schedule status
-.\vibePlayerQT schedule run "任务ID"
-.\vibePlayerQT schedule stop
-.\vibePlayerQT schedule resolve --run false
-.\vibePlayerQT schedule unwatch
-.\vibePlayerQT schedule remove "任务ID" --yes
+.\Vesper service login "我的 Emby" --password-env EMBY_PASSWORD
+.\Vesper schedule add --service "我的 Emby" --schedule-type daily --time "12:00" --duration 90
+.\Vesper schedule list
+.\Vesper schedule show "任务ID"
+.\Vesper schedule update "任务ID" --schedule-type custom_monthly --days "14,21,28" --time "12:00" --duration 120
+.\Vesper schedule watch
+.\Vesper schedule status
+.\Vesper schedule run "任务ID"
+.\Vesper schedule stop
+.\Vesper schedule resolve --run false
+.\Vesper schedule unwatch
+.\Vesper schedule remove "任务ID" --yes
 ```
 
 命令与桌面管理同一份 Emby 保号策略，要求保存过登录。`--schedule-type` 支持

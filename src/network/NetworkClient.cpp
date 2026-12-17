@@ -103,7 +103,7 @@ void NetworkClient::send(QNetworkAccessManager::Operation operation,
     }
 
     QNetworkRequest request(url);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("vibePlayerQT/0.1"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Vesper/0.1"));
     for (auto it = headers.cbegin(); it != headers.cend(); ++it) {
         request.setRawHeader(it.key(), it.value());
     }

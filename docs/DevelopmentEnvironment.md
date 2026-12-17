@@ -2,7 +2,7 @@
 
 > 最新本机安装清单、实际占用大小、工具路径及卸载方法，见 [Windows 环境配置记录（2026-10-05）](WindowsEnvironmentSetup.md)。下文保留为历史记录，版本和测试数量以新文档为准。
 
-> 本文档记录 vibePlayerQT 在当前 Windows 开发机上已补齐/验证的开发环境，
+> 本文档记录 Vesper 在当前 Windows 开发机上已补齐/验证的开发环境，
 > 包含每个依赖的来源、版本、安装路径与验证方式。
 > 新环境搭建时按本文档逐项安装即可复现可构建状态。
 >
@@ -146,7 +146,7 @@ if ((Get-FileHash mpv-dev.7z).Hash -ne $mpv.assetSha256) { throw 'SHA-256 mismat
 cmake --build build-clang --parallel
 
 # 部署运行时依赖
-D:\Qt\6.7.3\msvc2019_64\bin\windeployqt.exe --release --qmldir qml build-clang\vibePlayerQT.exe
+D:\Qt\6.7.3\msvc2019_64\bin\windeployqt.exe --release --qmldir qml build-clang\Vesper.exe
 
 # 运行全部单元测试（18 个）
 cd build-clang
@@ -154,13 +154,13 @@ $env:QT_QPA_PLATFORM = "offscreen"   # 无显示环境下跑 QML/QtTest
 ctest --output-on-failure
 
 # 启动应用
-.\vibePlayerQT.exe
+.\Vesper.exe
 ```
 
 ## 6. 本次验证结果
 
 - `cmake configure`（clang-cl/Ninja）：✅ 成功
-- `vibePlayerQT.exe` 完整链接：✅ 成功（仅有少量既有代码的 `[[nodiscard]]` 警告）
+- `Vesper.exe` 完整链接：✅ 成功（仅有少量既有代码的 `[[nodiscard]]` 警告）
 - `windeployqt` 运行时部署：✅ 成功
 - `ctest` 全量测试：**18/18 全部通过** ✅
 - 应用启动冒烟测试：✅ 进程持续运行，Qt/QML/libmpv 运行时加载正常

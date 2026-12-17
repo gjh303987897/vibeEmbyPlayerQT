@@ -5,16 +5,16 @@ MoveFileExW 移动。Windows redirector 执行协议与 SMB2/SMB3 协商，遵�
 不自制 SMB，不创建盘符/永久映射，不自动断开用户已有连接。
 
 ~~~powershell
-.\vibePlayerQT service add --type smb --name NAS --url "smb://nas/videos" --username "DOMAIN\user"
-.\vibePlayerQT service login NAS --password-env NAS_PASSWORD
-.\vibePlayerQT smb ls NAS /
-.\vibePlayerQT smb mkdir NAS /电影/新目录 --parents
-.\vibePlayerQT smb upload NAS "D:\视频\合集" /电影/合集
-.\vibePlayerQT smb download NAS /电影/合集 "D:\下载\合集"
-.\vibePlayerQT smb copy NAS /电影/a.mp4 /电影/b.mp4
-.\vibePlayerQT smb move NAS /电影/b.mp4 /电影/c.mp4 --overwrite
-.\vibePlayerQT smb remove NAS /电影/c.mp4 --yes
-.\vibePlayerQT play NAS /电影/a.mp4
+.\Vesper service add --type smb --name NAS --url "smb://nas/videos" --username "DOMAIN\user"
+.\Vesper service login NAS --password-env NAS_PASSWORD
+.\Vesper smb ls NAS /
+.\Vesper smb mkdir NAS /电影/新目录 --parents
+.\Vesper smb upload NAS "D:\视频\合集" /电影/合集
+.\Vesper smb download NAS /电影/合集 "D:\下载\合集"
+.\Vesper smb copy NAS /电影/a.mp4 /电影/b.mp4
+.\Vesper smb move NAS /电影/b.mp4 /电影/c.mp4 --overwrite
+.\Vesper smb remove NAS /电影/c.mp4 --yes
+.\Vesper play NAS /电影/a.mp4
 ~~~
 
 虚拟根目录为 share/root，.. 不得逃出。复制不跟随链接，默认同名冲突，

@@ -135,7 +135,7 @@ QString Cli::Engine::prompt() const
 {
     auto name = m_serviceName;
     for (auto& ch : name) if (ch.unicode() < 0x20 || ch.unicode() == 0x7f) ch = QLatin1Char(' ');
-    return m_serviceId.isEmpty() ? QStringLiteral("vibe> ") : QStringLiteral("vibe[%1:%2]> ").arg(name,m_directory);
+    return m_serviceId.isEmpty() ? QStringLiteral("vesper> ") : QStringLiteral("vesper[%1:%2]> ").arg(name,m_directory);
 }
 
 std::expected<QStringList, Cli::Error> Cli::Engine::expand(const QStringList& words) const

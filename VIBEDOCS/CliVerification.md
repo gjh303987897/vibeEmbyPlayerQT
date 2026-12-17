@@ -24,7 +24,7 @@ Windows 临时文件占用，导致清理断言失败；单独重跑为 14 个�
 `cli-integration-results.txt`，均为忽略的构建产物。
 
 PE 检查确认 `.com` 的 Qt 直接依赖仍只有 Core/Network/Sql/Xml；探测、历史和
-配置命令不会初始化 QML。播放/日历调度复用既有 `vibePlayerPlayback`，没有增加
+配置命令不会初始化 QML。播放/日历调度复用既有 `VesperPlayback`，没有增加
 发行包中的宿主程序。中英文 README 均可直达新增命令教程。
 真实 SMB/NAS、供应商直播与远端云账户没有在本次验收中替代为已实测；
 此次没有执行远程 GitHub Actions 或 macOS/Linux 构建。
@@ -48,7 +48,7 @@ Windows 11 x64、Qt 6.7.3、clang-cl / MSVC、Ninja、Debug，FFmpeg 9.0.2。
 | Windows 自动化 | PowerShell 捕获 JSON 时独立宿主仍存活，命令正常结束；原生 Ctrl+C 包含加密播放准备取消 |
 
 安装目录 `build-clang/cli-install-check` 已更新，包含 .com、桌面 .exe 和
-vibePlayerPlayback.exe。移除 Qt 开发目录 PATH 后，CMD/PowerShell 同名入口、
+VesperPlayback.exe。移除 Qt 开发目录 PATH 后，CMD/PowerShell 同名入口、
 UTF-8 JSON 重定向、中文带空格路径、实际 libmpv 播放和后台宿主均通过；
 参数错误返回 2。安装冒烟记录为
 `build-clang/cli-expansion-installed-smoke.json`，全量结果为
@@ -90,7 +90,7 @@ Ninja、Debug 构建；视频测试使用 FFmpeg 9.0.2。
 
 | 范围 | 验收结果 |
 |---|---|
-| 入口 | CMD、PowerShell 的 `.\vibePlayerQT` 优先运行 .com；.exe 保留桌面入口 |
+| 入口 | CMD、PowerShell 的 `.\Vesper` 优先运行 .com；.exe 保留桌面入口 |
 | 输出 | UTF-8、中文列对齐、完整 ID/长路径续行、批量失败明细、窄窗口、控制字符处理、JSON 重定向与原始类型、标准错误分离 |
 | 交互 | 真实终端输入、隐藏 PIN 输入无回显、会话解锁/锁定、带引号的配置路径、退出 |
 | 数据库 | 无数据库的 list 返回空列表、不创建数据库；旧库只读不迁移；锁竞争有界等待 |
@@ -130,7 +130,7 @@ Sql / Xml，没有 Qt GUI、QML 或 libmpv。无参数运行启动旁边的桌�
 
 GitHub Actions 已加入 CLI 构建、测试、安装及版本/JSON 启动检查。
 Windows .com、macOS 应用包内 CLI、Linux 便携包与 AppImage 入口均已更新；
-Flatpak 可通过 `flatpak run --command=vibePlayerQT-cli io.github.gjh303987897.vibeEmbyPlayerQT list`
+Flatpak 可通过 `flatpak run --command=Vesper-cli io.github.gjh303987897.vibeEmbyPlayerQT list`
 指定控制台入口。
 
 此次未触发远程 Actions，也未在本机执行 macOS/Linux 构建。它们由现有矩阵

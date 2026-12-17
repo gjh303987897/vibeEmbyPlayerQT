@@ -114,9 +114,9 @@ ctest --test-dir build-clang --output-on-failure
 脚本当前生成 **Debug** 构建。部署 Qt 运行依赖并启动程序：
 
 ```powershell
-& 'D:\Qt\6.7.3\msvc2019_64\bin\windeployqt.exe' --debug --qmldir qml build-clang\vibePlayerQT.exe
+& 'D:\Qt\6.7.3\msvc2019_64\bin\windeployqt.exe' --debug --qmldir qml build-clang\Vesper.exe
 Copy-Item -LiteralPath 'D:\Qt\Tools\OpenSSLv3\Win_x64\bin\libcrypto-3-x64.dll','D:\Qt\Tools\OpenSSLv3\Win_x64\bin\libssl-3-x64.dll' -Destination 'D:\workspace\vibeEmbyPlayerQT\build-clang'
-.\build-clang\vibePlayerQT.exe
+.\build-clang\Vesper.exe
 ```
 
 `windeployqt` 的用途见 [Qt Windows 部署文档](https://doc.qt.io/qt-6.8/windows-deployment.html)。上面的 Debug 目录用于本机开发，发布包应使用 CI 对应的 Release 构建和部署流程。

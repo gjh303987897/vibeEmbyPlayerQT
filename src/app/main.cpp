@@ -20,7 +20,7 @@
 namespace {
 QIcon applicationIcon()
 {
-    return QIcon(QStringLiteral(":/app/icons/icon_black.png"));
+    return QIcon(QStringLiteral(":/app/icons/vesper/vesper.png"));
 }
 
 void applyApplicationIcon(TrayController& trayController)
@@ -45,7 +45,9 @@ int main(int argc, char* argv[])
 {
     AppLogger::setSanitizer([](const QString& message) { return ErrorPresentation::sanitizeDetails(message); });
     QApplication app(argc, argv);
+    // Preserve the existing settings, credentials and data paths across the rename.
     QApplication::setApplicationName(QStringLiteral("vibePlayerQT"));
+    QApplication::setApplicationDisplayName(QStringLiteral("Vesper"));
     QApplication::setApplicationVersion(QStringLiteral(VIBEPLAYER_VERSION));
     QApplication::setOrganizationName(QStringLiteral("vibePlayerQT"));
     QApplication::setQuitOnLastWindowClosed(true);

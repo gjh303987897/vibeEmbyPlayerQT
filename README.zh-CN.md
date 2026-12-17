@@ -1,16 +1,25 @@
-# vibePlayerQT
+<img src="icon/vesper/vesper.png" width="88" height="88" alt="Vesper">
+
+# Vesper
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-vibePlayerQT 是一个基于 Qt Quick、C++23 和 libmpv 的跨平台桌面媒体中心。项目目标是在原生桌面应用里提供现代化的媒体浏览与播放体验，覆盖 Emby、Jellyfin、WebDAV、IPTV 等媒体来源，并保持代码结构长期可维护。
+Vesper 是一个基于 Qt Quick、C++23 和 libmpv 的跨平台桌面媒体中心，支持在同一个原生播放器中浏览和播放 Emby、Jellyfin、WebDAV 和 IPTV 等来源的媒体。
 
-项目仍在积极开发中。当前代码重点覆盖原生桌面播放、Emby/Jellyfin 媒体库浏览、WebDAV 文件访问和本地 IPTV 播放列表播放。
+## 启动 Vesper
+
+| 平台 | 桌面程序 | 命令行工具 |
+| --- | --- | --- |
+| Windows | `bin/Vesper.exe` | `bin/Vesper.com` |
+| macOS | `Vesper.app` | `Vesper.app/Contents/MacOS/Vesper-cli` |
+| Linux | `bin/Vesper` | `bin/Vesper-cli` |
+
+升级后，Vesper 会沿用原有配置、已保存的服务和播放记录。自定义快捷方式和脚本需要改用上表中的新文件名。
 
 ## 功能亮点
 
 控制台支持服务管理、WebDAV/SMB 传输、TSSL 备份、视频加密/还原、媒体库查询、
-播放控制和后台任务。Windows 在
-程序目录执行 `.\vibePlayerQT list` 或 `.\vibePlayerQT shell`；
+播放控制和后台任务。
 完整命令、参数和自动化示例见 [CLI 完整使用教程](VIBEDOCS/CLI-Tutorial.md)，
 实现说明见 [CLI 模块文档](VIBEDOCS/CLI.md)。
 
@@ -27,16 +36,16 @@ vibePlayerQT 是一个基于 Qt Quick、C++23 和 libmpv 的跨平台桌面媒�
 
 ## CLI 使用
 
-在安装后的 `bin` 目录打开终端：
+在 Windows 上，进入安装目录下的 `bin` 文件夹，用 PowerShell 运行以下命令。
 
 ```powershell
-.\vibePlayerQT.com --version
-.\vibePlayerQT.com list
-.\vibePlayerQT.com help webdav
-.\vibePlayerQT.com shell
+.\Vesper.com --version
+.\Vesper.com list
+.\Vesper.com help webdav
+.\Vesper.com shell
 ```
 
-`.com` 是控制台入口；不带命令运行会打开桌面应用。以下链接可在 GitHub 中直接跳转：
+不带参数运行 `Vesper.com` 会打开桌面应用。
 
 | 教程入口 | 内容 |
 | --- | --- |
@@ -141,7 +150,7 @@ third_party/mpv/dev/
 可执行文件生成在：
 
 ```text
-build-clang/vibePlayerQT.exe
+build-clang/Vesper.exe
 ```
 
 更多 Windows 构建方式见 `docs/BuildWindows.md`。
@@ -151,20 +160,18 @@ build-clang/vibePlayerQT.exe
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/path/to/Qt
 cmake --build build --config Release --parallel
-cmake --install build --config Release --prefix package
+cmake --install build --config Release --prefix "$PWD/package"
 ```
 
 Linux 和 macOS 上，CMake 通过 `pkg-config` 查找 libmpv。
 
 ## GitHub Releases
 
-`.github/workflows/build-release.yml` 会在推送到 `main` 时构建所有平台。推送 `v1.0.0` 这类标签时，还会发布 GitHub Release，并上传以下平台的构建产物：
+每次推送到 `main`，[发布工作流](.github/workflows/build-release.yml) 都会构建所有平台。推送 `v1.0.1-stable` 或 `v1.0.2-beta.1` 等标签后，可在 [GitHub Releases](https://github.com/gjh303987897/vibeEmbyPlayerQT/releases) 下载对应平台的 Vesper 安装包或便携包，例如 `Vesper-1.0.1-stable-windows-x86_64.zip`。
 
-- Windows x86_64
-- macOS x86_64
-- macOS arm64
-- Linux x86_64 tar.gz 和 AppImage
-- Linux arm64 tar.gz 和 AppImage
+- Windows x86_64 提供便携 ZIP、NSIS 安装程序（.exe）和 MSI。
+- macOS x86_64 和 arm64 提供 ZIP 和未签名的 DMG。
+- Linux x86_64 和 arm64 提供 tar.gz、AppImage、DEB、RPM 和 Flatpak。
 
 ## 文档
 

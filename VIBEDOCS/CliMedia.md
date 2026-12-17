@@ -10,18 +10,18 @@ Emby/Jellyfin 先 service login。IPTV channels 返回 ID/名称/组，play 支�
 完整 ID 或唯一名称。远程播放列表保存托管副本，相对地址基于原 URL 解析。
 
 ~~~powershell
-.\vibePlayerQT media libraries "家庭 Emby"
-.\vibePlayerQT media ls "家庭 Emby" LIBRARY_ID --limit 50
-.\vibePlayerQT media search "家庭 Emby" "影片名称"
-.\vibePlayerQT play "家庭 Emby" ITEM_ID
-.\vibePlayerQT play "D:\视频\影片.mp4" --start 30
-.\vibePlayerQT play "https://example.com/video.mp4" --wait
-.\vibePlayerQT player status
-.\vibePlayerQT player pause
-.\vibePlayerQT player seek 120
-.\vibePlayerQT player subtitle "D:\字幕\影片.srt"
-.\vibePlayerQT player audio 1
-.\vibePlayerQT player stop
+.\Vesper media libraries "家庭 Emby"
+.\Vesper media ls "家庭 Emby" LIBRARY_ID --limit 50
+.\Vesper media search "家庭 Emby" "影片名称"
+.\Vesper play "家庭 Emby" ITEM_ID
+.\Vesper play "D:\视频\影片.mp4" --start 30
+.\Vesper play "https://example.com/video.mp4" --wait
+.\Vesper player status
+.\Vesper player pause
+.\Vesper player seek 120
+.\Vesper player subtitle "D:\字幕\影片.srt"
+.\Vesper player audio 1
+.\Vesper player stop
 ~~~
 
 play 默认确认请求，不等待影片结束；脚本使用 --wait，播放失败返回 1，
@@ -29,7 +29,7 @@ Ctrl+C 停止播放并返回 130。--headless 关闭视频和音频输出，用�
 volume 0..100 整数，speed 0.5..5，seek 绝对秒数。subtitle 可用轨道行号
 （-1 关闭）或文件；audio 用 status 返回的行号。
 
-vibePlayerPlayback 使用 QGuiApplication/QWindow 和 native window ID，
+VesperPlayback 使用 QGuiApplication/QWindow 和 native window ID，
 仅通过现有 PlayerController 调用 libmpv，没有外部 mpv.exe 或 mpv IPC。
 普通 CLI 查询不初始化此宿主。M3U8S/M3U8SP 复用 EncryptedHlsPlaybackProxy。
 普通 WebDAV 使用已有 WebDavPlaybackProxy 和 QNetworkAccessManager，

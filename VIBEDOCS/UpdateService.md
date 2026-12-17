@@ -17,7 +17,7 @@ visible with the existing warning and disabled download action.
 
 Release assets must provide a same-name GNU checksum sidecar, for example:
 
-`vibePlayerQT-1.0.2-windows-x86_64-installer.exe.sha256`
+`Vesper-1.0.2-stable-windows-x86_64-installer.exe.sha256`
 
 Checksum parsing accepts whitespace-separated text or binary-marker (`*`)
 entries, including manifests containing multiple files. It matches the exact

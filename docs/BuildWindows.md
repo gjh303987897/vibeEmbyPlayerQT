@@ -43,13 +43,13 @@ aqt install-qt windows desktop 6.7.3 win64_msvc2019_64 -O D:\Qt --noarchives -m 
 & 'D:\Qt\6.7.3\msvc2019_64\bin\windeployqt.exe' `
   --debug `
   --qmldir qml `
-  build\Debug\vibePlayerQT.exe
+  build\Debug\Vesper.exe
 ```
 
 ## Run
 
 ```powershell
-.\build\Debug\vibePlayerQT.exe
+.\build\Debug\Vesper.exe
 ```
 
 ## Clang Configure
@@ -79,7 +79,7 @@ The script creates `build-clang` with:
 & 'D:\Qt\6.7.3\msvc2019_64\bin\windeployqt.exe' `
   --debug `
   --qmldir qml `
-  build-clang\vibePlayerQT.exe
+  build-clang\Vesper.exe
 ```
 
 ## Clang Run

@@ -22,8 +22,8 @@
 
 复用 `SecItemAdd/Update/CopyMatching/Delete`。查询禁止认证弹窗；需要交互
 时明确报错，用户在 Keychain Access 解锁或授权后重试。
-新条目的受信列表仅包含当前程序和同一安装目录的 `vibePlayerQT`、
-`vibePlayerQT-cli`、`vibePlayerPlayback`；应用 bundle 按 bundle 路径建立
+新条目的受信列表仅包含当前程序和同一安装目录的 `Vesper`、
+`Vesper-cli`、`VesperPlayback`；应用 bundle 按 bundle 路径建立
 受信对象，允许产品入口共享凭据，不授予所有应用访问权限。
 
 访问列表使用经典 login Keychain 的 `SecAccess`，未设置 Data Protection

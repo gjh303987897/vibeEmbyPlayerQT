@@ -12,7 +12,7 @@ TrayController::TrayController(QObject* parent)
     , m_trayIcon(this)
 {
     m_menu = new QMenu();
-    m_restoreAction = m_menu->addAction(QStringLiteral("Show vibePlayerQT"));
+    m_restoreAction = m_menu->addAction(tr("Show %1").arg(QApplication::applicationDisplayName()));
     m_quitAction = m_menu->addAction(QStringLiteral("Quit"));
 
     connect(m_restoreAction, &QAction::triggered, this, &TrayController::restoreWindow);
@@ -24,7 +24,7 @@ TrayController::TrayController(QObject* parent)
     });
 
     m_trayIcon.setIcon(QApplication::style()->standardIcon(QStyle::SP_MediaPlay));
-    m_trayIcon.setToolTip(QStringLiteral("vibePlayerQT"));
+    m_trayIcon.setToolTip(QApplication::applicationDisplayName());
     m_trayIcon.setContextMenu(m_menu);
     updateTrayVisibility();
 }

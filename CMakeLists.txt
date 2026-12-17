@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(vibePlayerQT
+project(Vesper
     VERSION 1.0.1
     DESCRIPTION "Cross-platform Qt Quick media center"
     LANGUAGES CXX
@@ -300,6 +300,8 @@ qt_add_executable(vibePlayerQT
 
 include(cmake/Cli.cmake)
 
+set_target_properties(vibePlayerQT PROPERTIES OUTPUT_NAME Vesper)
+
 qt_add_qml_module(vibePlayerQT
     URI VibePlayer
     VERSION 1.0
@@ -340,7 +342,7 @@ endfunction()
 vibe_add_interface_fonts(vibePlayerQT)
 
 set(VIBEPLAYER_APP_ICON_FILES
-        icon/icon_black.png
+        icon/vesper/vesper.png
         icon/glyphs/chart.svg
         icon/glyphs/check.svg
         icon/glyphs/clock.svg
@@ -362,18 +364,26 @@ qt_add_resources(vibePlayerQT "app_icons"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/icon"
     FILES ${VIBEPLAYER_APP_ICON_FILES}
 )
+qt_add_resources(vibePlayerPlayback "playback_icon"
+    PREFIX "/app/icons"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/icon"
+    FILES icon/vesper/vesper.png
+)
 
 if(WIN32)
-    target_sources(vibePlayerQT PRIVATE icon/app_icon.rc)
-    target_include_directories(vibePlayerQT PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/icon")
+    foreach(target IN ITEMS vibePlayerQT vibePlayerPlayback)
+        target_sources(${target} PRIVATE icon/app_icon.rc)
+        target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/icon")
+    endforeach()
 endif()
 
 if(APPLE)
-    set_source_files_properties(icon/app_icon.icns PROPERTIES
+    set_source_files_properties(icon/vesper/app_icon.icns PROPERTIES
         MACOSX_PACKAGE_LOCATION Resources
     )
-    target_sources(vibePlayerQT PRIVATE icon/app_icon.icns)
+    target_sources(vibePlayerQT PRIVATE icon/vesper/app_icon.icns)
     set_target_properties(vibePlayerQT PROPERTIES
+        MACOSX_BUNDLE_BUNDLE_NAME Vesper
         MACOSX_BUNDLE_ICON_FILE app_icon.icns
     )
 endif()
@@ -436,7 +446,7 @@ endif()
 
 include(GNUInstallDirs)
 if(APPLE)
-    set(VIBEPLAYER_LICENSE_DIR vibePlayerQT.app/Contents/Resources/licenses)
+    set(VIBEPLAYER_LICENSE_DIR Vesper.app/Contents/Resources/licenses)
 else()
     set(VIBEPLAYER_LICENSE_DIR licenses)
 endif()
@@ -461,16 +471,16 @@ endif()
 
 if(UNIX AND NOT APPLE)
     configure_file(
-        "${CMAKE_CURRENT_SOURCE_DIR}/packaging/linux/vibePlayerQT.desktop.in"
-        "${CMAKE_CURRENT_BINARY_DIR}/vibePlayerQT.desktop"
+        "${CMAKE_CURRENT_SOURCE_DIR}/packaging/linux/Vesper.desktop.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/Vesper.desktop"
         @ONLY
     )
-    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/vibePlayerQT.desktop"
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/Vesper.desktop"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
     )
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/icon/icon_black.png"
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/icon/vesper/vesper.png"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/1024x1024/apps"
-        RENAME vibePlayerQT.png
+        RENAME Vesper.png
     )
 endif()
 
@@ -484,8 +494,8 @@ if(APPLE)
         set_property(TARGET vibePlayerQT APPEND PROPERTY INSTALL_RPATH "${MPV_ROOT}/lib")
     endif()
     list(APPEND VIBEPLAYER_DEPLOY_OPTIONS DEPLOY_TOOL_OPTIONS
-        "-executable=vibePlayerQT.app/Contents/MacOS/$<TARGET_FILE_NAME:vibePlayerCLI>"
-        "-executable=vibePlayerQT.app/Contents/MacOS/$<TARGET_FILE_NAME:vibePlayerPlayback>")
+        "-executable=Vesper.app/Contents/MacOS/$<TARGET_FILE_NAME:vibePlayerCLI>"
+        "-executable=Vesper.app/Contents/MacOS/$<TARGET_FILE_NAME:vibePlayerPlayback>")
     if(MPV_ROOT)
         list(APPEND VIBEPLAYER_DEPLOY_OPTIONS "-libpath=${MPV_ROOT}/lib")
     endif()

@@ -788,7 +788,7 @@ void MediaServerClientBase::postPlaybackReport(const QString& authScheme,
 QHash<QByteArray, QByteArray> MediaServerClientBase::authHeaders(const QString& scheme, const QString& token)
 {
     QHash<QByteArray, QByteArray> headers;
-    auto auth = QStringLiteral("%1 Client=\"vibePlayerQT\", Device=\"Desktop\", DeviceId=\"vibe-player-qt-desktop\", Version=\"0.1.0\"")
+    auto auth = QStringLiteral("%1 Client=\"Vesper\", Device=\"Desktop\", DeviceId=\"vibe-player-qt-desktop\", Version=\"0.1.0\"")
                     .arg(scheme);
     if (!token.isEmpty()) {
         auth += QStringLiteral(", Token=\"%1\"").arg(token);

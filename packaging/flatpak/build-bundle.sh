@@ -34,7 +34,7 @@ for command_name in convert flatpak identify ostree; do
 done
 
 work_parent="${RUNNER_TEMP:-/tmp}"
-work_dir="$(mktemp -d "$work_parent/vibePlayerQT-flatpak.XXXXXX")"
+work_dir="$(mktemp -d "$work_parent/Vesper-flatpak.XXXXXX")"
 trap 'rm -rf "$work_dir"' EXIT
 
 build_dir="$work_dir/build"
@@ -49,18 +49,18 @@ flatpak build-init \
   org.freedesktop.Platform \
   "$runtime_version"
 cp -a "$package_dir/." "$build_dir/files/"
-rm -f "$build_dir/files/vibePlayerQT.sh"
+rm -f "$build_dir/files/Vesper.sh"
 
 desktop_dir="$build_dir/files/share/applications"
 source_icon_dir="$build_dir/files/share/icons/hicolor/1024x1024/apps"
 flatpak_icon_dir="$build_dir/files/share/icons/hicolor/512x512/apps"
 desktop_file="$desktop_dir/$app_id.desktop"
-source_icon="$source_icon_dir/vibePlayerQT.png"
+source_icon="$source_icon_dir/Vesper.png"
 icon_file="$flatpak_icon_dir/$app_id.png"
 
-mv "$desktop_dir/vibePlayerQT.desktop" "$desktop_file"
+mv "$desktop_dir/Vesper.desktop" "$desktop_file"
 sed -i \
-  -e 's/^Exec=.*/Exec=vibePlayerQT/' \
+  -e 's/^Exec=.*/Exec=Vesper/' \
   -e "s/^Icon=.*/Icon=$app_id/" \
   "$desktop_file"
 mkdir -p "$flatpak_icon_dir"
@@ -70,7 +70,7 @@ rm -f "$source_icon"
 
 flatpak build-finish \
   --no-inherit-permissions \
-  --command=vibePlayerQT \
+  --command=Vesper \
   --share=network \
   --share=ipc \
   --socket=x11 \

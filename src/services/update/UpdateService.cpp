@@ -270,7 +270,7 @@ void UpdateService::check(UpdateChannel channel, const SemVersion& currentVersio
 {
     if (m_checkReply) m_checkReply->abort();
     QNetworkRequest request(releasesUrl);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("vibePlayerQT-update-checker"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Vesper-update-checker"));
     request.setRawHeader("Accept", "application/vnd.github+json");
     request.setRawHeader("X-GitHub-Api-Version", "2022-11-28");
     if (!etag.isEmpty()) request.setRawHeader("If-None-Match", etag);
@@ -299,7 +299,7 @@ void UpdateService::download(const UpdateAsset& asset)
         emit downloadFailed(QStringLiteral("Missing or invalid SHA-256 sidecar"));
         return;
     }
-    const auto directory = QStandardPaths::writableLocation(QStandardPaths::TempLocation) + QStringLiteral("/vibePlayerQT-updates");
+    const auto directory = QStandardPaths::writableLocation(QStandardPaths::TempLocation) + QStringLiteral("/Vesper-updates");
     QDir().mkpath(directory);
     m_downloadPath = directory + QLatin1Char('/') + QFileInfo(asset.name).fileName() + QStringLiteral(".part");
     m_downloadAsset = asset;
@@ -309,7 +309,7 @@ void UpdateService::download(const UpdateAsset& asset)
         return;
     }
     QNetworkRequest request(asset.downloadUrl);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("vibePlayerQT-update-downloader"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Vesper-update-downloader"));
     request.setRawHeader("Accept", "application/octet-stream");
     m_downloadReply = m_manager.get(request);
     emit downloadStateChanged(true);
@@ -337,7 +337,7 @@ void UpdateService::download(const UpdateAsset& asset)
 void UpdateService::downloadChecksum(const UpdateAsset& asset, const QString& packagePath)
 {
     QNetworkRequest request(asset.checksumUrl);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("vibePlayerQT-update-downloader"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Vesper-update-downloader"));
     m_checksumReply = m_manager.get(request);
     connect(m_checksumReply, &QNetworkReply::finished, this, [this, packagePath]() {
         if (!m_checksumReply) return;

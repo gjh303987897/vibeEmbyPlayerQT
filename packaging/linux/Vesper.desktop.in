@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=vibePlayerQT
+Name=Vesper
 Comment=Cross-platform Qt Quick media center
-Exec=vibePlayerQT
-Icon=vibePlayerQT
+Exec=Vesper
+Icon=Vesper
 Terminal=false
 Categories=AudioVideo;Player;Video;

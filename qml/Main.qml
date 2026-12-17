@@ -12,7 +12,7 @@ ApplicationWindow {
     minimumWidth: 980
     minimumHeight: 640
     visible: false
-    title: qsTr("vibePlayerQT")
+    title: t("app.title")
     color: theme.bg
     font: appViewModel.interfaceFont
     flags: Qt.Window | (Qt.platform.os === "windows" ? Qt.FramelessWindowHint : 0)
@@ -676,10 +676,6 @@ ApplicationWindow {
             passwordDialog.username = username
             passwordDialog.password = ""
             passwordDialog.open()
-        }
-
-        function onTranslationsChanged() {
-            root.title = t("app.title")
         }
 
         function onEffectiveThemeChanged() {
@@ -20347,7 +20343,7 @@ ApplicationWindow {
                     ModernTextField {
                         Layout.preferredWidth: 420
                         text: appViewModel.tsslBackupWebDavPath
-                        placeholderText: "vibePlayerQT/tssl"
+                        placeholderText: "Vesper/tssl"
                         onTextChanged: appViewModel.tsslBackupWebDavPath = text
                     }
                 }
@@ -20390,7 +20386,7 @@ ApplicationWindow {
                     ModernTextField {
                         Layout.preferredWidth: 420
                         text: appViewModel.tsslBackupS3Prefix
-                        placeholderText: "vibePlayerQT/tssl"
+                        placeholderText: "Vesper/tssl"
                         onTextChanged: appViewModel.tsslBackupS3Prefix = text
                     }
                 }

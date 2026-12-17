@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($Executable)) {
-    $Executable = Join-Path $PSScriptRoot '..\build-clang\vibePlayerQT.exe'
+    $Executable = Join-Path $PSScriptRoot '..\build-clang\Vesper.exe'
 }
 $appPath = (Get-Item -LiteralPath $Executable -ErrorAction Stop).FullName
 if ([IO.Path]::GetExtension($appPath) -ne '.exe') {

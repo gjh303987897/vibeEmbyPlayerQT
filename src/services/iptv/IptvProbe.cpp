@@ -146,7 +146,7 @@ void IptvProbe::fetch(const QUrl& url, FetchKind kind, qint64 offset, qint64 len
         length > 0 ? length : sampleBytes});
     m_payload.clear();
     QNetworkRequest request(url);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("vibePlayerQT IPTV probe"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Vesper IPTV probe"));
     if (range) request.setRawHeader("Range", "bytes=" + QByteArray::number(offset) + "-" + QByteArray::number(offset + cap - 1));
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     request.setMaximumRedirectsAllowed(4);

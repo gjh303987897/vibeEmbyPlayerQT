@@ -409,7 +409,7 @@ void WebDavClient::configureRequest(QNetworkRequest& request,
                                     const ServerConfig& server,
                                     const QString& password) const
 {
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("vibePlayerQT/0.1"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Vesper/0.1"));
     if (!server.username.isEmpty() && !password.isEmpty()) {
         const auto credentials = server.username.toUtf8() + QByteArrayLiteral(":") + password.toUtf8();
         request.setRawHeader("Authorization", QByteArrayLiteral("Basic ") + credentials.toBase64());
