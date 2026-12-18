@@ -90,11 +90,14 @@ Embedded audio covers use `mpv_command_async` and `MPV_EVENT_COMMAND_REPLY` with
 unique request ID. Event results are borrowed until the next event read; image
 pixels are copied before that read and the borrowed node is never freed by the
 application. Changing media aborts outstanding capture, invalidates retry timers
-and discards stale replies. The requested `rgba` format is supported by mpv.
+and discards stale replies. The player requests `screenshot-raw video` and
+converts BGR0 pixels to RGB32.
 `EncryptedHlsPlaybackProxyTest` verifies a 0.35-second resume and an embedded MP3
-cover with `initializeHeadless(true)`/`vo=null` against the installed Windows DLL;
-the MP3 fixture has no adjacent image when playback begins. This does not validate
-every other platform/audio driver or measure 4K playback performance.
+cover with `initializeHeadless(true)` and `vo=null`. The MP3 fixture has no adjacent
+image when playback begins. With FFmpeg available,
+`AppViewModelStateTest::webDavAudioShowsEmbeddedArtworkAndWindowControls` streams a
+silent FLAC from a local WebDAV fixture, checks its tags and window controls, and
+samples rendered cover pixels before and after switching to the mini player.
 
 References: [mpv commands](https://mpv.io/manual/stable/#command-interface-screenshot-raw),
 [libmpv asynchronous API](https://github.com/mpv-player/mpv/blob/master/include/mpv/client.h),

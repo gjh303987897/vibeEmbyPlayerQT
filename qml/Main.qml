@@ -77,6 +77,8 @@ ApplicationWindow {
     property bool windowControlsRevealed: false
     readonly property bool windowControlsAvailable: root.usesCustomTitleBar
         && root.visibility !== Window.FullScreen
+    readonly property bool audioPlayerVisible: appViewModel.currentView === "player"
+        && appViewModel.webDavAudioPlaybackActive
     readonly property bool embyWindowControlsHoverMode: root.windowControlsAvailable
         && appViewModel.serviceType === "Emby"
         && (appViewModel.currentView === "home"
@@ -85,7 +87,7 @@ ApplicationWindow {
             || appViewModel.currentView === "details")
     readonly property bool windowControlsShouldShow: root.windowControlsAvailable
         && (root.embyWindowControlsHoverMode
-            ? root.windowControlsRevealed : windowHeader.applicationToolbarVisible)
+            ? root.windowControlsRevealed : (windowHeader.applicationToolbarVisible || root.audioPlayerVisible))
 
     onEmbyWindowControlsHoverModeChanged: {
         windowControlsRevealTimer.stop()
@@ -2941,7 +2943,8 @@ ApplicationWindow {
             && appViewModel.currentView !== "player"
             && appViewModel.currentView !== "details"
             && !root.immersiveMediaHome
-        height: applicationToolbarVisible ? 64 : 0
+        readonly property int toolbarHeight: 64
+        height: applicationToolbarVisible ? toolbarHeight : 0
 
         // The three header groups (page actions, section chip, caption buttons) share one capsule
         // treatment so they read as a family now that the header itself is flush with the page.
@@ -2957,7 +2960,7 @@ ApplicationWindow {
             id: applicationToolbar
             y: 0
             width: parent.width
-            height: windowHeader.applicationToolbarVisible ? 64 : 0
+            height: windowHeader.height
             visible: windowHeader.applicationToolbarVisible
             enabled: visible
             // Same color as the page below (`theme.bg`, which is also the window color) and no
@@ -3738,12 +3741,11 @@ ApplicationWindow {
 
     Rectangle {
         id: windowControlsPanel
-        visible: root.usesCustomTitleBar
-            && (root.embyWindowControlsHoverMode || windowHeader.applicationToolbarVisible)
+        visible: root.embyWindowControlsHoverMode || root.windowControlsShouldShow
         x: parent.width - width - 16
         y: root.embyWindowControlsHoverMode
             ? (root.windowControlsShouldShow ? 12 : -60)
-            : (windowHeader.height - height) / 2
+            : (windowHeader.toolbarHeight - height) / 2
         width: root.embyWindowControlsHoverMode ? 164 : windowButtonRow.width + windowHeader.platePadding * 2
         height: root.embyWindowControlsHoverMode ? 48 : 38 + windowHeader.platePadding * 2
         radius: windowHeader.plateRadius
@@ -6602,39 +6604,6 @@ ApplicationWindow {
         }
     }
 
-    component RoundedCoverImage: Item {
-        id: roundedCoverImage
-        property url source
-        property real cornerRadius: 0
-        readonly property int status: coverImage.status
-
-        Image {
-            id: coverImage
-            anchors.fill: parent
-            source: roundedCoverImage.source
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            cache: true
-            smooth: true
-            visible: false
-        }
-
-        Rectangle {
-            id: coverMask
-            anchors.fill: parent
-            radius: roundedCoverImage.cornerRadius
-            visible: false
-        }
-
-        MultiEffect {
-            anchors.fill: parent
-            source: coverImage
-            maskEnabled: true
-            maskSource: coverMask
-            autoPaddingEnabled: false
-        }
-    }
-
     component AudioTransportButton: Button {
         id: transportButton
         property string iconKind: "play"
@@ -6970,13 +6939,15 @@ ApplicationWindow {
                 border.color: root.withAlpha(theme.primary, 0.52)
                 clip: true
 
-                RoundedCoverImage {
+                PosterImage {
                     id: miniPlayerCoverImage
+                    objectName: "miniPlayerCoverImage"
                     anchors.fill: parent
                     anchors.margins: 1
-                    source: miniPlayer.playerPage ? miniPlayer.playerPage.audioCoverUrl : ""
-                    cornerRadius: 8
-                    visible: status === Image.Ready
+                    imageUrl: miniPlayer.playerPage ? miniPlayer.playerPage.audioCoverUrl.toString() : ""
+                    radius: 8
+                    hasOverlayBorder: true
+                    visible: imageStatus === Image.Ready
                 }
 
                 Label {
@@ -6985,7 +6956,7 @@ ApplicationWindow {
                     color: theme.primary
                     font.pixelSize: 29
                     font.bold: true
-                    visible: miniPlayerCoverImage.status !== Image.Ready
+                    visible: !miniPlayerCoverImage.visible
                 }
             }
 
@@ -7840,7 +7811,7 @@ ApplicationWindow {
 
         MultiEffect {
             anchors.fill: parent
-            // Keep the mask edge beneath the antialiased episode border.
+            // Keep the mask edge beneath the antialiased outer border.
             anchors.margins: posterFrame.hasOverlayBorder ? 0.5 : 0
             visible: posterFrame.useMask
             source: posterImage
@@ -12915,7 +12886,7 @@ ApplicationWindow {
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
-                height: 64
+                height: windowHeader.toolbarHeight
                 z: 3
 
                 DragHandler {
@@ -13081,20 +13052,22 @@ ApplicationWindow {
                             border.width: 1
                             clip: true
 
-                            RoundedCoverImage {
+                            PosterImage {
                                 id: audioCoverImage
+                                objectName: "audioCoverImage"
                                 anchors.fill: parent
                                 anchors.margins: 1
-                                source: playerPage.audioCoverUrl
-                                cornerRadius: 13
-                                visible: status === Image.Ready
+                                imageUrl: playerPage.audioCoverUrl.toString()
+                                radius: 13
+                                hasOverlayBorder: true
+                                visible: imageStatus === Image.Ready
                             }
 
                             Column {
                                 anchors.centerIn: parent
                                 width: parent.width - 32
                                 spacing: 10
-                                visible: audioCoverImage.status !== Image.Ready
+                                visible: !audioCoverImage.visible
 
                                 Label {
                                     anchors.horizontalCenter: parent.horizontalCenter

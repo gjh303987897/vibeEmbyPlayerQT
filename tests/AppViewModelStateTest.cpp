@@ -161,6 +161,7 @@ public:
     int lists {0};
     int uploads {0};
     bool allowUploads {false};
+    QByteArray audio;
     DirectoryEndpoint()
     {
         connect(this, &QTcpServer::newConnection, this, [this]() {
@@ -178,9 +179,16 @@ public:
                     socket->setProperty("handled", true);
                     if (bytes.startsWith("PROPFIND")) {
                         ++lists;
-                        const QByteArray body = "<d:multistatus xmlns:d=\"DAV:\"/>";
+                        const QByteArray body = audio.isEmpty() ? QByteArray("<d:multistatus xmlns:d=\"DAV:\"/>")
+                            : QByteArray(R"(<d:multistatus xmlns:d="DAV:"><d:response><d:href>/track.flac</d:href>
+                                <d:propstat><d:prop><d:resourcetype/><d:getcontenttype>audio/flac</d:getcontenttype>
+                                </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>)");
                         socket->write("HTTP/1.1 207 Multi-Status\r\nContent-Length: " + QByteArray::number(body.size()) +
                                       "\r\nConnection: close\r\n\r\n" + body);
+                        socket->disconnectFromHost();
+                    } else if (bytes.startsWith("GET /track.flac ")) {
+                        socket->write("HTTP/1.1 200 OK\r\nContent-Type: audio/flac\r\nContent-Length: "
+                                      + QByteArray::number(audio.size()) + "\r\nConnection: close\r\n\r\n" + audio);
                         socket->disconnectFromHost();
                     } else if (bytes.startsWith("PUT")) {
                         auto* timer = new QTimer(socket);
@@ -1981,6 +1989,81 @@ private slots:
 #else
         QSKIP("Windows native IPTV and file picker integration");
 #endif
+    }
+    void webDavAudioShowsEmbeddedArtworkAndWindowControls()
+    {
+        const auto ffmpeg = QStandardPaths::findExecutable("ffmpeg");
+        if (ffmpeg.isEmpty()) QSKIP("FFmpeg is required for the embedded FLAC artwork fixture");
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        QProcess encoder;
+        encoder.setWorkingDirectory(temporary.path());
+        encoder.start(ffmpeg, {"-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=d=30",
+                               "-f", "lavfi", "-i", "color=red:s=64x64:r=1:d=1", "-map", "0:a", "-map", "1:v",
+                               "-c:a", "flac", "-c:v", "png", "-disposition:v", "attached_pic",
+                               "-metadata", "title=Song", "-metadata", "ALBUM ARTIST=Artist", "-metadata", "album=Album",
+                               "-metadata", "date=2008", "-metadata", "track=9", "track.flac"});
+        QVERIFY(encoder.waitForFinished(10000));
+        QVERIFY2(encoder.exitCode() == 0, encoder.readAllStandardError().constData());
+        DirectoryEndpoint endpoint;
+        QFile track(temporary.filePath("track.flac"));
+        QVERIFY(track.open(QIODevice::ReadOnly));
+        endpoint.audio = track.readAll();
+        QVERIFY(endpoint.listen(QHostAddress::LocalHost, 0));
+        auto service = card("audio-test");
+        service.server.baseUrl = QString("http://127.0.0.1:%1/").arg(endpoint.serverPort());
+        AppViewModel vm(nullptr, temporary.filePath("cards.db"));
+        vm.setAutomaticUpdateCheck(false);
+        TrayController tray;
+        WindowAppearanceController appearance;
+        ThemeSnapshotController snapshot;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("appViewModel", &vm);
+        engine.rootContext()->setContextProperty("trayController", &tray);
+        engine.rootContext()->setContextProperty("windowAppearanceController", &appearance);
+        engine.rootContext()->setContextProperty("themeSnapshotController", &snapshot);
+        engine.loadFromModule(QStringLiteral("VibePlayerTest"), QStringLiteral("Main"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        QVERIFY(window);
+        vm.services()->setCards({service});
+        vm.editServiceCard(0);
+        vm.loginSelectedService("fake-password");
+        QTRY_VERIFY(vm.currentView() == "webdav" && !vm.loading());
+        vm.setWebDavDisplayMode("audio");
+        QTRY_COMPARE(vm.currentView(), QString("player"));
+        auto* player = window->findChild<MpvVideoItem*>();
+        QVERIFY(player);
+        QTRY_COMPARE(player->audioTitle(), QString("Song"));
+        QCOMPARE(player->audioArtist(), QString("Artist"));
+        QCOMPARE(player->audioAlbum(), QString("Album"));
+        QCOMPARE(player->audioDate(), QString("2008"));
+        QCOMPARE(player->audioTrack(), QString("9"));
+        QTRY_VERIFY(!player->audioCoverUrl().isEmpty());
+        const auto cover = player->audioCoverUrl();
+        QQmlExpression controls(qmlContext(window), window, "windowControlsPanel");
+        auto* panel = controls.evaluate().value<QQuickItem*>();
+        QVERIFY(panel);
+        QCOMPARE(panel->isVisible(), window->property("usesCustomTitleBar").toBool());
+        if (panel->isVisible()) QTRY_VERIFY(panel->y() >= 0 && panel->y() + panel->height() <= 64);
+
+        // An image can report Ready while its mask still produces a blank rectangle.
+        const auto showsRedCover = [window](const char* name) {
+            auto* item = window->findChild<QQuickItem*>(name);
+            if (!item || !item->isVisible()) return false;
+            const auto frame = window->grabWindow();
+            const auto center = (item->mapToScene(item->boundingRect().center()) * frame.devicePixelRatio()).toPoint();
+            if (!frame.rect().contains(center)) return false;
+            const auto color = frame.pixelColor(center);
+            return color.red() > 200 && color.green() < 50 && color.blue() < 50;
+        };
+        QTRY_VERIFY(showsRedCover("audioCoverImage"));
+        vm.minimizeWebDavAudioPlayer();
+        QTRY_VERIFY(showsRedCover("miniPlayerCoverImage"));
+        vm.restoreWebDavAudioPlayer();
+        QTRY_VERIFY(showsRedCover("audioCoverImage"));
+        QCOMPARE(player->audioCoverUrl(), cover);
+        vm.setWebDavDisplayMode("default");
     }
     void uploadsCoalesceDirectoryRefreshAndDiscardNavigation_data()
     {

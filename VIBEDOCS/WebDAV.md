@@ -135,11 +135,12 @@ WebDAV 文件页提供三种显示模式（切换按钮复用 `OptionSegmentedCo
 - 音频加载、缓冲和定位状态显示在暂停/播放主按钮内部，不复用视频播放的全屏加载提示。`PlayerController` 在 `MPV_EVENT_START_FILE` 到 `MPV_EVENT_FILE_LOADED` / `MPV_EVENT_PLAYBACK_RESTART` 之间保持加载状态；`loadfile replace` 结束旧曲目的 `STOP` 事件不会提前清除新曲目的加载指示。
 - QML 音乐播放器只展示当前曲目、进度、暂停、上一首、下一首、音量、循环模式和播放队列，并把用户操作转发给 C++ ViewModel，不在 QML 中计算或维护队列。传输控制与循环模式使用固定尺寸的本地绘制图标，避免平台字体差异改变图标外观。
 - 音频播放器左上角返回和 Esc 只返回 WebDAV 文件页，不停止播放。播放器缩为右下角可拖动展板，并继续复用原 `MpvVideoItem` 的暂停、加载、进度和曲目状态；点击展板主体恢复完整播放器，展板上的退出按钮才会清空播放 URL、撤销代理流并停止音频。
-- 完整播放器和迷你播放器通过 `PlayerController` 读取 libmpv 的 `metadata` 属性，显示音频内嵌的标题、艺术家、专辑、流派、日期和音轨编号；缺少标题或艺术家时分别回退到 WebDAV 文件名和当前服务器名。切歌发起时会先清空上一首的元数据，避免加载阶段串歌。
+- Windows 非全屏音乐页在右上角复用主窗口的最小化、最大化或还原、关闭按钮，与左侧返回按钮共用同一栏高度。缩到迷你播放器后由当前页面控制标题栏。macOS 和 Linux 沿用原生窗口控件。
+- 完整播放器和迷你播放器共用 `PlayerController` 从 libmpv 的 `metadata` 读取的曲目信息。标题缺失时显示文件名。艺术家优先使用 `artist`，其次依次读取 `album_artist`、`albumartist`、`album artist`、`performer`，不区分大小写。完整播放器还显示专辑、流派、日期和音轨编号。切歌时先清空上一首的元数据。
 - `PlayerController` 根据 libmpv `track-list/N/albumart` 识别音频内嵌封面，并通过客户端 API 的 `screenshot-raw video` 读取 BGR0 封面帧并转换为 RGB32。图片缩放后只写入播放器生命周期内的临时目录，不额外向 WebDAV 发起图片请求；切歌或停止时立即清除旧封面。
 - 完整音频页将标题、艺术家、专辑等元数据排列在封面左侧，封面右侧展示；迷你播放器也会用同一封面替换默认音符图标。没有封面或封面尚未加载完成时继续显示原有占位样式。
 - 内嵌封面由 `PlayerController` 在 headless 音频模式下通过 `screenshot-raw` 截取图片轨道帧提取：抓取失败时先以 140ms 间隔快试 3 次，随后降频为 600ms 继续重试直到首帧真正可解码（总预算 18 次）；仅靠事件驱动的抓取点（video-reconfig / playback-restart）可能全部早于专辑封面轨道在 `track-list` 中标记，因此轨道挂载时还会直接补发一次抓取；此前“短突发失败即永久放弃”的策略会在 WebDAV 慢响应下随机导致封面不显示。
-- 两种播放器中的封面容器都锁定最小、建议和最大布局尺寸。隐藏的 `Image` 只提供原始宽高，`Canvas` 通过 `loadImage` 单独加载 URL，按 `PreserveAspectCrop` 等价规则计算取景区域并只在圆角路径内绘制，确保图片可见且不会穿过圆角边界。
+- 两种播放器复用 `PosterImage` 显示同一张本地临时封面。硬件渲染时，圆角矩形通过 `layer.enabled` 为 `MultiEffect` 提供遮罩纹理。Qt Quick 软件渲染时使用 `Canvas` 裁剪。两条路径均按比例居中裁切，并保留外框和无封面时的音符占位。
 - 迷你播放器的进度条使用带内边距的圆角轨道，不再贴住组件底边，因此拖动展板或不同缩放比例下都不会越过外层圆角。
 - 迷你播放器必须作为页面根容器（`mainPageRoot`）的直接子项而不是 `ColumnLayout` 子项
   实例化：它是 `z: 200` 的悬浮覆盖层，若处于布局行中，缩小可见后会在页面栈下方占用

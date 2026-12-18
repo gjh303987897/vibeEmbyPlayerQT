@@ -1711,6 +1711,7 @@ void PlayerController::updateAudioMetadata(const mpv_node& root)
                      firstValue({ QStringLiteral("artist"),
                                   QStringLiteral("album_artist"),
                                   QStringLiteral("albumartist"),
+                                  QStringLiteral("album artist"),
                                   QStringLiteral("performer") }),
                      firstValue({ QStringLiteral("album") }),
                      firstValue({ QStringLiteral("genre") }),
