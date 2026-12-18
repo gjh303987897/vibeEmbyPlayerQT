@@ -4,7 +4,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-Vesper is a cross-platform desktop media center built with Qt Quick, C++23 and libmpv. It brings Emby, Jellyfin, WebDAV and IPTV together in a native desktop player.
+Vesper is a cross-platform desktop media center built with Qt Quick, C++23 and libmpv. It brings Emby, Jellyfin, Navidrome, WebDAV and IPTV together in a native desktop player.
 
 ## Launch Vesper
 
@@ -64,6 +64,7 @@ The tutorial below is written in Chinese and includes PowerShell, CMD and GitHub
 | --- | --- |
 | Emby | Login, libraries, item browsing, continue watching, details, playback URL creation and playback reporting are implemented. |
 | Jellyfin | Login, libraries, item browsing, continue watching, details, playback URL creation and playback reporting are implemented. |
+| [Navidrome](VIBEDOCS/Navidrome.md) | Desktop music library with albums, artists, playlists, song favorites, search, original-quality streaming and a mini player. |
 | WebDAV | PROPFIND browsing, MKCOL, GET/PUT transfers, transfer list, storage warning and video playback are implemented. |
 | IPTV | Local M3U/M3U8 import, channel list, groups, search and playback are implemented. |
 | Link playback | HTTP/HTTPS direct-media and HLS playback, dated history, individual deletion and traffic statistics are implemented. |
@@ -93,7 +94,7 @@ src/
   models/       shared domain models
   network/      QNetworkAccessManager wrapper
   player/       libmpv integration and QML video item
-  services/     Emby, Jellyfin, WebDAV, IPTV and credentials
+  services/     Emby, Jellyfin, Navidrome, WebDAV, IPTV and credentials
   settings/     application settings
   utils/        logging and JSON helpers
   viewmodels/   QML-facing application state and list models

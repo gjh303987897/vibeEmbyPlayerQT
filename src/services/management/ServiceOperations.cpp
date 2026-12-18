@@ -37,13 +37,15 @@ std::expected<void, QString> validate(const ServerConfig& server)
         return {};
     }
     if (server.serviceType != ServiceType::Emby && server.serviceType != ServiceType::Jellyfin &&
-        server.serviceType != ServiceType::WebDAV)
+        server.serviceType != ServiceType::WebDAV && server.serviceType != ServiceType::Navidrome)
         return std::unexpected(QStringLiteral("Unsupported service type"));
     const QUrl url(server.baseUrl);
     if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty() ||
         (url.scheme() != QStringLiteral("http") && url.scheme() != QStringLiteral("https")) ||
         url.hasFragment())
         return std::unexpected(QStringLiteral("Enter an HTTP(S) service URL without embedded credentials or fragment"));
+    if (server.serviceType == ServiceType::Navidrome && url.hasQuery())
+        return std::unexpected(QStringLiteral("Enter the Navidrome server base URL without query parameters"));
     if (server.username.trimmed().isEmpty()) return std::unexpected(QStringLiteral("Username is required"));
     return {};
 }

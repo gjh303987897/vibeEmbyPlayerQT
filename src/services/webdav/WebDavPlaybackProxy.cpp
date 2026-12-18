@@ -74,7 +74,8 @@ QUrl WebDavPlaybackProxy::streamUrlFor(const ServerConfig& server, const QString
 {
     ensureListening();
     if (!m_server.isListening()) {
-        return remoteUrl;
+        // Never hand a signed Subsonic URL to the player, even on bind failure.
+        return server.serviceType == ServiceType::Navidrome ? QUrl{} : remoteUrl;
     }
 
     const auto streamId = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -189,14 +190,16 @@ void WebDavPlaybackProxy::proxyRemoteRequest(QTcpSocket* socket,
     }
 
     QNetworkReply* reply = method == "HEAD" ? m_manager.head(request) : m_manager.get(request);
-    reply->setProperty("webdavUsername", stream.server.username);
-    reply->setProperty("webdavPassword", stream.password);
+    if (stream.server.serviceType != ServiceType::Navidrome) {
+        reply->setProperty("webdavUsername", stream.server.username);
+        reply->setProperty("webdavPassword", stream.password);
+    }
     wireReply(reply, stream.server);
     const auto server = stream.server;
 
     const QPointer<QTcpSocket> guardedSocket(socket);
     auto headersSent = std::make_shared<bool>(false);
-    auto sendHeaders = [this, socket = guardedSocket, reply, headersSent]() {
+    auto sendHeaders = [this, socket = guardedSocket, reply, headersSent, type = server.serviceType]() {
         if (!socket || *headersSent || socket->state() == QAbstractSocket::UnconnectedState) {
             return;
         }
@@ -209,6 +212,8 @@ void WebDavPlaybackProxy::proxyRemoteRequest(QTcpSocket* socket,
         const auto headers = reply->rawHeaderPairs();
         for (const auto& header : headers) {
             const auto lower = header.first.toLower();
+            if (type == ServiceType::Navidrome && lower != "content-type" && lower != "content-length"
+                && lower != "accept-ranges" && lower != "content-range") continue;
             if (lower == "connection" || lower == "transfer-encoding" || lower == "www-authenticate") {
                 continue;
             }

@@ -533,6 +533,8 @@ ApplicationWindow {
             return Qt.rgba(0.322, 0.710, 0.294, 1.0)
         case "jellyfin":
             return Qt.rgba(0.608, 0.427, 1.0, 1.0)
+        case "navidrome":
+            return darkTheme ? "#FF526F" : "#DB2650"
         case "webdav":
             return Qt.rgba(0.184, 0.561, 1.0, 1.0)
         case "iptv":
@@ -1334,7 +1336,7 @@ ApplicationWindow {
         // outgoing form's type and starts the slide; the state is committed when
         // the animation actually finishes, so the forms never get rebound
         // mid-flight.
-        readonly property var typeOrder: ["Emby", "Jellyfin", "IPTV", "WebDAV"]
+        readonly property var typeOrder: ["Emby", "Jellyfin", "Navidrome", "IPTV", "WebDAV"]
         // Type the incoming form is showing right now.
         property string displayedType: appViewModel.serviceType
         // Type frozen on the form that is sliding out; empty while idle.
@@ -1463,7 +1465,7 @@ ApplicationWindow {
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 anchors.leftMargin: 22
-                text: t("dialog.serviceTitle")
+                text: t("dialog.serviceTitle") + "  ·  " + serviceDialog.displayedType
                 color: serviceDialog.dialogText
                 font.pixelSize: 18
                 font.bold: true
@@ -1513,7 +1515,7 @@ ApplicationWindow {
                         Accessible.name: modelData
                         ToolTip.visible: hovered
                         ToolTip.text: modelData
-                        ToolTip.delay: 500
+                        ToolTip.delay: 250
                         onClicked: serviceDialog.switchServiceType(modelData)
 
                         contentItem: Item {
@@ -3123,6 +3125,7 @@ ApplicationWindow {
                         : appViewModel.currentView === "local" ? (appViewModel.localMediaDirectoryOpen ? appViewModel.localMediaCurrentPath : t("local.subtitle"))
                         : appViewModel.currentView === "link" ? t("link.subtitle")
                         : appViewModel.currentView === "iptv" ? appViewModel.currentUser
+                        : appViewModel.currentView === "navidrome" ? "Navidrome  ·  " + appViewModel.currentUser
                         : appViewModel.loggedIn ? appViewModel.currentUser
                         : t("nav.chooseSource")
                     elide: Text.ElideRight
@@ -4461,6 +4464,7 @@ ApplicationWindow {
                     : appViewModel.currentView === "globalHistory" ? 13
                     : appViewModel.currentView === "m3u8sManager" ? 14
                     : appViewModel.currentView === "encryptedHlsRestore" ? 16
+                    : appViewModel.currentView === "navidrome" ? 17
                     : 15
 
                 transform: [
@@ -5908,6 +5912,11 @@ ApplicationWindow {
                 SettingsPage {}
 
                 EncryptedHlsRestorePage {}
+
+                Loader {
+                    active: appViewModel.navidrome.active
+                    sourceComponent: NavidromePage {}
+                }
             }
         }
 
@@ -6851,6 +6860,512 @@ ApplicationWindow {
         }
     }
 
+    // The service owns the transfer and file lifetime. QML only sees local files.
+    component MusicArtwork: QtObject {
+        id: art
+        property string coverId
+        property string localUrl: ""
+        onCoverIdChanged: localUrl = appViewModel.navidrome.artwork(coverId)
+        property Connections listener: Connections {
+            target: appViewModel.navidrome
+            function onArtworkReady(id, url) {
+                if (id === art.coverId) art.localUrl = url
+            }
+        }
+    }
+
+    component MusicCover: Rectangle {
+        id: sleeve
+        property string coverId
+        property bool portrait: false
+        readonly property string localUrl: artFile.localUrl
+        radius: portrait ? width / 2 : Math.min(12, width / 6)
+        color: theme.elevated
+        MusicArtwork { id: artFile; coverId: sleeve.coverId }
+        PosterImage {
+            anchors.fill: parent
+            radius: sleeve.radius
+            imageUrl: sleeve.localUrl
+            hasOverlayBorder: true
+            fallbackText: "\u266B"
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: sleeve.radius
+            color: "transparent"
+            border.color: root.withAlpha(theme.text, 0.09)
+        }
+    }
+
+    component MusicNavIcon: Canvas {
+        property string kind
+        property color ink
+        onInkChanged: requestPaint()
+        onKindChanged: requestPaint()
+        antialiasing: true
+        onPaint: {
+            const c = getContext("2d")
+            c.reset()
+            c.scale(width / 24, height / 24)
+            c.lineWidth = 1.8
+            c.lineJoin = "round"
+            c.lineCap = "round"
+            c.strokeStyle = ink
+            c.fillStyle = ink
+            c.beginPath()
+            if (kind === "newest") {
+                c.moveTo(3, 14); c.lineTo(3, 12); c.arc(12, 12, 9, Math.PI, Math.PI * 2)
+                c.lineTo(21, 14); c.stroke()
+                c.beginPath(); c.roundedRect(3, 12, 5, 8, 2, 2); c.roundedRect(16, 12, 5, 8, 2, 2)
+            } else if (kind === "albums") {
+                c.roundedRect(2, 2, 8, 8, 2, 2); c.roundedRect(14, 2, 8, 8, 2, 2)
+                c.roundedRect(2, 14, 8, 8, 2, 2); c.roundedRect(14, 14, 8, 8, 2, 2)
+            } else if (kind === "artists") {
+                c.arc(12, 7, 4, 0, 2 * Math.PI)
+                c.moveTo(4, 21); c.bezierCurveTo(4, 11, 20, 11, 20, 21); c.closePath()
+            } else if (kind === "playlists") {
+                c.moveTo(3, 5); c.lineTo(18, 5); c.moveTo(3, 10); c.lineTo(11, 10)
+                c.moveTo(3, 15); c.lineTo(9, 15); c.moveTo(18, 18); c.lineTo(18, 9); c.lineTo(22, 10)
+                c.moveTo(18, 18); c.arc(15, 18, 3, 0, 2 * Math.PI)
+            } else if (kind === "frequent") {
+                for (let i = 0; i < 5; i++) {
+                    const h = [3, 6, 10, 5, 2][i]
+                    c.moveTo(3 + 4.5 * i, 12 - h); c.lineTo(3 + 4.5 * i, 12 + h)
+                }
+            } else if (kind === "search") {
+                c.arc(10, 10, 7, 0, Math.PI * 2); c.moveTo(15, 15); c.lineTo(21, 21)
+            } else {
+                c.moveTo(12, 21); c.bezierCurveTo(-9, 8, 7, -2, 12, 7)
+                c.bezierCurveTo(17, -2, 33, 8, 12, 21)
+                if (kind === "filled") c.fill()
+            }
+            c.stroke()
+        }
+    }
+
+    component NavidromePage: RowLayout {
+        id: music
+        objectName: "navidromePage"
+        readonly property var library: appViewModel.navidrome
+        readonly property var page: library.page
+        readonly property string section: page.section || "newest"
+        readonly property var tiles: page.tiles || []
+        readonly property var songs: page.songs || []
+        readonly property bool featured: section === "newest" && page.number === 1 && tiles.length > 0
+        readonly property var hero: featured ? tiles[0] : page.detail || ({})
+        readonly property int tileStart: featured && tiles.length > 1 ? 1 : 0
+        readonly property color accent: root.serviceAccentColor("Navidrome")
+        readonly property bool compact: width < 820
+        spacing: compact ? 16 : 28
+
+        Connections {
+            target: music.library
+            function onChanged() {
+                searchBox.text = music.library.page.query || ""
+            }
+        }
+
+        ColumnLayout {
+            Layout.preferredWidth: music.compact ? 54 : 186
+            Layout.maximumWidth: Layout.preferredWidth
+            Layout.fillHeight: true
+            spacing: 6
+            Label {
+                Layout.leftMargin: 12
+                Layout.bottomMargin: 7
+                text: t("music.library")
+                visible: !music.compact
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
+                color: theme.muted
+            }
+            Repeater {
+                model: ["newest", "frequent", "albums", "artists", "favorites", "playlists"]
+                delegate: Button {
+                    id: navRow
+                    required property string modelData
+                    objectName: "musicNav_" + modelData
+                    readonly property bool chosen: (music.page.parent || music.section) === modelData
+                    Layout.fillWidth: true
+                    implicitHeight: 44
+                    hoverEnabled: true
+                    text: t("music." + modelData)
+                    ToolTip.visible: music.compact && hovered
+                    ToolTip.text: text
+                    onClicked: music.library.browse(modelData)
+                    background: Rectangle {
+                        radius: 11
+                        color: navRow.chosen ? root.withAlpha(music.accent, darkTheme ? 0.18 : 0.10)
+                            : navRow.hovered ? theme.elevatedHover : "transparent"
+                        border.color: navRow.visualFocus ? music.accent : "transparent"
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                    }
+                    contentItem: RowLayout {
+                        spacing: 11
+                        MusicNavIcon {
+                            Layout.leftMargin: music.compact ? 0 : 7
+                            Layout.alignment: Qt.AlignCenter
+                            Layout.preferredWidth: 21
+                            Layout.preferredHeight: 21
+                            kind: navRow.modelData
+                            ink: music.accent
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: !music.compact
+                            text: navRow.text
+                            color: navRow.chosen ? music.accent : theme.text
+                            font.pixelSize: 14
+                            font.weight: navRow.chosen ? Font.DemiBold : Font.Medium
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+            }
+            Item { Layout.fillHeight: true }
+        }
+        Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: theme.border }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 18
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+                Label {
+                    Layout.fillWidth: true
+                    text: t("music." + music.section)
+                    font.pixelSize: music.compact ? 23 : 29
+                    font.bold: true
+                    color: theme.text
+                    elide: Text.ElideRight
+                }
+                LoadingSpinner { running: music.library.busy; visible: running; implicitWidth: 24; implicitHeight: 24 }
+                ModernTextField {
+                    id: searchBox
+                    objectName: "navidromeSearch"
+                    Layout.preferredWidth: Math.max(150, Math.min(310, songsList.width * 0.4))
+                    placeholderText: t("music.find")
+                    leftPadding: 36
+                    rightPadding: 28
+                    maximumLength: 256
+                    onAccepted: music.library.search(text)
+                    MusicNavIcon { x: 11; anchors.verticalCenter: parent.verticalCenter; width: 17; height: 17; ink: theme.muted; kind: "search" }
+                    ToolButton {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 30
+                        text: "×"
+                        visible: searchBox.text.length > 0
+                        onClicked: {
+                            searchBox.clear()
+                            if (music.section === "search") music.library.browse("newest")
+                        }
+                    }
+                }
+                ToolbarGlyphButton {
+                    glyphSource: "qrc:/app/icons/glyphs/refresh.svg"
+                    description: t("action.refresh")
+                    enabled: !music.library.busy
+                    onClicked: music.library.refresh()
+                }
+            }
+
+            ListView {
+                id: songsList
+                Layout.fillHeight: true
+                Layout.fillWidth: true
+                clip: true
+                model: music.songs
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar {}
+                readonly property real available: width - 14
+                readonly property string locationKey: music.section + (music.page.query || "") + (music.hero.id || "") + music.page.number
+                onLocationKeyChanged: Qt.callLater(positionViewAtBeginning)
+                header: Column {
+                    width: songsList.available
+                    spacing: 18
+                    Item {
+                        id: banner
+                        width: parent.width
+                        visible: !!music.hero.id
+                        height: visible ? Math.max(190, Math.min(268, width * 0.29)) : 0
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 18
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0; color: "#512436" }
+                                GradientStop { position: 1; color: "#231C31" }
+                            }
+                        }
+                        PosterImage {
+                            anchors.fill: parent
+                            visible: imageStatus === Image.Ready
+                            radius: 18
+                            hasOverlayBorder: true
+                            imageUrl: heroArt.localUrl
+                            opacity: 0.65
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 18
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0.0; color: "#DD151221" }
+                                GradientStop { position: 0.63; color: "#AB17131E" }
+                                GradientStop { position: 1.0; color: "#18101620" }
+                            }
+                        }
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: Math.round(banner.height * 0.105)
+                            spacing: Math.round(banner.height * 0.12)
+                            MusicCover {
+                                id: heroArt
+                                Layout.preferredHeight: parent.height
+                                Layout.preferredWidth: parent.height
+                                coverId: music.hero.cover || ""
+                                portrait: music.section === "artist"
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 7
+                                Label {
+                                    text: music.featured ? t("music.featured") : t("music." + music.section)
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    font.letterSpacing: 1
+                                    color: "#ffbfcc"
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: music.hero.name || ""
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideRight
+                                    font.pixelSize: Math.round(banner.height * 0.145)
+                                    font.bold: true
+                                    color: "#ffffff"
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: [music.hero.artist, music.hero.year, music.hero.genre,
+                                        music.hero.count ? t(music.section === "artist" ? "music.albumCount" : "music.trackCount").arg(music.hero.count) : ""].filter(Boolean).join("  ·  ")
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideRight
+                                    font.pixelSize: 14
+                                    color: "#e8ffffff"
+                                }
+                                RowLayout {
+                                    visible: music.featured || music.songs.length > 0
+                                    Layout.topMargin: 10
+                                    spacing: 10
+                                    ModernButton {
+                                        objectName: "navidromeHeroPlay"
+                                        text: "▶  " + t("action.play")
+                                        accent: true
+                                        enabled: !music.library.busy
+                                        onClicked: music.featured ? music.library.openTile(0, true) : music.library.play(0, false)
+                                    }
+                                    ModernButton {
+                                        text: music.featured ? t("music.open") : t("music.shuffle")
+                                        onClicked: music.featured ? music.library.openTile(0, false) : music.library.play(0, true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Label {
+                        visible: music.featured
+                        text: t("music.recent")
+                        font.pixelSize: 21
+                        font.bold: true
+                        color: theme.text
+                    }
+                    Grid {
+                        id: sleeveGrid
+                        width: parent.width
+                        visible: music.tiles.length > music.tileStart
+                        columns: Math.max(2, Math.floor((width + 18) / 178))
+                        columnSpacing: 18
+                        rowSpacing: 20
+                        readonly property int tileSize: Math.floor((width - columnSpacing * (columns - 1)) / columns)
+                        Repeater {
+                            model: music.tiles
+                            delegate: Button {
+                                id: tile
+                                required property var modelData
+                                required property int index
+                                visible: index >= music.tileStart
+                                width: sleeveGrid.tileSize
+                                height: width + 51
+                                hoverEnabled: true
+                                padding: 0
+                                Accessible.name: modelData.name
+                                onClicked: music.library.openTile(index, false)
+                                background: Item {}
+                                contentItem: Column {
+                                    spacing: 5
+                                    MusicCover {
+                                        width: tile.width
+                                        height: width
+                                        coverId: tile.modelData.cover
+                                        portrait: tile.modelData.kind === "artist"
+                                        scale: tile.down ? 0.98 : tile.hovered || tile.visualFocus ? 1.02 : 1
+                                        Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                                        Button {
+                                            anchors.right: parent.right
+                                            anchors.bottom: parent.bottom
+                                            anchors.margins: 10
+                                            width: 40; height: 40
+                                            visible: tile.modelData.kind !== "artist" && (tile.hovered || tile.visualFocus || hovered || visualFocus)
+                                            hoverEnabled: true
+                                            Accessible.name: t("action.play")
+                                            onClicked: music.library.openTile(tile.index, true)
+                                            background: Rectangle { radius: 20; color: theme.mediaAccent }
+                                            contentItem: AudioControlIcon { iconColor: theme.mediaInk }
+                                        }
+                                    }
+                                    Label {
+                                        width: parent.width
+                                        topPadding: 3
+                                        text: tile.modelData.name
+                                        textFormat: Text.PlainText
+                                        color: tile.hovered || tile.visualFocus ? music.accent : theme.text
+                                        font.pixelSize: 14
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
+                                    }
+                                    Label {
+                                        width: parent.width
+                                        text: tile.modelData.kind === "album" ? tile.modelData.artist || t("music.album")
+                                            : t(tile.modelData.kind === "artist" ? "music.albumCount" : "music.trackCount").arg(tile.modelData.count)
+                                        textFormat: Text.PlainText
+                                        color: theme.muted
+                                        font.pixelSize: 12
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    RowLayout {
+                        visible: music.songs.length > 0
+                        width: parent.width
+                        Label {
+                            Layout.fillWidth: true
+                            text: t("music.tracks") + "  ·  " + music.songs.length
+                            font.pixelSize: 18
+                            font.bold: true
+                            color: theme.text
+                        }
+                        ModernButton {
+                            visible: !music.hero.id
+                            text: t("music.shuffle")
+                            onClicked: music.library.play(0, true)
+                        }
+                    }
+                    Label {
+                        width: parent.width
+                        topPadding: 52
+                        horizontalAlignment: Text.AlignHCenter
+                        visible: !music.library.busy && !music.tiles.length && !music.songs.length
+                        text: t(music.section === "search" ? "music.noResults" : "music.empty")
+                        color: theme.muted
+                    }
+                    Item { height: 1; width: 1 }
+                }
+                delegate: Item {
+                    id: songRow
+                    required property int index
+                    required property var modelData
+                    width: songsList.available
+                    height: 60
+                    readonly property bool playing: appViewModel.webDavAudioPlaybackActive && playerPageInstance.libraryTrack.id === modelData.id
+                    Button {
+                        id: rowAction
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        Accessible.name: songRow.modelData.name
+                        onClicked: music.library.play(songRow.index, false)
+                        background: Rectangle {
+                            radius: 10
+                            color: songRow.playing ? root.withAlpha(music.accent, 0.12)
+                                : rowAction.hovered || rowAction.visualFocus ? theme.elevated : "transparent"
+                        }
+                        contentItem: RowLayout {
+                            spacing: 12
+                            Label {
+                                Layout.preferredWidth: 34
+                                horizontalAlignment: Text.AlignHCenter
+                                text: rowAction.hovered || songRow.playing ? "▶" : songRow.index + 1
+                                color: songRow.playing || rowAction.hovered ? music.accent : theme.subtle
+                            }
+                            MusicCover {
+                                visible: music.section !== "album"
+                                Layout.preferredWidth: 42
+                                Layout.preferredHeight: 42
+                                coverId: visible ? songRow.modelData.cover : ""
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 3
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: songRow.modelData.name
+                                    textFormat: Text.PlainText
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
+                                    color: songRow.playing ? music.accent : theme.text
+                                    elide: Text.ElideRight
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: songRow.modelData.artist || songRow.modelData.album
+                                    textFormat: Text.PlainText
+                                    font.pixelSize: 12
+                                    color: theme.muted
+                                    elide: Text.ElideRight
+                                }
+                            }
+                            Label {
+                                text: root.formatPlaybackTime(songRow.modelData.duration)
+                                color: theme.muted
+                                font.pixelSize: 12
+                            }
+                            Item { Layout.preferredWidth: 44 }
+                        }
+                    }
+                    ToolButton {
+                        id: heart
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 42; height: 42
+                        padding: 11
+                        Accessible.name: t(songRow.modelData.starred ? "music.unstar" : "music.star")
+                        onClicked: music.library.toggleFavorite(songRow.index)
+                        contentItem: MusicNavIcon {
+                            kind: songRow.modelData.starred ? "filled" : "favorites"
+                            ink: songRow.modelData.starred || heart.hovered ? music.accent : theme.subtle
+                        }
+                    }
+                }
+                footer: Item {
+                    width: songsList.available
+                    height: (music.page.more || music.page.number > 1 ? 76 : 0) + (appViewModel.webDavAudioPlaybackActive ? 110 : 0)
+                    Row {
+                        visible: music.page.more || music.page.number > 1
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 12
+                        ModernButton { text: t("music.prev"); enabled: music.page.number > 1; onClicked: music.library.changePage(-1) }
+                        ModernButton { text: t("music.next"); enabled: !!music.page.more; onClicked: music.library.changePage(1) }
+                    }
+                }
+            }
+        }
+    }
+
     component WebDavAudioMiniPlayer: Rectangle {
         id: miniPlayer
         property var playerPage: null
@@ -7769,7 +8284,11 @@ ApplicationWindow {
                     if (loadedArtwork.toString()) unloadImage(loadedArtwork)
                     loadedArtwork = artwork
                     imageStatus = artwork.toString() ? Image.Loading : Image.Null
-                    if (imageStatus === Image.Loading) loadImage(artwork)
+                    if (imageStatus === Image.Loading) {
+                        loadImage(artwork)
+                        // A cover shared with another Canvas may already be cached.
+                        if (isImageLoaded(artwork)) imageStatus = Image.Ready
+                    }
                     requestPaint()
                 }
                 onImageLoaded: {
@@ -8272,6 +8791,23 @@ ApplicationWindow {
                         context.lineTo(11.5, 24)
                         context.closePath()
                         context.fill()
+                    } else if (serviceIcon.normalizedType === "navidrome") {
+                        context.fillStyle = glyph
+                        context.beginPath()
+                        context.moveTo(10, 7)
+                        context.lineTo(28, 3)
+                        context.lineTo(28, 22)
+                        context.lineTo(25, 22)
+                        context.lineTo(25, 10)
+                        context.lineTo(13, 13)
+                        context.lineTo(13, 25)
+                        context.lineTo(10, 25)
+                        context.closePath()
+                        context.fill()
+                        context.beginPath()
+                        context.ellipse(3, 21, 10, 9)
+                        context.ellipse(18, 18, 10, 9)
+                        context.fill()
                     } else if (serviceIcon.normalizedType === "webdav") {
                         context.fillStyle = glyph
                         context.beginPath()
@@ -8502,8 +9038,10 @@ ApplicationWindow {
         property bool loading: false
         property string leadingStatusText: autoLogin ? t("status.autoLogin") : t("status.passwordRequired")
         property color leadingStatusColor: autoLogin ? theme.success : theme.warning
-        property string trailingStatusText: hasSession ? t("status.ready") : t("status.noSession")
-        property color trailingStatusColor: hasSession ? theme.primary : theme.subtle
+        property string trailingStatusText: serviceType === "Navidrome" ? t("music.library")
+            : hasSession ? t("status.ready") : t("status.noSession")
+        property color trailingStatusColor: serviceType === "Navidrome" ? root.serviceAccentColor(serviceType)
+            : hasSession ? theme.primary : theme.subtle
         property int dragIndex: -1
         property real dragStartX: 0
         property real dragStartY: 0
@@ -12225,13 +12763,19 @@ ApplicationWindow {
         readonly property real audioDuration: mpvVideo.duration
         readonly property string audioDisplayTitle: mpvVideo.audioTitle.length > 0
             ? mpvVideo.audioTitle : appViewModel.webDavAudioCurrentName
-        readonly property string audioDisplayArtist: mpvVideo.audioArtist
-        readonly property url audioCoverUrl: mpvVideo.audioCoverUrl
+        readonly property var libraryTrack: appViewModel.navidrome.active
+            ? appViewModel.navidrome.queue[appViewModel.webDavAudioCurrentIndex] || ({}) : ({})
+        readonly property string audioDisplayArtist: mpvVideo.audioArtist || libraryTrack.artist || ""
+        MusicArtwork {
+            id: libraryCover
+            coverId: playerPage.libraryTrack.cover || ""
+        }
+        readonly property url audioCoverUrl: mpvVideo.audioCoverUrl.toString() || libraryCover.localUrl
         readonly property string audioMetadataDetails: {
             var parts = []
-            if (mpvVideo.audioAlbum.length > 0) parts.push(mpvVideo.audioAlbum)
-            if (mpvVideo.audioGenre.length > 0) parts.push(mpvVideo.audioGenre)
-            if (mpvVideo.audioDate.length > 0) parts.push(mpvVideo.audioDate)
+            if (mpvVideo.audioAlbum || libraryTrack.album) parts.push(mpvVideo.audioAlbum || libraryTrack.album)
+            if (mpvVideo.audioGenre || libraryTrack.genre) parts.push(mpvVideo.audioGenre || libraryTrack.genre)
+            if (mpvVideo.audioDate || libraryTrack.year) parts.push(mpvVideo.audioDate || libraryTrack.year)
             if (mpvVideo.audioTrack.length > 0) parts.push("#" + mpvVideo.audioTrack)
             return parts.join("  \u00B7  ")
         }
@@ -13234,7 +13778,8 @@ ApplicationWindow {
                         clip: true
                         spacing: 7
                         boundsBehavior: Flickable.StopAtBounds
-                        model: appViewModel.webDavAudioPlaybackActive ? appViewModel.webDavItems : null
+                        model: !appViewModel.webDavAudioPlaybackActive ? null
+                            : appViewModel.navidrome.active ? appViewModel.navidrome.queue : appViewModel.webDavItems
                         currentIndex: appViewModel.webDavAudioCurrentIndex
                         onCurrentIndexChanged: {
                             if (currentIndex >= 0) {
@@ -13245,8 +13790,9 @@ ApplicationWindow {
                         delegate: Rectangle {
                             id: audioQueueRow
                             required property int index
-                            required property string name
-                            required property real bytes
+                            required property var model
+                            readonly property var track: appViewModel.navidrome.active ? model.modelData : null
+                            readonly property string name: track ? track.name : model.name || ""
                             width: audioQueueList.width
                             height: 58
                             radius: 8
@@ -13292,7 +13838,8 @@ ApplicationWindow {
 
                                     MutedText {
                                         Layout.fillWidth: true
-                                        text: audioQueueRow.bytes >= 0 ? root.formatBytes(audioQueueRow.bytes) : t("webdav.audio")
+                                        text: audioQueueRow.track ? [audioQueueRow.track.artist, playerPage.formatTime(audioQueueRow.track.duration)].filter(Boolean).join("  ·  ")
+                                            : audioQueueRow.model.bytes >= 0 ? root.formatBytes(audioQueueRow.model.bytes) : t("webdav.audio")
                                         font.pixelSize: 11
                                         elide: Text.ElideRight
                                     }

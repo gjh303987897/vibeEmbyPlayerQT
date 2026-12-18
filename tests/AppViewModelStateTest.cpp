@@ -12,6 +12,8 @@
 #include "NativeFileDialogTestHelpers.h"
 #include "LocalTlsTestHelpers.h"
 #include <QApplication>
+#include <QBuffer>
+#include <QCryptographicHash>
 #include <QFile>
 #include <QFileDialog>
 #include <QFontInfo>
@@ -1989,6 +1991,201 @@ private slots:
 #else
         QSKIP("Windows native IPTV and file picker integration");
 #endif
+    }
+    void navidromeLibraryAndPlayback()
+    {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+        QSet<QString> salts;
+        QStringList streams;
+        QString search;
+        bool starred = false;
+        bool rejectLogin = false;
+        bool validAuth = true;
+        int artworkRequests = 0;
+        const QString password = "test+pass";
+        const QJsonObject album{{"id","a1"},{"name","Sunset City"},{"artist","The Satellites"},
+                                {"year",2026},{"songCount",2},{"coverArt","al-1"},{"genre","Indie Pop"}};
+        const QJsonArray songs{
+            QJsonObject{{"id","s1"},{"title","After Hours"},{"album","Sunset City"},{"artist","The Satellites"},{"duration",207}},
+            QJsonObject{{"id","s2"},{"title","Midnight Train"},{"album","Sunset City"},{"artist","The Satellites"},{"duration",168}}};
+        connect(&server, &QTcpServer::newConnection, &server, [&] {
+            while (auto* socket = server.nextPendingConnection()) {
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+                connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+                    if (!socket->canReadLine()) return;
+                    const auto url = QUrl::fromEncoded(socket->readLine().split(' ').value(1));
+                    socket->readAll();
+                    const QUrlQuery query(url);
+                    const auto salt = query.queryItemValue("s");
+                    const auto token = QCryptographicHash::hash((password + salt).toUtf8(), QCryptographicHash::Md5).toHex();
+                    validAuth &= url.path().startsWith("/music/rest/") && salt.size() >= 6 && !salts.contains(salt)
+                        && query.queryItemValue("u", QUrl::FullyDecoded) == "user+test" && !query.hasQueryItem("p")
+                        && query.queryItemValue("t") == QString::fromLatin1(token) && query.queryItemValue("f") == "json";
+                    salts.insert(salt);
+                    const auto api = url.fileName().section('.', 0, 0);
+                    QJsonObject data{{"status","ok"}};
+                    QByteArray body, mime = "application/json";
+                    if (api == "ping" && rejectLogin) {
+                        data = {{"status","failed"},{"error",QJsonObject{{"code",40}}}};
+                    } else if (api == "getAlbumList2") {
+                        QJsonArray albums{album};
+                        for (int i = 2; i <= 8; ++i) {
+                            auto next = album;
+                            next["id"] = QString("a%1").arg(i);
+                            next["coverArt"] = QString("al-%1").arg(i);
+                            next["name"] = QString("Record %1").arg(i);
+                            albums.append(next);
+                        }
+                        data["albumList2"] = QJsonObject{{"album", albums}};
+                    } else if (api == "getAlbum") {
+                        auto doc = album;
+                        doc["song"] = songs;
+                        data["album"] = doc;
+                    } else if (api == "search3") {
+                        search = query.queryItemValue("query", QUrl::FullyDecoded);
+                        data["searchResult3"] = QJsonObject{{"song", songs},{"album", QJsonArray{album}}};
+                    } else if (api == "getArtists") {
+                        QJsonArray artists;
+                        for (int i = 0; i < 40; ++i)
+                            artists.append(QJsonObject{{"id",QString::number(i)},{"name","The Satellites"},{"albumCount",1}});
+                        data["artists"] = QJsonObject{{"index",QJsonArray{QJsonObject{{"artist",artists}}}}};
+                    } else if (api == "getArtist") {
+                        data["artist"] = QJsonObject{{"id",query.queryItemValue("id")},{"name","The Satellites"},{"album",QJsonArray{album}}};
+                    } else if (api == "getPlaylists") {
+                        data["playlists"] = QJsonObject{{"playlist",QJsonArray{QJsonObject{{"id","p1"},{"name","Mix"}}}}};
+                    } else if (api == "getPlaylist") {
+                        data["playlist"] = QJsonObject{{"id","p1"},{"name","Mix"},{"entry",songs}};
+                    } else if (api == "getStarred2") {
+                        data["starred2"] = QJsonObject{{"song",songs}};
+                    } else if (api == "star" || api == "unstar") {
+                        starred = api == "star" && query.queryItemValue("id") == "s1";
+                    } else if (api == "stream") {
+                        streams.append(query.queryItemValue("id"));
+                        mime = "audio/wav";
+                        body = QByteArray::fromHex("5249464624a8030057415645666d74201000000001000100401f0000803e0000020010006461746100a80300");
+                        body.append(QByteArray(239616, '\0'));
+                    } else if (api == "getCoverArt") {
+                        ++artworkRequests;
+                        QImage cover(100, 100, QImage::Format_RGB32);
+                        cover.fill(QColor::fromHsv(query.queryItemValue("id").section('-', 1).toInt() * 40, 175, 210));
+                        QBuffer out(&body);
+                        out.open(QIODevice::WriteOnly);
+                        cover.save(&out, "PNG");
+                        mime = "image/png";
+                    } else if (api != "ping") {
+                        data = {{"status","failed"},{"error", QJsonObject{{"code",70}}}};
+                    }
+                    if (body.isEmpty()) body = QJsonDocument(QJsonObject{{"subsonic-response", data}}).toJson();
+                    socket->write("HTTP/1.1 200 OK\r\nContent-Type: " + mime + "\r\nContent-Length: "
+                        + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+                    socket->disconnectFromHost();
+                });
+            }
+        });
+        AppViewModel vm(nullptr, temporary.filePath("cards.db"));
+        vm.setAutomaticUpdateCheck(false);
+        vm.setPageTransitionsEnabled(false);
+        vm.setLanguageMode("zh_CN");
+        TrayController tray;
+        WindowAppearanceController appearance;
+        ThemeSnapshotController snapshot;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("appViewModel", &vm);
+        engine.rootContext()->setContextProperty("trayController", &tray);
+        engine.rootContext()->setContextProperty("windowAppearanceController", &appearance);
+        engine.rootContext()->setContextProperty("themeSnapshotController", &snapshot);
+        engine.loadFromModule(QStringLiteral("VibePlayerTest"), QStringLiteral("Main"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        QVERIFY(window);
+        vm.beginAddServiceCard();
+        vm.setServiceType("Navidrome");
+        vm.setServerName("Studio");
+        vm.setUsername("user+test");
+        vm.setServerUrl(QString("http://127.0.0.1:%1/music").arg(server.serverPort()));
+        vm.setPassword(password);
+        vm.setAutoLogin(false);
+        vm.saveServiceCard();
+        auto* library = vm.navidrome();
+        QTRY_COMPARE(vm.currentView(), QString("navidrome"));
+        QTRY_COMPARE(library->page().value("tiles").toList().size(), 8);
+        QTRY_COMPARE(vm.services()->count(), 1);
+        QCOMPARE(vm.services()->cardAt(0)->server.serviceType, ServiceType::Navidrome);
+        QTRY_VERIFY(artworkRequests >= 1);
+        QTRY_VERIFY(!library->artwork("al-1").isEmpty());
+        const auto capture = [window](const QString& name) {
+            if (!qEnvironmentVariableIsSet("VESPER_MUSIC_QA")) return;
+            QTest::qWait(700);
+            window->grabWindow().save(qEnvironmentVariable("VESPER_MUSIC_QA") + "/" + name + ".png");
+        };
+        capture("home");
+        auto* play = window->findChild<QQuickItem*>("navidromeHeroPlay");
+        QVERIFY(play && play->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(play, "clicked"));
+        QTRY_COMPARE(vm.currentView(), QString("player"));
+        QCOMPARE(vm.webDavAudioQueueCount(), 2);
+        QCOMPARE(vm.webDavAudioCurrentName(), QString("After Hours"));
+        QVERIFY(!vm.currentPlaybackUrl().hasQuery());
+        QCOMPARE(vm.currentPlaybackUrl().host(), QString("127.0.0.1"));
+        QTRY_VERIFY(streams.contains("s1"));
+        auto* player = window->findChild<MpvVideoItem*>();
+        QVERIFY(player);
+        QTRY_VERIFY(player->position() > 0);
+        capture("player");
+        auto* art = window->findChild<QQuickItem*>("audioCoverImage");
+        QVERIFY(art);
+        QTRY_VERIFY(art->isVisible());
+        QCOMPARE(art->property("imageUrl").toString(), library->artwork("al-1"));
+        vm.minimizeWebDavAudioPlayer();
+        QCOMPARE(vm.currentView(), QString("navidrome"));
+        capture("album");
+        library->toggleFavorite(0);
+        QTRY_VERIFY(starred);
+        QTRY_VERIFY(library->page().value("songs").toList().first().toMap().value("starred").toBool());
+        library->search("C++ & 100%");
+        QTRY_COMPARE(search, QString("C++ & 100%"));
+        QTRY_COMPARE(library->page().value("section").toString(), QString("search"));
+        vm.skipWebDavAudioTrack(1);
+        QTRY_VERIFY(streams.contains("s2"));
+        QCOMPARE(vm.webDavAudioCurrentName(), QString("Midnight Train"));
+        QVERIFY(validAuth);
+        vm.restoreWebDavAudioPlayer();
+        vm.closePlayerToDetails();
+        QCOMPARE(vm.currentView(), QString("navidrome"));
+        vm.backToHome();
+        QTRY_COMPARE(library->page().value("section").toString(), QString("album"));
+        library->browse("artists");
+        QTRY_COMPARE(library->page().value("tiles").toList().size(), 36);
+        library->changePage(1);
+        QCOMPARE(library->page().value("tiles").toList().size(), 4);
+        library->openTile(0);
+        QTRY_COMPARE(library->page().value("section").toString(), QString("artist"));
+        library->browse("playlists");
+        QTRY_COMPARE(library->page().value("section").toString(), QString("playlists"));
+        library->openTile(0);
+        QTRY_COMPARE(library->page().value("songs").toList().size(), 2);
+        library->browse("favorites");
+        QTRY_COMPARE(library->page().value("section").toString(), QString("favorites"));
+        QVERIFY(validAuth);
+        vm.backToServices();
+        QVERIFY(!library->active());
+        QVERIFY(library->queue().isEmpty());
+        QVERIFY(vm.currentPlaybackUrl().isEmpty());
+        QSignalSpy prompt(&vm, &AppViewModel::passwordRequired);
+        vm.selectServiceCard(0);
+        QTRY_COMPARE(prompt.size(), 1);
+        rejectLogin = true;
+        vm.loginSelectedService(password);
+        QTRY_VERIFY(!vm.loading() && vm.hasError());
+        QVERIFY(!library->active());
+        QCOMPARE(vm.currentView(), QString("services"));
+        rejectLogin = false;
+        vm.loginSelectedService(password);
+        QTRY_COMPARE(vm.currentView(), QString("navidrome"));
+        vm.backToServices();
     }
     void webDavAudioShowsEmbeddedArtworkAndWindowControls()
     {

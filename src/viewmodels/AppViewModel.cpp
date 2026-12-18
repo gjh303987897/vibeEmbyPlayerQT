@@ -166,7 +166,7 @@ constexpr qsizetype embyRecommendationVisibleLimit = 8;
 
 struct ServiceActivationData final {
     std::optional<UserSession> session;
-    std::optional<QString> webDavPassword;
+    std::optional<QString> storedPassword;
     std::optional<IptvPlaylist> iptvPlaylist;
     std::vector<IptvChannel> iptvChannels;
     QString warning;
@@ -210,13 +210,14 @@ ServiceActivationResult prepareServiceActivation(const ServiceCard& card, const 
         data.iptvChannels = std::move(*channels);
         break;
     }
+    case ServiceType::Navidrome:
     case ServiceType::WebDAV:
         if (card.server.autoLogin && CredentialStore::isAvailable()) {
             auto password = CredentialStore::loadPassword(card.server.id);
             if (!password) {
                 data.warning = password.error();
             } else if (password->has_value()) {
-                data.webDavPassword = std::move(**password);
+                data.storedPassword = std::move(**password);
             }
         }
         break;
@@ -631,6 +632,36 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("window.restore"), QStringLiteral("Restore") },
         { QStringLiteral("window.close"), QStringLiteral("Close") },
         { QStringLiteral("nav.services"), QStringLiteral("Services") },
+        { QStringLiteral("music.newest"), QStringLiteral("Listen Now") },
+        { QStringLiteral("music.albums"), QStringLiteral("Albums") },
+        { QStringLiteral("music.artists"), QStringLiteral("Artists") },
+        { QStringLiteral("music.frequent"), QStringLiteral("Heavy Rotation") },
+        { QStringLiteral("music.favorites"), QStringLiteral("Favorites") },
+        { QStringLiteral("music.playlists"), QStringLiteral("Playlists") },
+        { QStringLiteral("music.search"), QStringLiteral("Search results") },
+        { QStringLiteral("music.library"), QStringLiteral("Library") },
+        { QStringLiteral("music.find"), QStringLiteral("Artists, albums, songs") },
+        { QStringLiteral("music.album"), QStringLiteral("Album") },
+        { QStringLiteral("music.artist"), QStringLiteral("Artist") },
+        { QStringLiteral("music.playlist"), QStringLiteral("Playlist") },
+        { QStringLiteral("music.song"), QStringLiteral("Song") },
+        { QStringLiteral("music.recent"), QStringLiteral("Recently Added") },
+        { QStringLiteral("music.featured"), QStringLiteral("New in your library") },
+        { QStringLiteral("music.shuffle"), QStringLiteral("Shuffle") },
+        { QStringLiteral("music.tracks"), QStringLiteral("Songs") },
+        { QStringLiteral("music.trackCount"), QStringLiteral("%1 songs") },
+        { QStringLiteral("music.albumCount"), QStringLiteral("%1 albums") },
+        { QStringLiteral("music.open"), QStringLiteral("View album") },
+        { QStringLiteral("music.empty"), QStringLiteral("Nothing here yet") },
+        { QStringLiteral("music.noResults"), QStringLiteral("No matches found") },
+        { QStringLiteral("music.next"), QStringLiteral("Next page") },
+        { QStringLiteral("music.prev"), QStringLiteral("Previous page") },
+        { QStringLiteral("music.star"), QStringLiteral("Add to favorites") },
+        { QStringLiteral("music.unstar"), QStringLiteral("Remove from favorites") },
+        { QStringLiteral("music.network"), QStringLiteral("Cannot reach Navidrome. Check the server URL and TLS settings.") },
+        { QStringLiteral("music.auth"), QStringLiteral("Navidrome sign-in failed. Check the username and password.") },
+        { QStringLiteral("music.invalid"), QStringLiteral("Invalid Subsonic response. Check the server base URL and permissions.") },
+        { QStringLiteral("music.credentials"), QStringLiteral("System credential storage is unavailable. You will be asked to sign in next time.") },
         { QStringLiteral("nav.settings"), QStringLiteral("Settings") },
         { QStringLiteral("nav.history"), QStringLiteral("Stats") },
         { QStringLiteral("nav.privacy"), QStringLiteral("Privacy mode") },
@@ -1435,6 +1466,36 @@ const QHash<QString, QString>& chineseTexts()
         { QStringLiteral("window.restore"), QStringLiteral("还原") },
         { QStringLiteral("window.close"), QStringLiteral("关闭") },
         { QStringLiteral("nav.services"), QStringLiteral("服务") },
+        { QStringLiteral("music.newest"), QStringLiteral("现在就听") },
+        { QStringLiteral("music.albums"), QStringLiteral("专辑") },
+        { QStringLiteral("music.artists"), QStringLiteral("艺术家") },
+        { QStringLiteral("music.frequent"), QStringLiteral("常听专辑") },
+        { QStringLiteral("music.favorites"), QStringLiteral("我的收藏") },
+        { QStringLiteral("music.playlists"), QStringLiteral("播放列表") },
+        { QStringLiteral("music.search"), QStringLiteral("搜索结果") },
+        { QStringLiteral("music.library"), QStringLiteral("资料库") },
+        { QStringLiteral("music.find"), QStringLiteral("搜索艺术家、专辑、歌曲") },
+        { QStringLiteral("music.album"), QStringLiteral("专辑") },
+        { QStringLiteral("music.artist"), QStringLiteral("艺术家") },
+        { QStringLiteral("music.playlist"), QStringLiteral("播放列表") },
+        { QStringLiteral("music.song"), QStringLiteral("歌曲") },
+        { QStringLiteral("music.recent"), QStringLiteral("最近添加") },
+        { QStringLiteral("music.featured"), QStringLiteral("新入库专辑") },
+        { QStringLiteral("music.shuffle"), QStringLiteral("随机播放") },
+        { QStringLiteral("music.tracks"), QStringLiteral("歌曲") },
+        { QStringLiteral("music.trackCount"), QStringLiteral("%1 首歌曲") },
+        { QStringLiteral("music.albumCount"), QStringLiteral("%1 张专辑") },
+        { QStringLiteral("music.open"), QStringLiteral("查看专辑") },
+        { QStringLiteral("music.empty"), QStringLiteral("暂无内容") },
+        { QStringLiteral("music.noResults"), QStringLiteral("没有匹配的音乐") },
+        { QStringLiteral("music.next"), QStringLiteral("下一页") },
+        { QStringLiteral("music.prev"), QStringLiteral("上一页") },
+        { QStringLiteral("music.star"), QStringLiteral("加入收藏") },
+        { QStringLiteral("music.unstar"), QStringLiteral("取消收藏") },
+        { QStringLiteral("music.network"), QStringLiteral("无法连接 Navidrome，请检查服务地址和证书设置。") },
+        { QStringLiteral("music.auth"), QStringLiteral("Navidrome 登录失败，请检查用户名和密码。") },
+        { QStringLiteral("music.invalid"), QStringLiteral("Subsonic 响应异常，请检查 Navidrome 服务根地址和访问权限。") },
+        { QStringLiteral("music.credentials"), QStringLiteral("系统凭据存储不可用，下次打开服务时需要重新登录。") },
         { QStringLiteral("nav.settings"), QStringLiteral("设置") },
         { QStringLiteral("nav.chooseSource"), QStringLiteral("选择或添加媒体来源") },
         { QStringLiteral("action.add"), QStringLiteral("添加") },
@@ -2227,6 +2288,13 @@ AppViewModel::AppViewModel(QObject* parent, QString databasePath)
     , m_scheduledPlaybackManager(m_embyClient, m_repository, this)
     , m_serviceCardLoader(this, std::move(databasePath))
 {
+    connect(&m_navidrome, &NavidromeViewModel::playRequested, this, &AppViewModel::startWebDavAudioPlayback);
+    connect(&m_navidrome, &NavidromeViewModel::failed, this, [this](const QString& reason) {
+        setError(trText("music." + reason));
+    });
+    connect(&m_navidrome, &NavidromeViewModel::traffic, this, [this](qint64 bytes) {
+        recordNetworkUsage(m_navidrome.server(), bytes, 0);
+    });
     const auto& bundledFamily = bundledInterfaceFontFamily();
     m_interfaceFontFamilies = QFontDatabase::families();
     m_interfaceFontFamilies.removeIf([&bundledFamily](const QString& family) {
@@ -3476,11 +3544,13 @@ int AppViewModel::webDavAudioCurrentIndex() const
 
 int AppViewModel::webDavAudioQueueCount() const
 {
+    if (m_navidrome.active()) return static_cast<int>(m_navidrome.queue().size());
     return static_cast<int>(m_webDavAudioQueue.size());
 }
 
 QString AppViewModel::webDavAudioCurrentName() const
 {
+    if (m_navidrome.active()) return m_navidrome.queue().value(m_webDavAudioCurrentIndex).toMap().value("name").toString();
     if (m_webDavAudioCurrentIndex < 0 ||
         m_webDavAudioCurrentIndex >= static_cast<int>(m_webDavAudioQueue.size())) {
         return {};
@@ -4200,11 +4270,13 @@ bool AppViewModel::loggedIn() const
 
 QString AppViewModel::currentUser() const
 {
+    if (m_navidrome.active()) return m_navidrome.server().username;
     return m_session ? m_session->username : m_currentIptvPlaylist ? QStringLiteral("IPTV") : QString {};
 }
 
 QString AppViewModel::currentServerName() const
 {
+    if (m_navidrome.active()) return m_navidrome.server().name;
     return m_session ? m_session->server.name
         : m_currentIptvCard ? m_currentIptvCard->server.name
         : m_currentWebDavCard ? m_currentWebDavCard->server.name
@@ -5059,6 +5131,10 @@ void AppViewModel::saveServiceCard()
     if (m_iptvImportRunning) return;
     clearError();
     const auto server = makeServerConfig();
+    if (server.serviceType == ServiceType::Navidrome) {
+        openNavidrome(server, m_password, true);
+        return;
+    }
     if (server.serviceType == ServiceType::IPTV) {
         if (m_iptvFilePath.trimmed().isEmpty()) {
             setError(QStringLiteral("Select an M3U or M3U8 playlist file"));
@@ -5302,12 +5378,15 @@ void AppViewModel::selectServiceCard(int row)
                     setLoading(false);
                     return;
                 }
-                if (card.server.serviceType == ServiceType::WebDAV) {
+                if (card.server.serviceType == ServiceType::WebDAV || card.server.serviceType == ServiceType::Navidrome) {
                     if (!result->warning.isEmpty()) {
                         setError(result->warning);
                     }
-                    if (card.server.autoLogin && result->webDavPassword) {
-                        loadWebDavService(card, *result->webDavPassword);
+                    if (card.server.autoLogin && result->storedPassword) {
+                        if (card.server.serviceType == ServiceType::Navidrome)
+                            openNavidrome(card.server, *result->storedPassword, false, true);
+                        else
+                            loadWebDavService(card, *result->storedPassword);
                         return;
                     }
                     setLoading(false);
@@ -6891,24 +6970,21 @@ void AppViewModel::finishWebDavHistoryPlayback(const ServiceCard& card,
 
 void AppViewModel::startWebDavAudioPlayback(int row)
 {
-    if (!m_currentWebDavCard) {
+    if (!m_currentWebDavCard && !m_navidrome.active()) {
         return;
     }
-    if (m_webDavAudioQueue.empty()) {
+    if (!m_navidrome.active() && m_webDavAudioQueue.empty()) {
         rebuildWebDavAudioQueue(m_webDavDirectoryItems);
     }
-    if (m_webDavAudioQueue.empty()) {
-        return;
-    }
     const auto index = row >= 0 ? row : 0;
-    if (index >= static_cast<int>(m_webDavAudioQueue.size())) {
+    if (index >= webDavAudioQueueCount()) {
         return;
     }
     m_webDavAudioPlaybackActive = true;
     m_webDavAudioCurrentIndex = index;
     emit webDavAudioPlaybackChanged();
     playWebDavAudioTrack(index);
-    setCurrentView(QStringLiteral("player"));
+    if (m_webDavAudioPlaybackActive) setCurrentView(QStringLiteral("player"));
 }
 
 void AppViewModel::advanceWebDavAudioPlayback(bool reachedEnd, bool failed)
@@ -6923,16 +6999,14 @@ void AppViewModel::advanceWebDavAudioPlayback(bool reachedEnd, bool failed)
     }
 
     auto nextIndex = m_webDavAudioCurrentIndex + 1;
-    if (nextIndex >= static_cast<int>(m_webDavAudioQueue.size())) {
+    if (nextIndex >= webDavAudioQueueCount()) {
         if (reachedEnd && m_webDavAudioRepeatMode == QStringLiteral("all")) {
             nextIndex = 0;
             AppLogger::info(QStringLiteral("webdav"), QStringLiteral("Restarting WebDAV audio queue"));
         } else {
             AppLogger::info(QStringLiteral("webdav"), QStringLiteral("WebDAV audio queue completed"));
             clearWebDavAudioPlayback();
-            if (m_currentWebDavCard) {
-                setCurrentView(QStringLiteral("webdav"));
-            }
+            setCurrentView(m_navidrome.active() ? "navidrome" : "webdav");
             return;
         }
     }
@@ -6945,15 +7019,15 @@ void AppViewModel::advanceWebDavAudioPlayback(bool reachedEnd, bool failed)
 
 void AppViewModel::skipWebDavAudioTrack(int direction)
 {
-    if (!m_webDavAudioPlaybackActive || m_webDavAudioQueue.size() <= 1 || direction == 0) {
+    if (!m_webDavAudioPlaybackActive || webDavAudioQueueCount() <= 1 || direction == 0) {
         return;
     }
     auto nextIndex = m_webDavAudioCurrentIndex + (direction > 0 ? 1 : -1);
-    if (nextIndex < 0 || nextIndex >= static_cast<int>(m_webDavAudioQueue.size())) {
+    if (nextIndex < 0 || nextIndex >= webDavAudioQueueCount()) {
         if (m_webDavAudioRepeatMode != QStringLiteral("all")) {
             return;
         }
-        nextIndex = direction > 0 ? 0 : static_cast<int>(m_webDavAudioQueue.size()) - 1;
+        nextIndex = direction > 0 ? 0 : webDavAudioQueueCount() - 1;
     }
     m_webDavAudioCurrentIndex = nextIndex;
     emit webDavAudioPlaybackChanged();
@@ -6965,8 +7039,8 @@ void AppViewModel::minimizeWebDavAudioPlayer()
     if (!m_webDavAudioPlaybackActive || m_currentView != QStringLiteral("player")) {
         return;
     }
-    setCurrentView(QStringLiteral("webdav"));
-    AppLogger::info(QStringLiteral("webdav"), QStringLiteral("Minimized WebDAV audio player"));
+    setCurrentView(m_navidrome.active() ? "navidrome" : "webdav");
+    AppLogger::info("player", "Minimized audio player");
 }
 
 void AppViewModel::restoreWebDavAudioPlayer()
@@ -6995,10 +7069,10 @@ void AppViewModel::rebuildWebDavAudioQueue(const std::vector<WebDavItem>& items)
 
 void AppViewModel::playWebDavAudioTrack(int index)
 {
-    if (!m_currentWebDavCard || index < 0 || index >= static_cast<int>(m_webDavAudioQueue.size())) {
+    const bool music = m_navidrome.active();
+    if ((!music && !m_currentWebDavCard) || index < 0 || index >= webDavAudioQueueCount()) {
         return;
     }
-    const auto& item = m_webDavAudioQueue[static_cast<size_t>(index)];
     finishGlobalPlaybackHistory(m_currentPlaybackPositionSeconds, false);
     finishPlaybackUsageTracking();
     m_currentPlaybackPositionSeconds = 0.0;
@@ -7007,8 +7081,30 @@ void AppViewModel::playWebDavAudioTrack(int index)
         m_webDavPlaybackProxy.revoke(m_webDavPlaybackStreamId);
         m_webDavPlaybackStreamId.clear();
     }
-    const auto proxyUrl = m_webDavPlaybackProxy.streamUrlFor(m_currentWebDavCard->server, m_webDavPassword, item.url);
-    m_playbackOrigin = PlaybackOrigin::WebDav;
+    MediaItem media;
+    QUrl proxyUrl;
+    if (music) {
+        const auto track = m_navidrome.queue().at(index).toMap();
+        media.id = track.value("id").toString();
+        media.name = track.value("name").toString();
+        media.itemType = "Navidrome";
+        media.overview = track.value("artist").toString();
+        proxyUrl = m_webDavPlaybackProxy.streamUrlFor(m_navidrome.server(), {}, m_navidrome.streamUrl(index));
+        if (proxyUrl.isEmpty()) {
+            clearWebDavAudioPlayback();
+            setCurrentView("navidrome");
+            setError(trText("music.network"));
+            return;
+        }
+    } else {
+        const auto& item = m_webDavAudioQueue[static_cast<size_t>(index)];
+        media.id = item.url.toString();
+        media.name = item.name;
+        media.itemType = QStringLiteral("WebDAV Audio");
+        media.overview = item.contentType;
+        proxyUrl = m_webDavPlaybackProxy.streamUrlFor(m_currentWebDavCard->server, m_webDavPassword, item.url);
+    }
+    m_playbackOrigin = music ? PlaybackOrigin::Navidrome : PlaybackOrigin::WebDav;
     m_currentPlaybackUrl = proxyUrl;
     m_currentIptvChannelId.clear();
     m_webDavPlaybackStreamId = proxyUrl.path().section(QLatin1Char('/'), 1, 1);
@@ -7021,21 +7117,16 @@ void AppViewModel::playWebDavAudioTrack(int index)
     m_lastPlaybackReportSeconds = -1.0;
     m_playbackStartedReported = false;
 
-    MediaItem media;
-    media.id = item.url.toString();
-    media.name = item.name;
-    media.itemType = QStringLiteral("WebDAV Audio");
-    media.overview = item.contentType;
     m_selectedItem = std::move(media);
     clearSeriesDetails();
     syncSelectedPeople();
     setForegroundPlaybackActive(true);
     emit selectedItemChanged();
     emit playbackChanged();
-    AppLogger::info(QStringLiteral("webdav"),
-                    QStringLiteral("Playing WebDAV audio item %1 of %2")
+    AppLogger::info(music ? "navidrome" : "webdav",
+                    QStringLiteral("Playing audio item %1 of %2")
                         .arg(index + 1)
-                        .arg(static_cast<int>(m_webDavAudioQueue.size())));
+                        .arg(webDavAudioQueueCount()));
 }
 
 void AppViewModel::clearWebDavAudioPlayback()
@@ -8969,7 +9060,8 @@ void AppViewModel::deleteServiceCard(int row, bool deleteLocalData)
     }
 
     if (auto result = ServiceOperations::remove(m_repository, card->server.id, deleteLocalData,
-            card->server.serviceType == ServiceType::WebDAV && deleteLocalData); !result) {
+            (card->server.serviceType == ServiceType::WebDAV && deleteLocalData)
+                || card->server.serviceType == ServiceType::Navidrome); !result) {
         setError(result.error());
         return;
     }
@@ -8985,6 +9077,7 @@ void AppViewModel::deleteServiceCard(int row, bool deleteLocalData)
             setCurrentView(QStringLiteral("services"));
         }
     }
+    if (m_navidrome.active() && m_navidrome.server().id == card->server.id) backToServices();
     if (m_currentWebDavCard && m_currentWebDavCard->server.id == card->server.id) {
         clearWebDavState();
         if (m_currentView == QStringLiteral("webdav")) {
@@ -8997,6 +9090,7 @@ void AppViewModel::deleteServiceCard(int row, bool deleteLocalData)
 
 void AppViewModel::logout()
 {
+    m_navidrome.reset();
     AppLogger::info(QStringLiteral("auth"), QStringLiteral("Logout requested"));
     invalidateServiceActivation();
     invalidateHomeLoading();
@@ -9028,6 +9122,7 @@ void AppViewModel::logout()
 
 void AppViewModel::backToServices()
 {
+    m_navidrome.reset();
     ++m_serviceEditorRevision;
     invalidateServiceActivation();
     invalidateHomeLoading();
@@ -9064,6 +9159,11 @@ void AppViewModel::backToServices()
 
 void AppViewModel::backToHome()
 {
+    if (m_navidrome.active()) {
+        if (m_currentView == "player") minimizeWebDavAudioPlayer();
+        else if (!m_navidrome.back()) backToServices();
+        return;
+    }
     if (m_currentWebDavCard) {
         if (m_currentView == QStringLiteral("webdav")) {
             backToServices();
@@ -10785,6 +10885,7 @@ void AppViewModel::recordGlobalPlaybackStarted()
         historyItem.replayTarget = m_currentPlaybackUrl.toString(QUrl::FullyEncoded);
         historyItem.privacyMode = m_privacyMode;
         break;
+    case PlaybackOrigin::Navidrome: // Signed URLs are session-only, never persist a replay target.
     case PlaybackOrigin::None:
         return;
     }
@@ -11001,6 +11102,10 @@ void AppViewModel::closePlayerToDetails()
     const auto hasLocalDirectory = m_currentLocalMediaRoot.has_value();
     clearCurrentPlayback();
     emit playbackChanged();
+    if (playbackOrigin == PlaybackOrigin::Navidrome) {
+        setCurrentView("navidrome");
+        return;
+    }
     if (playbackOrigin == PlaybackOrigin::Local) {
         setCurrentView(hasLocalDirectory ? QStringLiteral("local") : QStringLiteral("services"));
         return;
@@ -11092,6 +11197,7 @@ MediaServiceClient* AppViewModel::clientFor(ServiceType type)
     case ServiceType::WebDAV:
         return nullptr;
     case ServiceType::SMB:
+    case ServiceType::Navidrome:
         return nullptr;
     case ServiceType::Link:
         return nullptr;
@@ -11338,8 +11444,78 @@ void AppViewModel::setForegroundPlaybackActive(bool active)
     m_scheduledPlaybackManager.setForegroundPlaybackActive(active);
 }
 
+void AppViewModel::openNavidrome(ServerConfig server, QString password, bool saveCard, bool savedPassword)
+{
+    if (auto valid = ServiceOperations::validate(server); !valid) {
+        setLoading(false);
+        setError(valid.error());
+        return;
+    }
+    const auto previousId = saveCard && m_pendingServiceCard ? m_pendingServiceCard->server.id : QString{};
+    const auto persist = [this, previousId, server]() {
+        if (auto result = ServiceOperations::save(m_repository, server); !result) {
+            setError(result.error());
+            return false;
+        }
+        if (!previousId.isEmpty() && previousId != server.id) {
+            if (auto removed = ServiceOperations::remove(m_repository, previousId); !removed)
+                setError(removed.error());
+        }
+        if (!server.autoLogin && previousId == server.id && CredentialStore::isAvailable()) {
+            if (auto removed = CredentialStore::deletePassword(server.id); !removed) setError(removed.error());
+        }
+        refreshServiceCards();
+        setPendingServiceCard(std::nullopt);
+        return true;
+    };
+    if (password.isEmpty()) {
+        setLoading(false);
+        if (saveCard) persist();
+        else setError(trText("music.auth"));
+        return;
+    }
+    const auto revision = m_serviceEditorRevision;
+    const auto generation = ++m_serviceActivationGeneration;
+    setLoading(true);
+    setPassword({});
+    m_navidrome.signIn(server, password, [this, server, password, saveCard, savedPassword, persist, revision, generation](QString error) {
+        setLoading(false);
+        if (revision != m_serviceEditorRevision || generation != m_serviceActivationGeneration || m_currentView != "services") {
+            m_navidrome.reset();
+            return;
+        }
+        if (!error.isEmpty()) {
+            setError(trText("music." + error));
+            if (savedPassword && error == "auth") emit passwordRequired(server.name, server.username);
+            return;
+        }
+        if (saveCard && !persist()) {
+            m_navidrome.reset();
+            return;
+        }
+        if (server.autoLogin && !savedPassword) {
+            if (!CredentialStore::isAvailable()) setError(trText("music.credentials"));
+            else if (auto saved = CredentialStore::savePassword(server.id, server.username, password); !saved)
+                setError(saved.error());
+        }
+        clearWebDavState();
+        clearIptvState();
+        m_session.reset();
+        setPendingServiceCard(std::nullopt);
+        emit currentServerChanged();
+        emit currentUserChanged();
+        emit loggedInChanged();
+        setCurrentView("navidrome");
+        AppLogger::info("navidrome", "Connected to music library");
+    });
+}
+
 void AppViewModel::startLogin(const ServerConfig& server, const QString& password)
 {
+    if (server.serviceType == ServiceType::Navidrome) {
+        openNavidrome(server, password, false);
+        return;
+    }
     auto* client = clientFor(server.serviceType);
     if (!client) {
         setError(QStringLiteral("Unsupported server type"));
@@ -11972,6 +12148,11 @@ void AppViewModel::wireUsageSignals()
         server.id = serviceId;
         server.name = serviceName;
         server.serviceType = serviceTypeFromString(serviceType);
+        if (server.serviceType == ServiceType::Navidrome) {
+            if (m_navidrome.active() && m_navidrome.server().id == serviceId)
+                recordNetworkUsage(m_navidrome.server(), bytesReceived, bytesSent);
+            return;
+        }
         if (m_currentWebDavCard && m_currentWebDavCard->server.id == serviceId) {
             server.privateMode = m_currentWebDavCard->server.privateMode;
         }
@@ -11982,7 +12163,7 @@ void AppViewModel::wireUsageSignals()
     connect(&m_webDavPlaybackProxy, &WebDavPlaybackProxy::networkTrafficSample, this,
             [wireWebDavTraffic](const QString& serviceId, const QString& serviceName, const QString& serviceType,
                                 qint64 bytesReceived, qint64 bytesSent) {
-        if (serviceTypeFromString(serviceType) == ServiceType::WebDAV) {
+        if (serviceTypeFromString(serviceType) == ServiceType::WebDAV || serviceTypeFromString(serviceType) == ServiceType::Navidrome) {
             wireWebDavTraffic(serviceId, serviceName, serviceType, bytesReceived, bytesSent);
         }
     });
@@ -12155,6 +12336,7 @@ std::optional<ServerConfig> AppViewModel::currentServerForUsage(ServiceType type
 
 std::optional<ServerConfig> AppViewModel::currentPlaybackServerForUsage() const
 {
+    if (m_playbackOrigin == PlaybackOrigin::Navidrome && m_navidrome.active()) return m_navidrome.server();
     if (m_playbackOrigin == PlaybackOrigin::MediaServer && m_session) {
         return m_session->server;
     }

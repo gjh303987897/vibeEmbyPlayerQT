@@ -522,6 +522,8 @@ Cli::Result Cli::Engine::service(const Invocation& invocation, SessionRepository
         }
         return success(QJsonObject {{"connected",true}, {"credentialsSaved",invocation.command == "service login" && CredentialStore::isAvailable()}});
     }
+    if (server.serviceType == ServiceType::Navidrome)
+        return failure(ExitCode::Usage, "Open this music library in the Vesper desktop app");
     NetworkClient network;
     EmbyClient emby(network);
     JellyfinClient jellyfin(network);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/FileDialogController.h"
+#include "viewmodels/NavidromeViewModel.h"
 
 #include "database/SessionRepository.h"
 #include "models/IptvChannel.h"
@@ -155,6 +156,7 @@ class AppViewModel final : public QObject {
     Q_PROPERTY(QString m3u8sVideoQuality READ m3u8sVideoQuality WRITE setM3u8sVideoQuality NOTIFY m3u8sSettingsChanged)
     Q_PROPERTY(QString m3u8sContainerFormat READ m3u8sContainerFormat WRITE setM3u8sContainerFormat NOTIFY m3u8sSettingsChanged)
     Q_PROPERTY(bool webDavAudioPlaybackActive READ webDavAudioPlaybackActive NOTIFY webDavAudioPlaybackChanged)
+    Q_PROPERTY(NavidromeViewModel* navidrome READ navidrome CONSTANT)
     Q_PROPERTY(int webDavAudioCurrentIndex READ webDavAudioCurrentIndex NOTIFY webDavAudioPlaybackChanged)
     Q_PROPERTY(int webDavAudioQueueCount READ webDavAudioQueueCount NOTIFY webDavAudioPlaybackChanged)
     Q_PROPERTY(QString webDavAudioCurrentName READ webDavAudioCurrentName NOTIFY webDavAudioPlaybackChanged)
@@ -365,6 +367,7 @@ public:
     void setLinkPlaybackAddress(const QString& value);
     LinkPlaybackHistoryListModel* linkPlaybackHistory();
     WebDavItemListModel* webDavItems();
+    NavidromeViewModel* navidrome() { return &m_navidrome; }
     QString webDavCurrentPath() const;
     bool webDavUploadPreparing() const;
     bool webDavCreatingFolder() const;
@@ -932,6 +935,7 @@ private:
         MediaServer,
         Iptv,
         WebDav,
+        Navidrome,
         Local,
         Link,
     };
@@ -976,6 +980,7 @@ private:
                                   double startPositionSeconds,
                                   const QString& encryptedSessionId = {});
     void startLogin(const ServerConfig& server, const QString& password);
+    void openNavidrome(ServerConfig server, QString password, bool saveCard, bool savedPassword = false);
     void invalidateServiceActivation();
     void loadServiceHome();
     void loadIptvService(const ServiceCard& card);
@@ -1265,6 +1270,7 @@ private:
     EmbyClient m_embyClient;
     JellyfinClient m_jellyfinClient;
     WebDavClient m_webDavClient;
+    NavidromeViewModel m_navidrome;
     TsslBackupService m_tsslBackupService;
     WebDavDownloadPlanner m_webDavDownloadPlanner;
     WebDavPlaybackProxy m_webDavPlaybackProxy;
