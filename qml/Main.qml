@@ -6322,6 +6322,45 @@ ApplicationWindow {
         }
     }
 
+    component AudioBackdrop: PosterPalette {
+        id: wash
+        transitionMs: 680
+        // A small interpolated texture keeps the wash independent of window
+        // resolution and only repaints while the palette is changing.
+        Canvas {
+            width: 160
+            height: 100
+            smooth: true
+            transform: Scale { xScale: wash.width / 160; yScale: wash.height / 100 }
+            readonly property color leftTone: wash.leftTint
+            readonly property color midTone: wash.centerTint
+            readonly property color rightTone: wash.rightTint
+            readonly property color base: theme.bg
+            onLeftToneChanged: requestPaint()
+            onMidToneChanged: requestPaint()
+            onRightToneChanged: requestPaint()
+            onBaseChanged: requestPaint()
+            onVisibleChanged: if (visible) requestPaint()
+            onPaint: {
+                const c = getContext("2d")
+                c.fillStyle = base
+                c.fillRect(0, 0, width, height)
+                function glow(x, y, radius, tone, strength) {
+                    const g = c.createRadialGradient(x, y, 0, x, y, radius)
+                    g.addColorStop(0, root.withAlpha(tone, strength))
+                    g.addColorStop(0.48, root.withAlpha(tone, strength * 0.63))
+                    g.addColorStop(1, root.withAlpha(tone, 0))
+                    c.fillStyle = g
+                    c.fillRect(0, 0, width, height)
+                }
+                glow(4, 6, 116, leftTone, darkTheme ? 0.46 : 0.74)
+                glow(88, 2, 95, midTone, darkTheme ? 0.40 : 0.58)
+                glow(157, 62, 113, rightTone, darkTheme ? 0.32 : 0.60)
+                glow(44, 110, 84, midTone, darkTheme ? 0.13 : 0.24)
+            }
+        }
+    }
+
     component PosterAtmosphere: PosterPalette {
         id: wash
         required property real heroHeight
@@ -6521,6 +6560,25 @@ ApplicationWindow {
             }
 
             ctx.lineWidth = Math.max(1.7, Math.min(w, h) * 0.075)
+            if (kind === "quiet" || kind === "loud") {
+                ctx.beginPath()
+                ctx.moveTo(w * 0.10, h * 0.37)
+                ctx.lineTo(w * 0.27, h * 0.37)
+                ctx.lineTo(w * 0.49, h * 0.18)
+                ctx.lineTo(w * 0.49, h * 0.82)
+                ctx.lineTo(w * 0.27, h * 0.63)
+                ctx.lineTo(w * 0.10, h * 0.63)
+                ctx.closePath()
+                ctx.fill()
+                if (kind === "loud") {
+                    for (let r of [0.24, 0.41]) {
+                        ctx.beginPath()
+                        ctx.arc(w * 0.48, h * 0.50, w * r, -0.78, 0.78)
+                        ctx.stroke()
+                    }
+                }
+                return
+            }
             if (kind === "rewind15" || kind === "forward15") {
                 ctx.save()
                 ctx.translate(w / 2, h / 2)
@@ -6615,38 +6673,44 @@ ApplicationWindow {
 
     component AudioTransportButton: Button {
         id: transportButton
+        property bool artworkStyle: false
+        readonly property color foreground: primaryAction ? (artworkStyle ? theme.bg : "#ffffff") : theme.text
         property string iconKind: "play"
         property bool primaryAction: false
         property bool loading: false
-        implicitWidth: primaryAction ? 54 : 44
-        implicitHeight: primaryAction ? 54 : 44
+        implicitWidth: artworkStyle ? (primaryAction ? 62 : 50) : (primaryAction ? 54 : 44)
+        implicitHeight: implicitWidth
         padding: 0
+        hoverEnabled: true
+        scale: down ? 0.94 : hovered && artworkStyle ? 1.05 : 1
+        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
         contentItem: Item {
             AudioControlIcon {
                 anchors.fill: parent
                 visible: !transportButton.loading
                 kind: transportButton.iconKind
-                iconColor: transportButton.enabled
-                    ? (transportButton.primaryAction ? "#ffffff" : theme.text)
-                    : theme.subtle
+                iconColor: transportButton.enabled ? transportButton.foreground : root.withAlpha(theme.text, 0.32)
             }
 
             ThumbnailLoadingIcon {
                 anchors.centerIn: parent
                 running: transportButton.loading
                 iconSize: Math.round(Math.min(parent.width, parent.height) * 0.66)
-                accentColor: transportButton.primaryAction ? "#ffffff" : theme.primary
+                accentColor: transportButton.foreground
                 backgroundVisible: false
             }
         }
         background: Rectangle {
             radius: width / 2
-            color: transportButton.primaryAction
+            color: transportButton.artworkStyle
+                ? (transportButton.primaryAction ? theme.text
+                    : root.withAlpha(theme.text, transportButton.hovered ? 0.10 : 0))
+                : transportButton.primaryAction
                 ? (transportButton.hovered ? theme.primaryHover : theme.primary)
                 : transportButton.down ? root.withAlpha(theme.primary, 0.18)
                 : transportButton.hovered ? theme.elevatedHover : theme.elevated
-            border.width: transportButton.activeFocus ? 2 : 1
+            border.width: transportButton.visualFocus ? 2 : transportButton.artworkStyle ? 0 : 1
             border.color: transportButton.primaryAction
                 ? theme.primary
                 : transportButton.activeFocus || transportButton.hovered
@@ -6799,26 +6863,23 @@ ApplicationWindow {
 
         contentItem: AudioControlIcon {
             kind: repeatButton.iconKind
-            iconColor: repeatButton.selected ? "#ffffff" : theme.muted
+            iconColor: repeatButton.selected ? theme.bg : root.withAlpha(theme.text, 0.72)
         }
         background: Rectangle {
-            radius: 5
+            radius: 8
             color: repeatButton.selected
-                ? theme.primary
+                ? theme.text
                 : repeatButton.hovered ? theme.elevatedHover : "transparent"
             border.width: repeatButton.activeFocus ? 2 : 1
-            border.color: repeatButton.selected
-                ? theme.primary
-                : repeatButton.activeFocus ? root.withAlpha(theme.primary, 0.72) : "transparent"
+            border.color: repeatButton.visualFocus ? theme.mediaFocus : "transparent"
         }
     }
 
     component AudioRepeatModeSwitch: Rectangle {
         implicitWidth: 112
         implicitHeight: 38
-        radius: 8
-        color: theme.input
-        border.color: theme.border
+        radius: 11
+        color: root.withAlpha(theme.text, 0.07)
 
         RowLayout {
             anchors.fill: parent
@@ -7907,6 +7968,7 @@ ApplicationWindow {
     component ModernSlider: Slider {
         id: modernSlider
         property bool onMedia: false
+        property bool compactHandle: false
         property color fillColor: onMedia ? "#ffffff" : theme.mediaAccent
         readonly property bool engaged: hovered || pressed || visualFocus
         implicitHeight: 24
@@ -7932,7 +7994,7 @@ ApplicationWindow {
         }
 
         handle: Rectangle {
-            readonly property real size: modernSlider.onMedia ? 14 : 16
+            readonly property real size: modernSlider.compactHandle ? 12 : modernSlider.onMedia ? 14 : 16
             x: modernSlider.leftPadding + modernSlider.visualPosition * (modernSlider.availableWidth - size)
             y: modernSlider.topPadding + (modernSlider.availableHeight - size) / 2
             width: size
@@ -7940,8 +8002,9 @@ ApplicationWindow {
             radius: size / 2
             color: "#ffffff"
             border.width: modernSlider.onMedia ? 0 : modernSlider.engaged ? 2 : 1
-            border.color: modernSlider.engaged ? theme.mediaFocus : root.withAlpha("#000000", 0.12)
-            scale: !modernSlider.onMedia || modernSlider.engaged ? (modernSlider.pressed ? 1.15 : 1) : 0
+            border.color: modernSlider.compactHandle ? modernSlider.fillColor
+                : modernSlider.engaged ? theme.mediaFocus : root.withAlpha("#000000", 0.12)
+            scale: (!modernSlider.onMedia && !modernSlider.compactHandle) || modernSlider.engaged ? (modernSlider.pressed ? 1.15 : 1) : 0
             Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
             layer.enabled: true
             layer.effect: MultiEffect {
@@ -12773,7 +12836,9 @@ ApplicationWindow {
         readonly property url audioCoverUrl: mpvVideo.audioCoverUrl.toString() || libraryCover.localUrl
         readonly property string audioMetadataDetails: {
             var parts = []
-            if (mpvVideo.audioAlbum || libraryTrack.album) parts.push(mpvVideo.audioAlbum || libraryTrack.album)
+            const album = [mpvVideo.audioAlbum, libraryTrack.album].find(
+                value => value && !/^\[?unknown album\]?$/i.test(value.trim()))
+            if (album) parts.push(album)
             if (mpvVideo.audioGenre || libraryTrack.genre) parts.push(mpvVideo.audioGenre || libraryTrack.genre)
             if (mpvVideo.audioDate || libraryTrack.year) parts.push(mpvVideo.audioDate || libraryTrack.year)
             if (mpvVideo.audioTrack.length > 0) parts.push("#" + mpvVideo.audioTrack)
@@ -13424,6 +13489,18 @@ ApplicationWindow {
             visible: appViewModel.webDavAudioPlaybackActive
             color: theme.bg
             z: 2
+            property bool queueOpen: true
+            readonly property color secondary: root.withAlpha(theme.text, 0.72)
+            readonly property color glass: root.withAlpha(theme.surface, darkTheme ? 0.48 : 0.54)
+            readonly property color edge: root.withAlpha("#ffffff", darkTheme ? 0.11 : 0.52)
+            readonly property real margin: Math.max(22, Math.min(48, width * 0.03))
+
+            AudioBackdrop {
+                id: audioBackdrop
+                objectName: "audioBackdrop"
+                anchors.fill: parent
+                artwork: audioCoverSample
+            }
 
             Item {
                 id: webDavAudioTopBar
@@ -13432,253 +13509,248 @@ ApplicationWindow {
                 anchors.right: parent.right
                 height: windowHeader.toolbarHeight
                 z: 3
-
                 DragHandler {
-                    id: webDavAudioWindowDrag
                     target: null
                     acceptedButtons: Qt.LeftButton
                     enabled: root.usesCustomTitleBar
                     onActiveChanged: {
-                        if (active && root.visibility !== Window.FullScreen) {
+                        if (active && root.visibility !== Window.FullScreen)
                             windowAppearanceController.startSystemMove()
-                        }
                     }
                 }
-
                 IconButton {
                     id: webDavAudioBackButton
                     anchors.left: parent.left
                     anchors.leftMargin: 22
                     anchors.verticalCenter: parent.verticalCenter
-                    readonly property color accentColor: theme.primary
-                    readonly property color surfaceColor: theme.elevated
-                    text: "\u2190"
                     implicitWidth: 42
                     implicitHeight: 40
+                    text: "\u2190"
                     font.pixelSize: 20
-                    scale: down ? 0.95 : 1
                     Accessible.name: t("action.back")
                     ToolTip.visible: hovered
-                    ToolTip.text: t("action.back")
-
-                    contentItem: Label {
-                        text: webDavAudioBackButton.text
-                        color: !webDavAudioBackButton.enabled ? theme.subtle
-                            : darkTheme && !webDavAudioBackButton.hovered && !webDavAudioBackButton.activeFocus
-                                ? theme.text : theme.primary
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        font: webDavAudioBackButton.font
-                    }
-
-                    Behavior on scale {
-                        NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
-                    }
-
+                    ToolTip.text: Accessible.name
                     background: Rectangle {
-                        radius: 10
-                        color: darkTheme
-                            ? (webDavAudioBackButton.down ? root.withAlpha(webDavAudioBackButton.accentColor, 0.28)
-                                : webDavAudioBackButton.hovered ? root.withAlpha(webDavAudioBackButton.accentColor, 0.14)
-                                : root.withAlpha(webDavAudioBackButton.surfaceColor, 0.74))
-                            : webDavAudioBackButton.down ? "#ffffff"
-                            : webDavAudioBackButton.hovered ? theme.elevatedHover
-                            : theme.elevated
-                        border.width: webDavAudioBackButton.activeFocus ? 2 : 1
-                        border.color: webDavAudioBackButton.activeFocus || webDavAudioBackButton.hovered
-                            ? root.withAlpha(webDavAudioBackButton.accentColor, 0.78) : theme.border
+                        radius: 12
+                        color: webDavAudioBackButton.hovered ? theme.elevated : audioPlayerSurface.glass
+                        border.color: webDavAudioBackButton.visualFocus ? theme.mediaFocus : audioPlayerSurface.edge
                     }
-
                     onClicked: appViewModel.minimizeWebDavAudioPlayer()
+                }
+                Label {
+                    anchors.left: webDavAudioBackButton.right
+                    anchors.leftMargin: 14
+                    anchors.right: audioActions.left
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: [appViewModel.currentServerName, appViewModel.webDavCurrentPath].filter(Boolean).join("  ·  ")
+                    textFormat: Text.PlainText
+                    color: audioPlayerSurface.secondary
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                }
+                Row {
+                    id: audioActions
+                    anchors.right: parent.right
+                    anchors.rightMargin: root.windowControlsAvailable ? windowControlsPanel.width + 34 : 22
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 10
+                    Button {
+                        id: queueToggle
+                        objectName: "audioQueueToggle"
+                        width: 42
+                        height: 38
+                        padding: 9
+                        hoverEnabled: true
+                        Accessible.name: t("music.queue")
+                        Accessible.checkable: true
+                        Accessible.checked: audioPlayerSurface.queueOpen
+                        ToolTip.visible: hovered
+                        ToolTip.text: Accessible.name
+                        onClicked: audioPlayerSurface.queueOpen = !audioPlayerSurface.queueOpen
+                        contentItem: MusicNavIcon {
+                            kind: "playlists"
+                            ink: audioPlayerSurface.queueOpen ? theme.bg : theme.text
+                        }
+                        background: Rectangle {
+                            radius: 11
+                            color: audioPlayerSurface.queueOpen ? theme.text
+                                : queueToggle.hovered ? theme.elevated : audioPlayerSurface.glass
+                            border.color: queueToggle.visualFocus ? theme.mediaFocus : "transparent"
+                        }
+                    }
+                    ModernButton {
+                        id: exitAudio
+                        text: t("action.exitPlayback")
+                        implicitHeight: 38
+                        onClicked: playerPage.exitPlaybackImmediately()
+                        background: Rectangle {
+                            radius: 11
+                            color: exitAudio.hovered ? theme.elevated : audioPlayerSurface.glass
+                            border.color: exitAudio.visualFocus ? theme.mediaFocus : audioPlayerSurface.edge
+                        }
+                    }
                 }
             }
 
-            RowLayout {
-                id: audioContentRow
+            Item {
+                id: audioContent
                 anchors.fill: parent
-                anchors.leftMargin: Math.max(22, Math.min(42, audioPlayerSurface.width * 0.04))
-                anchors.rightMargin: Math.max(22, Math.min(42, audioPlayerSurface.width * 0.04))
-                anchors.topMargin: 78
-                anchors.bottomMargin: Math.max(22, Math.min(42, audioPlayerSurface.width * 0.04))
-                spacing: 30
+                anchors.topMargin: webDavAudioTopBar.height + 12
+                anchors.bottomMargin: Math.min(38, parent.height * 0.038)
+                anchors.leftMargin: audioPlayerSurface.margin
+                anchors.rightMargin: audioPlayerSurface.margin
+                readonly property real panelWidth: Math.round(Math.max(306, Math.min(454, width * 0.32)))
+                property real reveal: audioPlayerSurface.queueOpen ? 1 : 0
+                Behavior on reveal {
+                    enabled: appViewModel.pageTransitionsEnabled && audioContent.visible
+                    NumberAnimation { duration: 310; easing.type: Easing.InOutCubic }
+                }
 
-                ColumnLayout {
+                Column {
                     id: audioNowPlaying
-                    // Use the anchored viewport, independent of the cover's own size hints.
-                    readonly property real columnWidth: Math.min(680, Math.max(510, audioContentRow.width * 0.57))
-                    readonly property real artworkSize: Math.max(0, Math.min(300,
-                        Math.max(210, columnWidth * 0.42), audioContentRow.height * 0.48))
-                    Layout.preferredWidth: columnWidth
-                    Layout.fillHeight: true
-                    spacing: 16
+                    readonly property real area: audioContent.width - (audioContent.panelWidth + audioPlayerSurface.margin) * audioContent.reveal
+                    readonly property real artworkSize: Math.floor(Math.min(width, audioContent.height - audioControls.height - spacing))
+                    width: Math.min(area - 24, Math.max(436, Math.min(620, audioContent.height * 0.74)))
+                    x: Math.round((area - width) / 2)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: audioContent.height < 600 ? 17 : 24
 
-                    Item { Layout.fillHeight: true }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: Math.max(22, audioNowPlaying.columnWidth * 0.04)
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 210
-                            Layout.alignment: Qt.AlignVCenter
-                            spacing: 8
-
-                            MutedText {
-                                Layout.fillWidth: true
-                                text: appViewModel.currentServerName
-                                font.pixelSize: 11
-                                font.bold: true
-                                elide: Text.ElideRight
-                            }
-
-                            Label {
-                                Layout.fillWidth: true
-                                text: playerPage.audioDisplayTitle
-                                color: theme.text
-                                font.pixelSize: 24
-                                font.bold: true
-                                wrapMode: Text.Wrap
-                                maximumLineCount: 3
-                                elide: Text.ElideRight
-                            }
-
-                            MutedText {
-                                Layout.fillWidth: true
-                                visible: playerPage.audioDisplayArtist.length > 0
-                                text: playerPage.audioDisplayArtist
-                                font.pixelSize: 15
-                                font.bold: true
-                                elide: Text.ElideRight
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 1
-                                Layout.topMargin: 4
-                                Layout.bottomMargin: 4
-                                color: theme.border
-                            }
-
-                            MutedText {
-                                Layout.fillWidth: true
-                                visible: playerPage.audioMetadataDetails.length > 0
-                                text: playerPage.audioMetadataDetails
-                                font.pixelSize: 12
-                                wrapMode: Text.Wrap
-                                maximumLineCount: 3
-                                elide: Text.ElideRight
-                            }
-
-                            MutedText {
-                                Layout.fillWidth: true
-                                text: (appViewModel.webDavAudioCurrentIndex + 1)
-                                    + " / " + appViewModel.webDavAudioQueueCount
-                                font.pixelSize: 12
-                            }
+                    Item {
+                        id: audioCoverFrame
+                        width: Math.max(1, audioNowPlaying.artworkSize)
+                        height: width
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        readonly property real corner: Math.round(Math.min(24, width * 0.055))
+                        scale: playerPage.audioPaused && !playerPage.audioPlaybackLoading ? 0.955 : 1
+                        Behavior on scale {
+                            enabled: appViewModel.pageTransitionsEnabled
+                            NumberAnimation { duration: 350; easing.type: Easing.OutCubic }
                         }
 
+                        // A soft shadow below the sleeve without a full-window blur layer.
+                        Repeater {
+                            model: 10
+                            delegate: Rectangle {
+                                required property int index
+                                anchors.fill: parent
+                                anchors.margins: -index * 1.6
+                                transform: Translate { y: 6 + index * 0.6 }
+                                radius: audioCoverFrame.corner + index * 2
+                                color: Qt.rgba(0, 0, 0, (darkTheme ? 0.068 : 0.039) * (1 - index / 10))
+                            }
+                        }
                         Rectangle {
-                            id: audioCoverFrame
-                            readonly property real boundedSize: audioNowPlaying.artworkSize
-
-                            Layout.minimumWidth: boundedSize
-                            Layout.preferredWidth: boundedSize
-                            Layout.maximumWidth: boundedSize
-                            Layout.minimumHeight: boundedSize
-                            Layout.preferredHeight: boundedSize
-                            Layout.maximumHeight: boundedSize
-                            Layout.alignment: Qt.AlignVCenter
-                            radius: 14
-                            color: root.withAlpha(theme.primary, darkTheme ? 0.20 : 0.10)
-                            border.color: root.withAlpha(theme.primary, 0.48)
-                            border.width: 1
-                            clip: true
-
+                            anchors.fill: parent
+                            visible: !audioCoverImage.visible
+                            radius: audioCoverFrame.corner
+                            color: theme.elevated
+                            Label {
+                                anchors.centerIn: parent
+                                text: "\u266B"
+                                font.pixelSize: parent.width * 0.32
+                                color: theme.subtle
+                            }
+                        }
+                        Item {
+                            id: audioCoverSample
+                            anchors.fill: parent
+                            readonly property url source: playerPage.audioCoverUrl
+                            readonly property int status: audioCoverImage.imageStatus
                             PosterImage {
                                 id: audioCoverImage
                                 objectName: "audioCoverImage"
                                 anchors.fill: parent
-                                anchors.margins: 1
-                                imageUrl: playerPage.audioCoverUrl.toString()
-                                radius: 13
+                                imageUrl: audioCoverSample.source.toString()
+                                radius: audioCoverFrame.corner
                                 hasOverlayBorder: true
                                 visible: imageStatus === Image.Ready
                             }
-
-                            Column {
-                                anchors.centerIn: parent
-                                width: parent.width - 32
-                                spacing: 10
-                                visible: !audioCoverImage.visible
-
-                                Label {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: "\u266B"
-                                    color: theme.primary
-                                    font.pixelSize: Math.max(58, Math.min(86, parent.width * 0.34))
-                                    font.bold: true
-                                }
-
-                                Label {
-                                    width: parent.width
-                                    text: mpvVideo.audioAlbum.length > 0
-                                        ? mpvVideo.audioAlbum : appViewModel.currentServerName
-                                    color: theme.muted
-                                    font.pixelSize: 12
-                                    font.bold: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    elide: Text.ElideRight
-                                }
-                            }
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: audioCoverFrame.corner
+                            color: "transparent"
+                            border.color: root.withAlpha(theme.text, 0.10)
                         }
                     }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 9
-
-                        MutedText { text: playerPage.formatTime(playerPage.displayedPlaybackPosition) }
-
-                        ModernSlider {
-                            id: audioProgressSlider
-                            Layout.fillWidth: true
-                            from: 0
-                            to: Math.max(1, mpvVideo.duration)
-                            value: playerPage.displayedPlaybackPosition
-                            onPressedChanged: {
-                                if (pressed) {
-                                    playerPage.beginProgressSeek(value)
-                                } else {
-                                    playerPage.commitProgressSeek()
-                                }
-                            }
-                            onMoved: playerPage.updateProgressSeek(value)
+                    Column {
+                        id: audioControls
+                        width: parent.width
+                        spacing: 7
+                        Label {
+                            width: parent.width
+                            text: playerPage.audioDisplayTitle
+                            textFormat: Text.PlainText
+                            font.pixelSize: audioContent.height < 600 ? 24 : 29
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                            color: theme.text
+                            elide: Text.ElideRight
                         }
-
-                        MutedText { text: playerPage.formatTime(mpvVideo.duration) }
-                    }
-
-                    RowLayout {
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: 18
-
+                        Label {
+                            width: parent.width
+                            text: [playerPage.audioDisplayArtist, playerPage.audioMetadataDetails].filter(Boolean).join("  ·  ")
+                            textFormat: Text.PlainText
+                            visible: text.length > 0
+                            font.pixelSize: 15
+                            font.weight: Font.Medium
+                            horizontalAlignment: Text.AlignHCenter
+                            color: audioPlayerSurface.secondary
+                            elide: Text.ElideRight
+                        }
+                        Item {
+                            width: parent.width
+                            height: 45
+                            ModernSlider {
+                                id: audioProgressSlider
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                y: 5
+                                fillColor: theme.text
+                                compactHandle: true
+                                from: 0
+                                to: Math.max(1, mpvVideo.duration)
+                                value: playerPage.displayedPlaybackPosition
+                                onPressedChanged: {
+                                    if (pressed) playerPage.beginProgressSeek(value)
+                                    else playerPage.commitProgressSeek()
+                                }
+                                onMoved: playerPage.updateProgressSeek(value)
+                            }
+                            Label {
+                                anchors.left: parent.left
+                                anchors.bottom: parent.bottom
+                                text: playerPage.formatTime(playerPage.displayedPlaybackPosition)
+                                font.pixelSize: 12
+                                color: audioPlayerSurface.secondary
+                            }
+                            Label {
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                text: playerPage.formatTime(mpvVideo.duration)
+                                font.pixelSize: 12
+                                color: audioPlayerSurface.secondary
+                            }
+                        }
                         RowLayout {
-                            spacing: 10
-
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: 23
                             AudioTransportButton {
+                                artworkStyle: true
                                 iconKind: "previous"
                                 enabled: appViewModel.webDavAudioQueueCount > 1
                                     && (appViewModel.webDavAudioRepeatMode === "all"
                                         || appViewModel.webDavAudioCurrentIndex > 0)
                                 Accessible.name: t("action.previous")
                                 ToolTip.visible: hovered
-                                ToolTip.text: t("action.previous")
+                                ToolTip.text: Accessible.name
                                 onClicked: appViewModel.skipWebDavAudioTrack(-1)
                             }
-
                             AudioTransportButton {
+                                artworkStyle: true
                                 loading: playerPage.audioPlaybackLoading
                                 iconKind: playerPage.audioPaused ? "play" : "pause"
                                 primaryAction: true
@@ -13688,169 +13760,230 @@ ApplicationWindow {
                                 ToolTip.text: Accessible.name
                                 onClicked: playerPage.toggleAudioPause()
                             }
-
                             AudioTransportButton {
+                                artworkStyle: true
                                 iconKind: "next"
                                 enabled: appViewModel.webDavAudioQueueCount > 1
                                     && (appViewModel.webDavAudioRepeatMode === "all"
                                         || appViewModel.webDavAudioCurrentIndex + 1 < appViewModel.webDavAudioQueueCount)
                                 Accessible.name: t("action.next")
                                 ToolTip.visible: hovered
-                                ToolTip.text: t("action.next")
+                                ToolTip.text: Accessible.name
                                 onClicked: appViewModel.skipWebDavAudioTrack(1)
                             }
                         }
-
-                        AudioRepeatModeSwitch {}
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 10
-
-                        BodyText { text: t("player.volume"); color: theme.muted }
-
-                        ModernSlider {
-                            Layout.fillWidth: true
-                            from: 0
-                            to: 100
-                            value: mpvVideo.volume
-                            onMoved: mpvVideo.setVolume(value)
+                        RowLayout {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: parent.width * 0.65
+                            spacing: 8
+                            AudioControlIcon {
+                                Layout.preferredWidth: 20
+                                Layout.preferredHeight: 20
+                                iconColor: audioPlayerSurface.secondary
+                                kind: "quiet"
+                            }
+                            ModernSlider {
+                                Layout.fillWidth: true
+                                Accessible.name: t("player.volume")
+                                fillColor: audioPlayerSurface.secondary
+                                compactHandle: true
+                                from: 0
+                                to: 100
+                                value: mpvVideo.volume
+                                onMoved: mpvVideo.setVolume(value)
+                                ToolTip.visible: pressed || hovered
+                                ToolTip.text: Math.round(value) + "%"
+                            }
+                            AudioControlIcon {
+                                Layout.preferredWidth: 20
+                                Layout.preferredHeight: 20
+                                iconColor: audioPlayerSurface.secondary
+                                kind: "loud"
+                            }
                         }
                     }
-
-                    Item { Layout.fillHeight: true }
                 }
 
                 Rectangle {
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: 1
-                    color: theme.border
-                }
+                    id: audioQueuePanel
+                    objectName: "audioQueuePanel"
+                    width: audioContent.panelWidth
+                    height: parent.height
+                    x: parent.width - width + (1 - opacity) * 48
+                    opacity: audioContent.reveal
+                    visible: opacity > 0
+                    enabled: audioPlayerSurface.queueOpen
+                    radius: 23
+                    color: audioPlayerSurface.glass
+                    border.color: audioPlayerSurface.edge
 
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: 14
-
-                    RowLayout {
-                        Layout.fillWidth: true
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 14
                         spacing: 12
-
-                        ColumnLayout {
+                        RowLayout {
                             Layout.fillWidth: true
-                            spacing: 2
-
+                            Layout.margins: 10
                             Label {
                                 Layout.fillWidth: true
-                                text: t("webdav.modeAudio")
-                                color: theme.text
-                                font.pixelSize: 19
+                                text: t("music.queue")
+                                font.pixelSize: 21
                                 font.bold: true
+                                color: theme.text
+                            }
+                            Label {
+                                text: t("music.trackCount").arg(appViewModel.webDavAudioQueueCount)
+                                font.pixelSize: 13
+                                color: audioPlayerSurface.secondary
+                            }
+                        }
+
+                        ListView {
+                            id: audioQueueList
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            spacing: 3
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: !appViewModel.webDavAudioPlaybackActive ? null
+                                : appViewModel.navidrome.active ? appViewModel.navidrome.queue : appViewModel.webDavItems
+                            currentIndex: appViewModel.webDavAudioCurrentIndex
+                            onCurrentIndexChanged: {
+                                if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+                            }
+                            ScrollBar.vertical: ScrollBar {}
+                            delegate: Button {
+                                id: audioQueueRow
+                                required property int index
+                                required property var model
+                                readonly property var track: appViewModel.navidrome.active ? model.modelData : null
+                                readonly property bool current: index === appViewModel.webDavAudioCurrentIndex
+                                readonly property string artist: current && playerPage.audioDisplayArtist
+                                    ? playerPage.audioDisplayArtist : track ? track.artist : ""
+                                width: audioQueueList.width
+                                height: 68
+                                padding: 10
+                                hoverEnabled: true
+                                text: current ? playerPage.audioDisplayTitle : track ? track.name : model.name || ""
+                                Accessible.name: text + (current ? " " + t("music.nowPlaying") : "")
+                                onClicked: appViewModel.startWebDavAudioPlayback(index)
+
+                                background: Rectangle {
+                                    radius: 13
+                                    color: audioQueueRow.current ? root.withAlpha(theme.text, darkTheme ? 0.14 : 0.095)
+                                        : audioQueueRow.hovered ? root.withAlpha(theme.text, 0.055) : "transparent"
+                                    border.color: audioQueueRow.visualFocus ? theme.mediaFocus : "transparent"
+                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                }
+
+                                contentItem: RowLayout {
+                                    spacing: 11
+                                    Rectangle {
+                                        Layout.preferredWidth: 46
+                                        Layout.preferredHeight: 46
+                                        radius: 8
+                                        color: root.withAlpha(theme.text, 0.07)
+                                        MusicArtwork {
+                                            id: queueArt
+                                            coverId: audioQueueRow.visible && audioQueueRow.track && !audioQueueRow.current
+                                                ? audioQueueRow.track.cover || "" : ""
+                                        }
+                                        PosterImage {
+                                            id: queueImage
+                                            anchors.fill: parent
+                                            radius: 8
+                                            hasOverlayBorder: true
+                                            imageUrl: audioQueueRow.current ? playerPage.audioCoverUrl.toString() : queueArt.localUrl
+                                            visible: imageStatus === Image.Ready
+                                        }
+                                        Label {
+                                            anchors.centerIn: parent
+                                            visible: !queueImage.visible && !audioQueueRow.current
+                                            text: String(audioQueueRow.index + 1).padStart(2, "0")
+                                            color: audioPlayerSurface.secondary
+                                            font.pixelSize: 13
+                                            font.weight: Font.DemiBold
+                                        }
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            radius: 8
+                                            color: "#77000000"
+                                            visible: audioQueueRow.current
+                                            MusicNavIcon {
+                                                anchors.centerIn: parent
+                                                width: 23
+                                                height: 23
+                                                kind: "frequent"
+                                                ink: "#ffffff"
+                                                visible: !playerPage.audioPaused
+                                            }
+                                            AudioControlIcon {
+                                                anchors.centerIn: parent
+                                                width: 34
+                                                height: 34
+                                                kind: "pause"
+                                                iconColor: "#ffffff"
+                                                visible: playerPage.audioPaused
+                                            }
+                                        }
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 3
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: audioQueueRow.text
+                                            textFormat: Text.PlainText
+                                            color: theme.text
+                                            font.pixelSize: 14
+                                            font.weight: audioQueueRow.current ? Font.Bold : Font.DemiBold
+                                            elide: Text.ElideRight
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: audioQueueRow.artist || (!audioQueueRow.track && audioQueueRow.model.bytes >= 0
+                                                ? root.formatBytes(audioQueueRow.model.bytes) : "")
+                                            textFormat: Text.PlainText
+                                            visible: text.length > 0
+                                            color: audioPlayerSurface.secondary
+                                            font.pixelSize: 12
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                    Label {
+                                        readonly property real seconds: audioQueueRow.track ? audioQueueRow.track.duration
+                                            : audioQueueRow.current ? mpvVideo.duration : 0
+                                        visible: seconds > 0
+                                        text: root.formatPlaybackTime(seconds)
+                                        color: audioPlayerSurface.secondary
+                                        font.pixelSize: 12
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 10
+                            Layout.rightMargin: 10
+                            implicitHeight: 1
+                            color: root.withAlpha(theme.text, 0.10)
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 10
+                            Layout.rightMargin: 7
+                            Layout.bottomMargin: 5
+                            Label {
+                                Layout.fillWidth: true
+                                text: t(appViewModel.webDavAudioRepeatMode === "one" ? "webdav.repeatOne"
+                                    : appViewModel.webDavAudioRepeatMode === "all" ? "webdav.repeatAll" : "webdav.repeatOff")
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                                color: audioPlayerSurface.secondary
                                 elide: Text.ElideRight
                             }
-
-                            MutedText {
-                                Layout.fillWidth: true
-                                text: appViewModel.webDavCurrentPath
-                                elide: Text.ElideMiddle
-                            }
-                        }
-
-                        Label {
-                            text: appViewModel.webDavAudioQueueCount + " " + t("webdav.audio")
-                            color: theme.primary
-                            font.pixelSize: 13
-                            font.bold: true
-                        }
-
-                        ModernButton {
-                            text: t("action.exitPlayback")
-                            danger: true
-                            onClicked: playerPage.exitPlaybackImmediately()
-                        }
-                    }
-
-                    ListView {
-                        id: audioQueueList
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-                        spacing: 7
-                        boundsBehavior: Flickable.StopAtBounds
-                        model: !appViewModel.webDavAudioPlaybackActive ? null
-                            : appViewModel.navidrome.active ? appViewModel.navidrome.queue : appViewModel.webDavItems
-                        currentIndex: appViewModel.webDavAudioCurrentIndex
-                        onCurrentIndexChanged: {
-                            if (currentIndex >= 0) {
-                                positionViewAtIndex(currentIndex, ListView.Contain)
-                            }
-                        }
-
-                        delegate: Rectangle {
-                            id: audioQueueRow
-                            required property int index
-                            required property var model
-                            readonly property var track: appViewModel.navidrome.active ? model.modelData : null
-                            readonly property string name: track ? track.name : model.name || ""
-                            width: audioQueueList.width
-                            height: 58
-                            radius: 8
-                            color: index === appViewModel.webDavAudioCurrentIndex
-                                ? root.withAlpha(theme.primary, darkTheme ? 0.24 : 0.12)
-                                : audioQueueMouse.containsMouse ? theme.elevatedHover : theme.elevated
-                            border.color: index === appViewModel.webDavAudioCurrentIndex
-                                ? root.withAlpha(theme.primary, 0.72)
-                                : theme.border
-
-                            MouseArea {
-                                id: audioQueueMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                onClicked: appViewModel.startWebDavAudioPlayback(audioQueueRow.index)
-                            }
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 12
-                                spacing: 10
-
-                                Label {
-                                    text: (audioQueueRow.index < 9 ? "0" : "") + (audioQueueRow.index + 1)
-                                    color: audioQueueRow.index === appViewModel.webDavAudioCurrentIndex ? theme.primary : theme.subtle
-                                    font.pixelSize: 12
-                                    font.bold: true
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: audioQueueRow.name
-                                        color: theme.text
-                                        font.pixelSize: 13
-                                        font.bold: audioQueueRow.index === appViewModel.webDavAudioCurrentIndex
-                                        elide: Text.ElideMiddle
-                                    }
-
-                                    MutedText {
-                                        Layout.fillWidth: true
-                                        text: audioQueueRow.track ? [audioQueueRow.track.artist, playerPage.formatTime(audioQueueRow.track.duration)].filter(Boolean).join("  ·  ")
-                                            : audioQueueRow.model.bytes >= 0 ? root.formatBytes(audioQueueRow.model.bytes) : t("webdav.audio")
-                                        font.pixelSize: 11
-                                        elide: Text.ElideRight
-                                    }
-                                }
-
-                                Label {
-                                    visible: audioQueueRow.index === appViewModel.webDavAudioCurrentIndex
-                                    text: "\u25B6"
-                                    color: theme.primary
-                                }
-                            }
+                            AudioRepeatModeSwitch {}
                         }
                     }
                 }

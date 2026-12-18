@@ -14,6 +14,7 @@
 #include <QApplication>
 #include <QBuffer>
 #include <QCryptographicHash>
+#include <QPainter>
 #include <QFile>
 #include <QFileDialog>
 #include <QFontInfo>
@@ -2010,7 +2011,7 @@ private slots:
                                 {"year",2026},{"songCount",2},{"coverArt","al-1"},{"genre","Indie Pop"}};
         const QJsonArray songs{
             QJsonObject{{"id","s1"},{"title","After Hours"},{"album","Sunset City"},{"artist","The Satellites"},{"duration",207}},
-            QJsonObject{{"id","s2"},{"title","Midnight Train"},{"album","Sunset City"},{"artist","The Satellites"},{"duration",168}}};
+            QJsonObject{{"id","s2"},{"title","Midnight Train"},{"album","[Unknown Album]"},{"artist","The Satellites"},{"duration",168},{"coverArt","al-5"}}};
         connect(&server, &QTcpServer::newConnection, &server, [&] {
             while (auto* socket = server.nextPendingConnection()) {
                 connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
@@ -2069,8 +2070,28 @@ private slots:
                         body.append(QByteArray(239616, '\0'));
                     } else if (api == "getCoverArt") {
                         ++artworkRequests;
-                        QImage cover(100, 100, QImage::Format_RGB32);
-                        cover.fill(QColor::fromHsv(query.queryItemValue("id").section('-', 1).toInt() * 40, 175, 210));
+                        // Different hues across the sleeve catch regressions to a single average color.
+                        const bool cool = query.queryItemValue("id") == "al-5";
+                        QImage cover(512, 512, QImage::Format_RGB32);
+                        QPainter painter(&cover);
+                        painter.setRenderHint(QPainter::Antialiasing);
+                        QLinearGradient sky(0, 325, 512, 80);
+                        sky.setColorAt(0, cool ? "#2671ca" : "#f24545");
+                        sky.setColorAt(0.45, cool ? "#83dcea" : "#ffac6b");
+                        sky.setColorAt(1, cool ? "#374696" : "#8352a3");
+                        painter.fillRect(cover.rect(), sky);
+                        painter.setPen(Qt::NoPen);
+                        painter.setBrush(QColor(cool ? "#eaffff" : "#fff0c3"));
+                        painter.drawEllipse(QPoint(230, 225), 100, 100);
+                        painter.setBrush(QColor("#70412360"));
+                        painter.drawEllipse(-350, 259, 810, 450);
+                        painter.setBrush(QColor("#a0301647"));
+                        painter.drawEllipse(92, 247, 940, 690);
+                        painter.setBrush(QColor(cool ? "#122452" : "#351b40"));
+                        painter.drawEllipse(-180, 332, 740, 590);
+                        painter.setBrush(QColor("#13142b"));
+                        painter.drawEllipse(112, 380, 900, 580);
+                        painter.end();
                         QBuffer out(&body);
                         out.open(QIODevice::WriteOnly);
                         cover.save(&out, "PNG");
@@ -2139,6 +2160,28 @@ private slots:
         QVERIFY(art);
         QTRY_VERIFY(art->isVisible());
         QCOMPARE(art->property("imageUrl").toString(), library->artwork("al-1"));
+        auto* backdrop = window->findChild<QQuickItem*>("audioBackdrop");
+        auto* toggle = window->findChild<QQuickItem*>("audioQueueToggle");
+        auto* panel = window->findChild<QQuickItem*>("audioQueuePanel");
+        QVERIFY(backdrop && toggle && panel && panel->isVisible());
+        const auto tone = [backdrop] { return backdrop->property("leftTint").value<QColor>(); };
+        QTRY_VERIFY(tone().red() > tone().blue() + 30);
+        QTRY_VERIFY(backdrop->property("rightTint").value<QColor>().blue() > tone().blue());
+        const auto stream = vm.currentPlaybackUrl();
+        QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+        QTRY_VERIFY(!panel->isVisible());
+        QCOMPARE(vm.currentPlaybackUrl(), stream);
+        capture("player-focused");
+        QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+        QTRY_VERIFY(panel->isVisible());
+        if (qEnvironmentVariableIsSet("VESPER_MUSIC_QA")) {
+            vm.setThemeMode("light");
+            QTRY_VERIFY(!window->property("darkTheme").toBool());
+            QTest::qWait(window->property("themeMorphDuration").toInt());
+            capture("player-light");
+            window->resize(980, 640);
+            vm.setPageTransitionsEnabled(true);
+        }
         vm.minimizeWebDavAudioPlayer();
         QCOMPARE(vm.currentView(), QString("navidrome"));
         capture("album");
@@ -2153,6 +2196,8 @@ private slots:
         QCOMPARE(vm.webDavAudioCurrentName(), QString("Midnight Train"));
         QVERIFY(validAuth);
         vm.restoreWebDavAudioPlayer();
+        QTRY_VERIFY(tone().blue() > tone().red() + 30);
+        capture("player-next");
         vm.closePlayerToDetails();
         QCOMPARE(vm.currentView(), QString("navidrome"));
         vm.backToHome();

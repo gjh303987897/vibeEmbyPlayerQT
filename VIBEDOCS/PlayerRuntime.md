@@ -614,7 +614,13 @@ handler should follow Qt's normal `deleteLater()` lifecycle.
 
 Embedded audio artwork stays inside the player layer. `PlayerController` recognizes the official `track-list/N/albumart` flag, requests the decoded cover frame with `screenshot-raw video` (BGR0 for compatibility with mpv 0.37), validates dimensions and byte layout, bounds the stored image to 1024 pixels, and exposes only a temporary local `QUrl` through `MpvVideoItem`. The previous temporary image is removed before a replacement track is shown, so QML never downloads or parses the source audio file itself.
 
-The full WebDAV audio page and draggable mini player share this single `MpvVideoItem`. Returning from the full page changes only `AppViewModel::currentView`; it does not clear the playback URL or create a second mpv instance. The mini player remains synchronized with pause, position, duration, loading, buffering, queue changes, embedded audio metadata and cover artwork, and only its explicit exit action invokes the normal stop-and-clear path.
+### Music artwork and play queue
+
+WebDAV and Navidrome use the same full music page and draggable mini player. Both share a single `MpvVideoItem`. Returning from the full page changes only `AppViewModel::currentView`. The mini player stays synchronized with playback, queue changes, metadata and artwork. Exiting playback stops and clears the stream.
+
+`AudioBackdrop` reuses the [media home palette](MediaHomeUi.md). The sample contains only the rendered sleeve, excluding its shadow, placeholders and controls. `PosterPalette` rejects outdated samples and calls `AppViewModel::featuredColors` for three local hues. Light and dark themes blend these hues into the window background on a 160 × 100 canvas. Color changes take 680 ms when transitions are enabled. Playback position updates do not repaint the gradient. Missing artwork restores the theme background.
+
+The top queue button moves the controls and artwork together without replacing the stream. The queue shows track duration and artist when available. Its footer retains the three playback modes. `AppViewModelStateTest::navidromeLibraryAndPlayback` checks regional hues, switching covers after mini-player navigation and URL stability when collapsing the queue.
 
 Audio loading uses libmpv file lifecycle events instead of the video loading overlay. `MPV_EVENT_START_FILE` resets stale position/duration and starts the indicator; `MPV_EVENT_FILE_LOADED` or `MPV_EVENT_PLAYBACK_RESTART` clears it. When `loadfile replace` switches tracks, the old file's `MPV_END_FILE` with `STOP` reason does not clear the new request's loading state or network accounting.
 
