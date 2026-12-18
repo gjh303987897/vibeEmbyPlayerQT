@@ -7056,8 +7056,9 @@ ApplicationWindow {
                     onClicked: music.library.browse(modelData)
                     background: Rectangle {
                         radius: 11
+                        // Keep the hover RGB at zero opacity so the fade never passes through black.
                         color: navRow.chosen ? root.withAlpha(music.accent, darkTheme ? 0.18 : 0.10)
-                            : navRow.hovered ? theme.elevatedHover : "transparent"
+                            : root.withAlpha(theme.elevatedHover, navRow.hovered ? 1 : 0)
                         border.color: navRow.visualFocus ? music.accent : "transparent"
                         Behavior on color { ColorAnimation { duration: 140 } }
                     }
