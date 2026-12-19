@@ -6,10 +6,13 @@
 
 #include <QBuffer>
 #include <QAuthenticator>
+#include <QDateTime>
 #include <QDomDocument>
 #include <QFutureWatcher>
+#include <QLocale>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QTimeZone>
 #include <QTimer>
 #include <QUrlQuery>
 #include <QSet>
@@ -113,6 +116,67 @@ bool isAudioFile(const QString& name)
     return extensions.contains(suffix);
 }
 
+bool isSubtitleFile(const QString& name)
+{
+    const auto suffix = name.section(QLatin1Char('.'), -1).toLower();
+    static const QSet<QString> extensions {
+        QStringLiteral("srt"), QStringLiteral("ass"), QStringLiteral("ssa"), QStringLiteral("vtt"),
+        QStringLiteral("sub"), QStringLiteral("idx"), QStringLiteral("sup"), QStringLiteral("smi"),
+        QStringLiteral("sami"), QStringLiteral("lrc"), QStringLiteral("ttml"), QStringLiteral("dfxp")
+    };
+    return extensions.contains(suffix);
+}
+
+bool isImageFile(const QString& name, const QString& contentType)
+{
+    if (contentType.startsWith(QStringLiteral("image/"), Qt::CaseInsensitive)) {
+        return true;
+    }
+    const auto suffix = name.section(QLatin1Char('.'), -1).toLower();
+    static const QSet<QString> extensions {
+        QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("png"), QStringLiteral("webp"),
+        QStringLiteral("gif"), QStringLiteral("bmp"), QStringLiteral("avif"), QStringLiteral("heic"),
+        QStringLiteral("heif"), QStringLiteral("svg"), QStringLiteral("tif"), QStringLiteral("tiff")
+    };
+    return extensions.contains(suffix);
+}
+
+QString classifyItemCategory(const WebDavItem& item)
+{
+    if (item.directory) return QStringLiteral("folder");
+    if (item.encryptedHls) return QStringLiteral("encrypted");
+    if (item.playable) return QStringLiteral("video");
+    if (item.audioPlayable) return QStringLiteral("audio");
+    if (isSubtitleFile(item.name)) return QStringLiteral("subtitle");
+    if (isImageFile(item.name, item.contentType)) return QStringLiteral("image");
+    return QStringLiteral("file");
+}
+
+qint64 parseLastModifiedEpochMs(const QString& raw)
+{
+    const auto trimmed = raw.trimmed();
+    if (trimmed.isEmpty()) {
+        return -1;
+    }
+    // RFC 2822 / HTTP-date (standard WebDAV getlastmodified format).
+    auto dt = QDateTime::fromString(trimmed, Qt::RFC2822Date);
+    if (!dt.isValid()) {
+        dt = QDateTime::fromString(trimmed, Qt::ISODateWithMs);
+    }
+    if (!dt.isValid()) {
+        dt = QDateTime::fromString(trimmed, Qt::ISODate);
+    }
+    if (!dt.isValid()) {
+        // Handle HTTP-date without timezone suffix or single-digit day.
+        static const QLocale cLocale(QLocale::C);
+        dt = cLocale.toDateTime(trimmed, QStringLiteral("ddd, dd MMM yyyy HH:mm:ss 'GMT'"));
+        if (dt.isValid()) {
+            dt.setTimeZone(QTimeZone::utc());
+        }
+    }
+    return dt.isValid() ? dt.toMSecsSinceEpoch() : -1;
+}
+
 QUrl resolvedUrl(const QUrl& baseUrl, const QString& href)
 {
     const auto hrefUrl = QUrl::fromEncoded(href.toUtf8());
@@ -181,6 +245,7 @@ WebDavListResult parseList(const QByteArray& body, const QUrl& baseUrl, bool inc
         item.relativePath = name;
         item.contentType = childText(prop, QStringLiteral("getcontenttype"));
         item.lastModified = childText(prop, QStringLiteral("getlastmodified"));
+        item.lastModifiedEpochMs = parseLastModifiedEpochMs(item.lastModified);
         item.etag = childText(prop,QStringLiteral("getetag"));
         item.directory = isDirectory;
         item.playable = !isDirectory && isVideoFile(name);
@@ -188,6 +253,7 @@ WebDavListResult parseList(const QByteArray& body, const QUrl& baseUrl, bool inc
                                              name.endsWith(QStringLiteral(".m3u8sp"), Qt::CaseInsensitive));
         item.audioPlayable = !isDirectory &&
             (isAudioFile(name) || item.contentType.startsWith(QStringLiteral("audio/"), Qt::CaseInsensitive));
+        item.category = classifyItemCategory(item);
 
         bool ok = false;
         const auto size = childText(prop, QStringLiteral("getcontentlength")).toLongLong(&ok);
@@ -215,8 +281,62 @@ QByteArray propfindBody()
     <D:getcontenttype/>
     <D:getlastmodified/>
     <D:getetag/>
+    <D:quota-available-bytes/>
+    <D:quota-used-bytes/>
   </D:prop>
 </D:propfind>)");
+}
+
+QByteArray quotaPropfindBody()
+{
+    return QByteArrayLiteral(R"(<?xml version="1.0" encoding="utf-8" ?>
+<D:propfind xmlns:D="DAV:">
+  <D:prop>
+    <D:quota-available-bytes/>
+    <D:quota-used-bytes/>
+  </D:prop>
+</D:propfind>)");
+}
+
+WebDavQuotaResult parseQuota(const QByteArray& body)
+{
+    QDomDocument document;
+    if (!document.setContent(body)) {
+        return std::unexpected(NetworkError { NetworkErrorKind::Parse, QStringLiteral("Invalid WebDAV quota XML response") });
+    }
+    if (localName(document.documentElement()).compare(QStringLiteral("multistatus"), Qt::CaseInsensitive) != 0) {
+        return std::unexpected(NetworkError { NetworkErrorKind::Parse, QStringLiteral("WebDAV quota response is not a multistatus document") });
+    }
+    WebDavQuota quota;
+    QList<QDomElement> responses;
+    collectElementsByLocalName(document, QStringLiteral("response"), responses);
+    for (const auto& response : responses) {
+        for (auto node = response.firstChild(); !node.isNull(); node = node.nextSibling()) {
+            const auto candidate = node.toElement();
+            if (candidate.isNull() || localName(candidate).compare(QStringLiteral("propstat"), Qt::CaseInsensitive) != 0) {
+                continue;
+            }
+            const auto status = childText(candidate, QStringLiteral("status"));
+            if (!status.contains(QStringLiteral(" 200 ")) && !status.endsWith(QStringLiteral(" 200 OK"))) {
+                continue;
+            }
+            const auto prop = childElement(candidate, QStringLiteral("prop"));
+            bool availOk = false;
+            const auto avail = childText(prop, QStringLiteral("quota-available-bytes")).trimmed().toLongLong(&availOk);
+            if (availOk && avail >= 0) {
+                quota.availableBytes = avail;
+            }
+            bool usedOk = false;
+            const auto used = childText(prop, QStringLiteral("quota-used-bytes")).trimmed().toLongLong(&usedOk);
+            if (usedOk && used >= 0) {
+                quota.usedBytes = used;
+            }
+        }
+        if (quota.isValid()) {
+            break;
+        }
+    }
+    return quota;
 }
 }
 
@@ -281,22 +401,34 @@ void WebDavClient::listDirectory(const ServerConfig& server,
         // Large WebDAV directories can contain thousands of XML response
         // nodes.  DOM construction, item mapping, and locale-aware sorting
         // must not block the Qt Quick render thread while the page opens.
-        auto* watcher = new QFutureWatcher<WebDavListResult>(this);
+        struct ParsedDirectoryPayload {
+            WebDavListResult items;
+            WebDavQuota quota;
+        };
+        auto* watcher = new QFutureWatcher<ParsedDirectoryPayload>(this);
         connect(watcher, &QFutureWatcherBase::finished, watcher,
-                [watcher, directoryUrl, bodySize, callback = std::move(callback)]() mutable {
-            auto items = watcher->future().takeResult();
-            if (items && items->empty()) {
+                [this, watcher, directoryUrl, serverId = server.id, bodySize, callback = std::move(callback)]() mutable {
+            auto payload = watcher->future().takeResult();
+            if (payload.quota.isValid()) {
+                emit quotaDiscovered(serverId, payload.quota);
+            }
+            if (payload.items && payload.items->empty()) {
                 AppLogger::warning(QStringLiteral("webdav"),
                                    QStringLiteral("PROPFIND returned no visible items for %1, bodyBytes=%2")
                                        .arg(directoryUrl.toString(), QString::number(bodySize)));
             }
             watcher->deleteLater();
             watcher->setParent(QCoreApplication::instance());
-            callback(std::move(items));
+            callback(std::move(payload.items));
         });
         watcher->setFuture(QtConcurrent::run(
             [body = std::move(body), directoryUrl]() {
-                return parseList(body, directoryUrl);
+                ParsedDirectoryPayload payload;
+                payload.items = parseList(body, directoryUrl);
+                if (auto quota = parseQuota(body); quota && quota->isValid()) {
+                    payload.quota = *quota;
+                }
+                return payload;
             }));
     });
 }
@@ -341,6 +473,7 @@ void WebDavClient::statItem(const ServerConfig& server,
                                                     item.name.endsWith(QStringLiteral(".m3u8sp"), Qt::CaseInsensitive));
             item.audioPlayable = !item.directory &&
                 (isAudioFile(item.name) || item.contentType.startsWith(QStringLiteral("audio/"), Qt::CaseInsensitive));
+            item.category = classifyItemCategory(item);
             callback(std::move(item));
         } else {
             callback(std::move(parsed->front()));
@@ -403,6 +536,89 @@ void WebDavClient::createDirectory(const ServerConfig& server,
         callback({});
         reply->deleteLater();
     });
+}
+
+void WebDavClient::fetchQuota(const ServerConfig& server,
+                              const QString& password,
+                              const QUrl& directoryUrl,
+                              std::function<void(WebDavQuotaResult)> callback)
+{
+    QNetworkRequest request(directoryUrl);
+    configureRequest(request, server, password);
+    request.setRawHeader("Depth", "0");
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/xml; charset=utf-8"));
+
+    auto* body = new QBuffer(this);
+    body->setData(quotaPropfindBody());
+    body->open(QIODevice::ReadOnly);
+    auto* reply = m_manager.sendCustomRequest(request, QByteArrayLiteral("PROPFIND"), body);
+    body->setParent(reply);
+    reply->setProperty("webdavUsername", server.username);
+    reply->setProperty("webdavPassword", password);
+    wireReply(reply, server);
+
+    connect(reply, &QNetworkReply::finished, reply, [this, reply, server, callback = std::move(callback)]() mutable {
+        const auto payload = reply->readAll();
+        emit networkTrafficSample(server.id, server.name, serviceTypeToString(server.serviceType),
+                                  payload.size(), quotaPropfindBody().size());
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(std::unexpected(WebDavClient::replyError(reply)));
+            reply->deleteLater();
+            return;
+        }
+        callback(parseQuota(payload));
+        reply->deleteLater();
+    });
+}
+
+QNetworkReply* WebDavClient::fetchBoundedBytes(const ServerConfig& server,
+                                               const QString& password,
+                                               const QUrl& url,
+                                               qint64 maxBytes,
+                                               std::function<void(WebDavBytesResult)> callback)
+{
+    QNetworkRequest request(url);
+    configureRequest(request, server, password);
+    auto* reply = m_manager.get(request);
+    reply->setProperty("webdavUsername", server.username);
+    reply->setProperty("webdavPassword", password);
+    wireReply(reply, server);
+
+    auto buffer = std::make_shared<QByteArray>();
+    auto overflowed = std::make_shared<bool>(false);
+    connect(reply, &QNetworkReply::readyRead, reply, [reply, buffer, overflowed, maxBytes]() {
+        if (*overflowed) return;
+        const auto chunk = reply->readAll();
+        if (maxBytes > 0 && static_cast<qint64>(buffer->size()) + static_cast<qint64>(chunk.size()) > maxBytes) {
+            *overflowed = true;
+            buffer->clear();
+            reply->abort();
+            return;
+        }
+        buffer->append(chunk);
+    });
+
+    connect(reply, &QNetworkReply::finished, reply,
+            [this, reply, server, buffer, overflowed, callback = std::move(callback)]() mutable {
+        if (!*overflowed) {
+            buffer->append(reply->readAll());
+        }
+        emit networkTrafficSample(server.id, server.name, serviceTypeToString(server.serviceType),
+                                  buffer->size(), 0);
+        if (*overflowed) {
+            callback(std::unexpected(NetworkError { NetworkErrorKind::Parse, QStringLiteral("Remote resource exceeded size limit") }));
+            reply->deleteLater();
+            return;
+        }
+        if (reply->error() != QNetworkReply::NoError) {
+            callback(std::unexpected(WebDavClient::replyError(reply)));
+            reply->deleteLater();
+            return;
+        }
+        callback(std::move(*buffer));
+        reply->deleteLater();
+    });
+    return reply;
 }
 
 void WebDavClient::configureRequest(QNetworkRequest& request,

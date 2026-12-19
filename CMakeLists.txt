@@ -245,6 +245,10 @@ qt_add_executable(vibePlayerQT
     src/services/webdav/TransferManager.h
     src/services/webdav/WebDavClient.cpp
     src/services/webdav/WebDavClient.h
+    src/services/webdav/WebDavCoverCache.cpp
+    src/services/webdav/WebDavCoverCache.h
+    src/services/webdav/WebDavLocalStore.cpp
+    src/services/webdav/WebDavLocalStore.h
     src/services/webdav/WebDavPlaybackProxy.cpp
     src/services/webdav/WebDavPlaybackProxy.h
     src/services/webdav/AesGcmDecryptor.cpp
@@ -300,8 +304,12 @@ qt_add_executable(vibePlayerQT
     src/viewmodels/TransferTaskListModel.h
     src/viewmodels/TsslPackageListModel.cpp
     src/viewmodels/TsslPackageListModel.h
+    src/viewmodels/WebDavAudioQueueModel.cpp
+    src/viewmodels/WebDavAudioQueueModel.h
     src/viewmodels/WebDavItemListModel.cpp
     src/viewmodels/WebDavItemListModel.h
+    src/viewmodels/WebDavViewModel.cpp
+    src/viewmodels/WebDavViewModel.h
 )
 
 include(cmake/Cli.cmake)
@@ -314,6 +322,7 @@ qt_add_qml_module(vibePlayerQT
     QML_FILES
         qml/Main.qml
         qml/PictureInPicture.qml
+        qml/WebDavPage.qml
         qml/ImageCacheManager.qml
         qml/ImagePreloader.qml
         qml/DataProcessManager.qml
@@ -364,6 +373,22 @@ set(VIBEPLAYER_APP_ICON_FILES
         icon/glyphs/sliders.svg
         icon/glyphs/square.svg
         icon/glyphs/x.svg
+        icon/glyphs/webdav-audio.svg
+        icon/glyphs/webdav-download.svg
+        icon/glyphs/webdav-encrypted.svg
+        icon/glyphs/webdav-file.svg
+        icon/glyphs/webdav-folder.svg
+        icon/glyphs/webdav-grid.svg
+        icon/glyphs/webdav-image.svg
+        icon/glyphs/webdav-info.svg
+        icon/glyphs/webdav-list.svg
+        icon/glyphs/webdav-recent.svg
+        icon/glyphs/webdav-search.svg
+        icon/glyphs/webdav-star.svg
+        icon/glyphs/webdav-subtitle.svg
+        icon/glyphs/webdav-transfer.svg
+        icon/glyphs/webdav-upload.svg
+        icon/glyphs/webdav-video.svg
 )
 qt_add_resources(vibePlayerQT "app_icons"
     PREFIX "/app/icons"
@@ -560,7 +585,7 @@ if(BUILD_TESTING)
     qt_add_resources(app_viewmodel_state_test "test_desktop_qml"
         PREFIX "/qt/qml/VibePlayer"
         FILES qml/ImageCacheManager.qml qml/ImagePreloader.qml qml/DataProcessManager.qml
-            qml/BindingOptimizer.qml qml/ServiceCardSheen.qml qml/PictureInPicture.qml qml/DataWorker.mjs)
+            qml/BindingOptimizer.qml qml/ServiceCardSheen.qml qml/PictureInPicture.qml qml/WebDavPage.qml qml/DataWorker.mjs)
     set_target_properties(app_viewmodel_state_test PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
     qt_add_qml_module(app_viewmodel_state_test
         URI VibePlayerTest

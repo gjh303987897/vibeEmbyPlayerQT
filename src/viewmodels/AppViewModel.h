@@ -38,7 +38,9 @@
 #include "viewmodels/ServiceCardListModel.h"
 #include "viewmodels/ScheduledPlaybackTaskListModel.h"
 #include "viewmodels/TsslPackageListModel.h"
+#include "viewmodels/WebDavAudioQueueModel.h"
 #include "viewmodels/WebDavItemListModel.h"
+#include "viewmodels/WebDavViewModel.h"
 
 #include <QDateTime>
 #include <QFont>
@@ -89,6 +91,9 @@ class AppViewModel final : public QObject {
     Q_PROPERTY(QString linkPlaybackAddress READ linkPlaybackAddress WRITE setLinkPlaybackAddress NOTIFY linkPlaybackAddressChanged)
     Q_PROPERTY(LinkPlaybackHistoryListModel* linkPlaybackHistory READ linkPlaybackHistory CONSTANT)
     Q_PROPERTY(WebDavItemListModel* webDavItems READ webDavItems CONSTANT)
+    Q_PROPERTY(WebDavViewModel* webDav READ webDav CONSTANT)
+    Q_PROPERTY(WebDavAudioQueueModel* webDavAudioQueue READ webDavAudioQueue CONSTANT)
+    Q_PROPERTY(QString webDavAudioCurrentUrl READ webDavAudioCurrentUrl NOTIFY webDavAudioPlaybackChanged)
     Q_PROPERTY(QString webDavCurrentPath READ webDavCurrentPath NOTIFY webDavCurrentPathChanged)
     Q_PROPERTY(bool webDavUploadPreparing READ webDavUploadPreparing NOTIFY webDavUploadPreparingChanged)
     Q_PROPERTY(bool webDavCreatingFolder READ webDavCreatingFolder NOTIFY webDavCreatingFolderChanged)
@@ -367,6 +372,9 @@ public:
     void setLinkPlaybackAddress(const QString& value);
     LinkPlaybackHistoryListModel* linkPlaybackHistory();
     WebDavItemListModel* webDavItems();
+    WebDavViewModel* webDav();
+    WebDavAudioQueueModel* webDavAudioQueue();
+    QString webDavAudioCurrentUrl() const;
     NavidromeViewModel* navidrome() { return &m_navidrome; }
     QString webDavCurrentPath() const;
     bool webDavUploadPreparing() const;
@@ -991,7 +999,13 @@ private:
     void applyIptvFilters();
     void loadWebDavService(const ServiceCard& card, const QString& password);
     void clearWebDavState();
-    void loadWebDavDirectory(const QUrl& url);
+    void loadWebDavDirectory(const QUrl& url, bool isRefresh = false);
+    void openWebDavVideoItem(const WebDavItem& item, qint64 resumeSeconds = 0);
+    void downloadWebDavItemObject(const WebDavItem& item);
+    void exportWebDavTsslItem(const WebDavItem& item);
+    void requestWebDavPreviewItem(const WebDavItem& item);
+    void startWebDavAudioQueue(std::vector<WebDavItem> tracks, int startIndex);
+    void recordWebDavPlaybackProgress(double positionSeconds, double durationSeconds, bool completed);
     void rebuildWebDavAudioQueue(const std::vector<WebDavItem>& items);
     void playWebDavAudioTrack(int index);
     void startWebDavHistoryPlayback(const ServiceCard& card,
@@ -1005,7 +1019,8 @@ private:
                                      const QString& encryptedSessionId = {});
     void startWebDavVideoPlayback(const WebDavItem& item,
                                   const QUrl& proxyUrl,
-                                  const QString& encryptedSessionId = {});
+                                  const QString& encryptedSessionId = {},
+                                  qint64 startSeconds = 0);
     void clearWebDavAudioPlayback();
     void saveWebDavCredentials(const ServerConfig& server, const QString& password);
     std::optional<QString> loadWebDavPassword(const ServerConfig& server);
@@ -1304,6 +1319,7 @@ private:
     LocalMediaRootListModel m_localMediaRoots;
     LocalMediaItemListModel m_localMediaItems;
     WebDavItemListModel m_webDavItems;
+    WebDavViewModel m_webDav;
     LinkPlaybackHistoryListModel m_linkPlaybackHistory;
     quint64 m_linkPlaybackHistoryRequestGeneration { 0 };
     DailyUsageStatsListModel m_usageStats;

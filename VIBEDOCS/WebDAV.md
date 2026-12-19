@@ -96,33 +96,21 @@ QML 只负责输入和展示，由 `AppViewModel::createWebDavFolder()` 编排�
 依据：[RFC 4918 §9.3 MKCOL](https://www.rfc-editor.org/rfc/rfc4918.html#section-9.3)、
 [Qt QUrl 路径编码](https://doc.qt.io/qt-6/qurl.html#setPath)。
 
-## 目录显示模式
+## 目录显示模式与独立浏览架构
 
-WebDAV 文件页提供三种显示模式（切换按钮复用 `OptionSegmentedControl`，选中块以
-  200ms `OutCubic` 滑移到新模式，见 `OptionSegmentedControl.md`）。为避免列表重建
-  阻塞 GUI 线程导致滑移动画卡顿，切换采两段式延迟提交：点击后开关先在本地预览新分段
-  并播放滑移动画，230ms 后发出 `commitRequested`；页面（`webDavListArea`）接管提交，
-  把三种视图包在带 `Translate` 变换的 `webDavModeStack` 里执行方向性交接动画：旧内容
-  按模式顺序 `default → video → audio` 的方向先 130ms 滑出淡出，随后在内容完全隐藏的
-  时间槽内写入 `AppViewModel`（过滤模型重建与三视图切换全部发生在不可见时刻，卡顿
-  不可见）；滑入不会紧跟提交启动，而是由 `modeEnterWatchTimer` 以 16ms 轮询门控揭示：
-  直到目标视图 `count===0` 或 `contentItem` 已有 delegate 且再稳定 3 拍（留给布局与
-  首帧绘制）后才开始 170ms 滑入淡入，避免露出尚未渲染完成的白屏再闪烁出列表；
-  800ms 超时保底揭示；交接触发前若 ViewModel 被其它路径改写，
-  则取消待提交并以 ViewModel 为准；交接中途再次点击时，上一次提交立即落地，动画从
-  当前实际模式重新起跳，不会产生叠加动画或残留位移；
+WebDAV 浏览页面已独立拆分为 `qml/WebDavPage.qml`、`WebDavViewModel`、`WebDavAudioQueueModel`、`WebDavCoverCache` 与 `WebDavLocalStore`，其余非 WebDAV 模块保持零侵入：
 
-- 默认模式：保留原有列表布局，展示当前目录返回的全部子文件夹和文件。
-- 视频模式：只展示当前目录中的子文件夹，以及由 C++ 层识别为可播放视频的文件；其他普通文件不会进入 QML 模型。
-- 音频模式：只保留当前目录中的音频文件，并立即按目录列表中的既有顺序开始播放。音频队列不递归进入子文件夹。
+- **独立侧栏与分区导航**：侧栏沿用滑移选中底色（使用 WebDAV 服务强调色），统一提供「全部文件 / 视频 / 音乐 / 收藏夹 / 最近访问 / 传输任务（含进行中计数）」六项导航，切换进入与退出「传输任务」与其余分区共用同一滑移选中条与两段式内容过渡动画（不跳出 WebDAV 页面，不中断后台音频）；窄窗口自动折叠为图标。`WebDavClient::listDirectory` 在单次 `PROPFIND` 中同步解析 RFC 4331 `quota-available-bytes` / `quota-used-bytes`，仅当服务端返回有效容量时展示侧栏存储空间条，不增加额外请求。
+- **面包屑、双向导航栈与快捷键**：路径采用可点击面包屑（超长路径自动折叠中间层级）并支持行内编辑（严格限制在服务根目录内）；前进/后退双向栈记录每级目录的滚动位置并自动恢复；支持 `Ctrl+F`（macOS `Cmd+F`）、`Ctrl+L`、`F5`、`Alt+←/→` 及鼠标侧键。
+- **C++ 本地过滤、自然排序与视图虚拟化**：`WebDavItemListModel` 使用 `QCollator`（`numericMode=true`）实现文件夹优先的自然排序，支持按名称、修改时间（后台线程解析 RFC 2822 / ISO 8601 时间戳）、大小、类型升降序；搜索仅过滤当前目录且不发额外 `PROPFIND`，严格遵循 `webDavShowM3u8sIdentifier` / `webDavShowM3u8sSourceFileName` 开关，隐藏字段不参与搜索、提示或复制。**「全部文件」显示当前目录的子文件夹和全部文件；「视频」与「音乐」分区仅显示当前目录下符合要求的视频或音频文件，不显示文件夹。**全部文件与视频分区可独立切换列表/网格并按 `(serviceId, section)` 记住布局；视频网格保持单 `GridView` 虚拟化，继续观看行置于 `GridView.header`。
+- **独立目录加载态**：拆出 `directoryLoading` / `refreshing` / `directoryError`，移除覆盖整页的遮罩；首次加载显示内容区骨架，刷新保留现有列表并旋转刷新图标，失败时在内容区提供重试与返回。
+- **同目录封面缓存与继续观看**：`WebDavCoverCache` 基于当前目录已有列表零 `PROPFIND` 匹配同名图片、`poster.jpg`、`folder.jpg`、`cover.jpg`、`front.jpg`，最多 4 并发、单图上限 4 MiB、LRU 64 MiB 临时文件缓存，切换目录取消未完成请求，退出服务释放缓存。`WebDavLocalStore` 独立保存 WebDAV 布局偏好、视频观看进度/继续观看、已播音频标签缓存、收藏夹与最近访问，严格按 `serviceId` 与隐私模式隔离。
+- **音乐浏览与独立播放队列**：进入「音乐」分区仅浏览当前目录中的音频文件（不显示文件夹，支持本地封面专辑头），点击歌曲、「播放全部」或「随机播放」才写入独立的 `WebDavAudioQueueModel` 并开始播放；切换目录、筛选或排序不中断后台音乐，曲目高亮按规范化 `QUrl` 匹配而非行号。保留旧版 `AppViewModel::setWebDavDisplayMode("audio")` 兼容路径。
+- **右侧文件详情抽屉**：按需展开/收起，不重置列表位置，展示预览、播放/下载/收藏、路径/大小/修改时间/类型/播放进度，以及加密文件的源文件名、存储文件名、识别码复制和 TSSL 导出入口。
 
-视频模式使用缩略图卡片网格：
+WebDAV 音频播放底层的循环与播放器能力继续沿用：
 
-- 子文件夹显示文件夹缩略图和文件夹名称。
-- 视频显示视频缩略图、扩展名、文件名和文件大小。
-- 点击子文件夹继续沿用现有 WebDAV 目录导航；点击视频继续沿用现有播放代理；卡片下载按钮继续使用现有下载规划和传输队列。
-- 切换模式只重建本地可见条目，不重新发送 `PROPFIND`，进入新的子文件夹后会继续应用当前模式。
-- 默认列表和视频网格都在固定内容区域内滚动并使用 Qt Quick 视图虚拟化，目录条目较多时不会一次性创建全部卡片。
+- 列表和网格均通过 `WebDavItemListModel` 与虚拟化视图渲染，目录条目较多时不会一次性创建全部节点。
 
 音频模式的业务状态由 `AppViewModel` 管理：
 

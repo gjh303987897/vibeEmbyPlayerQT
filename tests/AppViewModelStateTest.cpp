@@ -2610,6 +2610,231 @@ private slots:
         QCOMPARE(vm.services()->count(), 1);
         QCOMPARE(vm.privacyCards()->count(), 2); // Management metadata keeps its existing policy.
     }
+    void webDavUiStagesWorkEndToEnd()
+    {
+        // Local mock WebDAV server with root folder, subfolder, videos, cover PNG, audio, and quota.
+        class RichWebDavEndpoint final : public QTcpServer {
+        public:
+            int propfinds = 0;
+            int coverGets = 0;
+            QByteArray pngBytes;
+        protected:
+            void incomingConnection(qintptr handle) override
+            {
+                auto* socket = new QTcpSocket(this);
+                socket->setSocketDescriptor(handle);
+                connect(socket, &QTcpSocket::readyRead, socket, [this, socket]() {
+                    const auto req = socket->readAll();
+                    const auto line = req.left(req.indexOf("\r\n"));
+                    const auto parts = line.split(' ');
+                    if (parts.size() < 2) return;
+                    const auto method = parts[0];
+                    const auto path = parts[1];
+                    if (method == "PROPFIND") {
+                        ++propfinds;
+                        QByteArray xml;
+                        if (path.startsWith("/Sub")) {
+                            xml = R"(<?xml version="1.0" encoding="utf-8"?>
+<D:multistatus xmlns:D="DAV:">
+  <D:response><D:href>/Sub/</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status>
+    <D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:propstat></D:response>
+  <D:response><D:href>/Sub/Inside.mkv</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status>
+    <D:prop><D:displayname>Inside.mkv</D:displayname><D:getcontentlength>500</D:getcontentlength></D:prop></D:propstat></D:response>
+</D:multistatus>)";
+                        } else {
+                            xml = R"(<?xml version="1.0" encoding="utf-8"?>
+<D:multistatus xmlns:D="DAV:">
+  <D:response><D:href>/</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status>
+    <D:prop><D:resourcetype><D:collection/></D:resourcetype>
+      <D:quota-used-bytes>2048</D:quota-used-bytes>
+      <D:quota-available-bytes>8192</D:quota-available-bytes></D:prop></D:propstat></D:response>
+  <D:response><D:href>/Sub/</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status>
+    <D:prop><D:displayname>Sub</D:displayname><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:propstat></D:response>
+  <D:response><D:href>/Episode%2010.mkv</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status>
+    <D:prop><D:displayname>Episode 10.mkv</D:displayname><D:getcontentlength>2000</D:getcontentlength>
+      <D:getlastmodified>Tue, 02 Jan 2024 10:00:00 GMT</D:getlastmodified></D:prop></D:propstat></D:response>
+  <D:response><D:href>/Episode%202.mkv</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status>
+    <D:prop><D:displayname>Episode 2.mkv</D:displayname><D:getcontentlength>1000</D:getcontentlength>
+      <D:getlastmodified>Wed, 03 Jan 2024 10:00:00 GMT</D:getlastmodified></D:prop></D:propstat></D:response>
+  <D:response><D:href>/Episode%202.png</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status>
+    <D:prop><D:displayname>Episode 2.png</D:displayname><D:getcontenttype>image/png</D:getcontenttype>
+      <D:getcontentlength>128</D:getcontentlength></D:prop></D:propstat></D:response>
+  <D:response><D:href>/secret.m3u8sp</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status>
+    <D:prop><D:displayname>secret.m3u8sp</D:displayname><D:getcontentlength>4096</D:getcontentlength></D:prop></D:propstat></D:response>
+  <D:response><D:href>/Song%20A.mp3</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status>
+    <D:prop><D:displayname>Song A.mp3</D:displayname><D:getcontenttype>audio/mpeg</D:getcontenttype>
+      <D:getcontentlength>300</D:getcontentlength></D:prop></D:propstat></D:response>
+  <D:response><D:href>/Song%20B.mp3</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status>
+    <D:prop><D:displayname>Song B.mp3</D:displayname><D:getcontenttype>audio/mpeg</D:getcontenttype>
+      <D:getcontentlength>400</D:getcontentlength></D:prop></D:propstat></D:response>
+</D:multistatus>)";
+                        }
+                        socket->write("HTTP/1.1 207 Multi-Status\r\nContent-Type: application/xml\r\nContent-Length: "
+                                      + QByteArray::number(xml.size()) + "\r\nConnection: close\r\n\r\n" + xml);
+                    } else if (method == "GET" && path == "/Episode%202.png") {
+                        ++coverGets;
+                        socket->write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: "
+                                      + QByteArray::number(pngBytes.size()) + "\r\nConnection: close\r\n\r\n" + pngBytes);
+                    } else {
+                        socket->write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    }
+                    socket->disconnectFromHost();
+                });
+            }
+        };
+
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        // Create a tiny valid 2x2 PNG in memory.
+        QImage img(2, 2, QImage::Format_ARGB32);
+        img.fill(Qt::blue);
+        QByteArray png;
+        QBuffer buf(&png);
+        QVERIFY(buf.open(QIODevice::WriteOnly));
+        QVERIFY(img.save(&buf, "PNG"));
+
+        RichWebDavEndpoint endpoint;
+        endpoint.pngBytes = png;
+        QVERIFY(endpoint.listen(QHostAddress::LocalHost, 0));
+
+        auto service = card("webdav-stages");
+        service.server.serviceType = ServiceType::WebDAV;
+        service.server.baseUrl = QString("http://127.0.0.1:%1/").arg(endpoint.serverPort());
+        service.server.username = QStringLiteral("alice");
+
+        AppViewModel vm(nullptr, temporary.filePath("cards.db"));
+        vm.services()->setCards({service});
+        vm.editServiceCard(0);
+        vm.loginSelectedService("secret");
+
+        auto* dav = vm.webDav();
+        QVERIFY(dav);
+        QTRY_VERIFY(vm.currentView() == "webdav" && !dav->directoryLoading() && dav->hasLoadedOnce());
+
+        // Stage 1: Single PROPFIND loaded items + RFC 4331 quota.
+        QCOMPARE(endpoint.propfinds, 1);
+        QVERIFY(dav->hasQuota());
+        QCOMPARE(dav->quotaUsedBytes(), qint64(2048));
+        QCOMPARE(dav->quotaAvailableBytes(), qint64(8192));
+        QCOMPARE(dav->folderCount(), 1);
+        QCOMPARE(dav->videoCount(), 3);
+        QCOMPARE(dav->audioCount(), 2);
+
+        // Stage 1: Natural sorting (folders first, Episode 2 before Episode 10) + zero extra PROPFIND.
+        QCOMPARE(dav->items()->itemAt(0)->name, QStringLiteral("Sub"));
+        const int ep2Row = dav->items()->rowForUrl(QUrl(service.server.baseUrl + QStringLiteral("Episode%202.mkv")));
+        const int ep10Row = dav->items()->rowForUrl(QUrl(service.server.baseUrl + QStringLiteral("Episode%2010.mkv")));
+        QVERIFY(ep2Row > 0 && ep10Row > ep2Row);
+
+        // Sort by size descending: secret.m3u8sp (4096) > Episode 10 (2000) > Episode 2 (1000).
+        dav->setSort(QStringLiteral("size"), false);
+        QCOMPARE(dav->items()->itemAt(0)->name, QStringLiteral("Sub")); // folder stays first
+        QCOMPARE(dav->items()->itemAt(1)->name, QStringLiteral("secret.m3u8sp"));
+        QCOMPARE(dav->items()->itemAt(2)->name, QStringLiteral("Episode 10.mkv"));
+        dav->setSort(QStringLiteral("name"), true);
+
+        // Stage 1: M3U8SP privacy-aware search (hidden metadata must not match search!).
+        const QUrl encUrl(service.server.baseUrl + QStringLiteral("secret.m3u8sp"));
+        dav->onM3u8sMetadataResolved(encUrl, QStringLiteral("8F3A92BC"), QStringLiteral("Interstellar.mkv"));
+        vm.setWebDavShowM3u8sSourceFileName(false);
+        vm.setWebDavShowM3u8sIdentifier(false);
+        dav->setSearchQuery(QStringLiteral("Interstellar"));
+        QCOMPARE(dav->items()->count(), 0);
+        dav->setSearchQuery(QStringLiteral("8F3A"));
+        QCOMPARE(dav->items()->count(), 0);
+        vm.setWebDavShowM3u8sSourceFileName(true);
+        dav->setSearchQuery(QStringLiteral("Interstellar"));
+        QCOMPARE(dav->items()->count(), 1);
+        dav->clearSearch();
+        QCOMPARE(endpoint.propfinds, 1);
+
+        // Stage 1: Independent layout memory per section + Video mode shows ONLY videos (no folders).
+        QCOMPARE(dav->viewLayout(), QStringLiteral("list"));
+        dav->setSection(QStringLiteral("video"));
+        QCOMPARE(dav->viewLayout(), QStringLiteral("grid"));
+        QCOMPARE(dav->folders()->count(), 0);
+        QCOMPARE(dav->items()->count(), 3);
+        for (int i = 0; i < dav->items()->count(); ++i) {
+            QVERIFY(!dav->items()->itemAt(i)->directory);
+            QVERIFY(dav->items()->itemAt(i)->playable);
+        }
+        dav->setViewLayout(QStringLiteral("list"));
+        dav->setSection(QStringLiteral("all"));
+        QCOMPARE(dav->viewLayout(), QStringLiteral("list"));
+        QCOMPARE(dav->folders()->count(), 1);
+        dav->setSection(QStringLiteral("video"));
+        QCOMPARE(dav->viewLayout(), QStringLiteral("list"));
+        dav->setViewLayout(QStringLiteral("grid"));
+
+        // Stage 2: Same-directory cover matching & async download + Continue Watching.
+        const QUrl ep2Url(service.server.baseUrl + QStringLiteral("Episode%202.mkv"));
+        const auto ep2Item = dav->items()->itemByUrl(ep2Url);
+        QVERIFY(ep2Item.has_value());
+        QVERIFY(ep2Item->coverRemoteUrl.isValid());
+        dav->requestCoverForUrl(WebDavItemListModel::canonicalUrlKey(ep2Item->coverRemoteUrl));
+        QTRY_VERIFY(!dav->items()->itemByUrl(ep2Url)->coverLocalUrl.isEmpty());
+        QCOMPARE(endpoint.coverGets, 1);
+
+        dav->recordVideoProgress(service.server.id, ep2Url, QStringLiteral("Episode 2.mkv"),
+                                 120, 600, false, false, false);
+        QCOMPARE(dav->continueWatching().size(), 1);
+        QCOMPARE(dav->savedResumePositionFor(ep2Url), qint64(120));
+
+        // Stage 3: Switching to Music section shows ONLY audio files (no folders) and does NOT auto-play;
+        // playing builds a decoupled queue that survives folder nav!
+        dav->setSection(QStringLiteral("audio"));
+        QCOMPARE(dav->folders()->count(), 0);
+        QCOMPARE(dav->items()->count(), 2);
+        for (int i = 0; i < dav->items()->count(); ++i) {
+            QVERIFY(!dav->items()->itemAt(i)->directory);
+            QVERIFY(dav->items()->itemAt(i)->audioPlayable);
+        }
+        QVERIFY(!vm.webDavAudioPlaybackActive());
+        const auto songAUrl = WebDavItemListModel::canonicalUrlKey(QUrl(service.server.baseUrl + QStringLiteral("Song%20A.mp3")));
+        dav->playAudioByUrl(songAUrl);
+        QVERIFY(vm.webDavAudioPlaybackActive());
+        QCOMPARE(vm.webDavAudioQueue()->count(), 2);
+        QCOMPARE(dav->currentPlayingAudioUrl(), songAUrl);
+        vm.minimizeWebDavAudioPlayer();
+        QCOMPARE(vm.currentView(), QStringLiteral("webdav"));
+
+        // Switch back to All Files and navigate into Sub/ while audio is playing: audio MUST keep playing!
+        dav->setSection(QStringLiteral("all"));
+        dav->saveViewportState(240.0, QString());
+        const auto subUrl = WebDavItemListModel::canonicalUrlKey(QUrl(service.server.baseUrl + QStringLiteral("Sub/")));
+        dav->openItemByUrl(subUrl);
+        QTRY_VERIFY(!dav->directoryLoading() && dav->currentPath() == QStringLiteral("/Sub/"));
+        QVERIFY(vm.webDavAudioPlaybackActive());
+        QCOMPARE(vm.webDavAudioQueue()->count(), 2);
+        QCOMPARE(dav->currentPlayingAudioUrl(), songAUrl);
+        QVERIFY(dav->canGoBack());
+        QVERIFY(dav->goBack());
+        QTRY_VERIFY(!dav->directoryLoading() && dav->currentPath() == QStringLiteral("/"));
+        QCOMPARE(dav->pendingRestoreScrollY(), 240.0);
+        QVERIFY(dav->canGoForward());
+
+        // Stage 4: Details drawer & Favorites / Recent visits.
+        dav->openDetailsByUrl(WebDavItemListModel::canonicalUrlKey(ep2Url));
+        QVERIFY(dav->detailsOpen());
+        QCOMPARE(dav->selectedItem().value(QStringLiteral("name")).toString(), QStringLiteral("Episode 2.mkv"));
+        dav->toggleFavoriteByUrl(WebDavItemListModel::canonicalUrlKey(ep2Url));
+        QCOMPARE(dav->favorites().size(), 1);
+        QVERIFY(dav->selectedItem().value(QStringLiteral("favorite")).toBool());
+        dav->closeDetails();
+        QVERIFY(!dav->detailsOpen());
+        QVERIFY(!dav->recentVisits().isEmpty());
+        dav->clearRecentVisits();
+        QVERIFY(dav->recentVisits().isEmpty());
+
+        // Stage 4: Inline Transfers sidebar section keeps WebDAV view & audio intact and goes back cleanly.
+        dav->setSection(QStringLiteral("video"));
+        dav->setSection(QStringLiteral("transfers"));
+        QCOMPARE(vm.currentView(), QStringLiteral("webdav"));
+        QCOMPARE(dav->section(), QStringLiteral("transfers"));
+        QVERIFY(vm.webDavAudioPlaybackActive());
+        QVERIFY(dav->goBack());
+        QCOMPARE(dav->section(), QStringLiteral("video"));
+    }
 };
 
 QTEST_MAIN(AppViewModelStateTest)

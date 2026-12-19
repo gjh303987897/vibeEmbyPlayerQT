@@ -792,7 +792,7 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("webdav.invalidFolderName"), QStringLiteral("Enter a folder name without /, \\, control characters, or . and ..") },
         { QStringLiteral("webdav.folderExists"), QStringLiteral("A file or folder with this name already exists, or the server does not allow folder creation (HTTP 405)") },
         { QStringLiteral("webdav.empty"), QStringLiteral("This folder is empty") },
-        { QStringLiteral("webdav.videoEmpty"), QStringLiteral("No folders or videos in this folder") },
+        { QStringLiteral("webdav.videoEmpty"), QStringLiteral("No videos in this folder") },
         { QStringLiteral("webdav.audioEmpty"), QStringLiteral("No audio files in this folder") },
         { QStringLiteral("webdav.displayMode"), QStringLiteral("View") },
         { QStringLiteral("webdav.showM3u8sIdentifier"), QStringLiteral("Show M3U8S identifier") },
@@ -801,7 +801,7 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("webdav.modeDefault"), QStringLiteral("Default") },
         { QStringLiteral("webdav.modeVideo"), QStringLiteral("Video") },
         { QStringLiteral("webdav.modeAudio"), QStringLiteral("Audio") },
-        { QStringLiteral("webdav.videoModeHint"), QStringLiteral("Folders and videos only") },
+        { QStringLiteral("webdav.videoModeHint"), QStringLiteral("Videos in this folder only") },
         { QStringLiteral("webdav.audioModeHint"), QStringLiteral("Play audio from this folder") },
         { QStringLiteral("webdav.repeatOff"), QStringLiteral("Play in order") },
         { QStringLiteral("webdav.repeatOne"), QStringLiteral("Repeat current track") },
@@ -812,6 +812,8 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("webdav.audio"), QStringLiteral("Audio") },
         { QStringLiteral("webdav.loadingFolder"), QStringLiteral("Loading folder...") },
         { QStringLiteral("webdav.loadingHint"), QStringLiteral("Reading remote directory") },
+        { QStringLiteral("webdav.preparingPlayback"), QStringLiteral("Preparing playback...") },
+        { QStringLiteral("webdav.preparingHint"), QStringLiteral("Loading stream metadata") },
         { QStringLiteral("webdav.defaultDownload"), QStringLiteral("Default download folder") },
         { QStringLiteral("webdav.noDownloadFolder"), QStringLiteral("Ask every time") },
         { QStringLiteral("webdav.spaceWarningTitle"), QStringLiteral("Storage check") },
@@ -822,6 +824,72 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("webdav.tsslRestored"), QStringLiteral("TSSL restored to local secure storage") },
         { QStringLiteral("webdav.tsslExported"), QStringLiteral("TSSL export completed") },
         { QStringLiteral("webdav.tsslAlreadyExists"), QStringLiteral("This TSSL already exists") },
+        { QStringLiteral("webdav.library"), QStringLiteral("Library") },
+        { QStringLiteral("webdav.sectionAll"), QStringLiteral("All Files") },
+        { QStringLiteral("webdav.sectionVideo"), QStringLiteral("Videos") },
+        { QStringLiteral("webdav.sectionAudio"), QStringLiteral("Music") },
+        { QStringLiteral("webdav.sectionFavorites"), QStringLiteral("Favorites") },
+        { QStringLiteral("webdav.sectionRecent"), QStringLiteral("Recent") },
+        { QStringLiteral("webdav.storageSpace"), QStringLiteral("Storage") },
+        { QStringLiteral("webdav.storageUsed"), QStringLiteral("%1 used of %2") },
+        { QStringLiteral("webdav.storageAvailable"), QStringLiteral("%1 available") },
+        { QStringLiteral("webdav.searchPlaceholder"), QStringLiteral("Search current folder...") },
+        { QStringLiteral("webdav.pathPlaceholder"), QStringLiteral("Enter folder path...") },
+        { QStringLiteral("webdav.sort"), QStringLiteral("Sort") },
+        { QStringLiteral("webdav.sortName"), QStringLiteral("Name") },
+        { QStringLiteral("webdav.sortModified"), QStringLiteral("Date Modified") },
+        { QStringLiteral("webdav.sortSize"), QStringLiteral("Size") },
+        { QStringLiteral("webdav.sortType"), QStringLiteral("Type") },
+        { QStringLiteral("webdav.sortAsc"), QStringLiteral("Ascending") },
+        { QStringLiteral("webdav.sortDesc"), QStringLiteral("Descending") },
+        { QStringLiteral("webdav.layoutList"), QStringLiteral("List") },
+        { QStringLiteral("webdav.layoutGrid"), QStringLiteral("Grid") },
+        { QStringLiteral("webdav.densityStandard"), QStringLiteral("Standard rows") },
+        { QStringLiteral("webdav.densityCompact"), QStringLiteral("Compact rows") },
+        { QStringLiteral("webdav.moreActions"), QStringLiteral("More actions") },
+        { QStringLiteral("webdav.colName"), QStringLiteral("Name") },
+        { QStringLiteral("webdav.colModified"), QStringLiteral("Modified") },
+        { QStringLiteral("webdav.colSize"), QStringLiteral("Size") },
+        { QStringLiteral("webdav.colType"), QStringLiteral("Type") },
+        { QStringLiteral("webdav.colActions"), QStringLiteral("Actions") },
+        { QStringLiteral("webdav.typeSubtitle"), QStringLiteral("Subtitle") },
+        { QStringLiteral("webdav.typeImage"), QStringLiteral("Image") },
+        { QStringLiteral("webdav.typeFile"), QStringLiteral("File") },
+        { QStringLiteral("webdav.typeEncrypted"), QStringLiteral("Encrypted Video") },
+        { QStringLiteral("webdav.foldersHeading"), QStringLiteral("Folders") },
+        { QStringLiteral("webdav.videosHeading"), QStringLiteral("Videos") },
+        { QStringLiteral("webdav.tracksHeading"), QStringLiteral("Tracks") },
+        { QStringLiteral("webdav.continueWatching"), QStringLiteral("Continue Watching") },
+        { QStringLiteral("webdav.remainingTime"), QStringLiteral("%1 left") },
+        { QStringLiteral("webdav.playAll"), QStringLiteral("Play All") },
+        { QStringLiteral("webdav.shufflePlay"), QStringLiteral("Shuffle") },
+        { QStringLiteral("webdav.nowPlaying"), QStringLiteral("Now Playing") },
+        { QStringLiteral("webdav.details"), QStringLiteral("Details") },
+        { QStringLiteral("webdav.open"), QStringLiteral("Open") },
+        { QStringLiteral("webdav.play"), QStringLiteral("Play") },
+        { QStringLiteral("webdav.resume"), QStringLiteral("Resume") },
+        { QStringLiteral("webdav.favorite"), QStringLiteral("Add to Favorites") },
+        { QStringLiteral("webdav.unfavorite"), QStringLiteral("Remove from Favorites") },
+        { QStringLiteral("webdav.copyIdentifier"), QStringLiteral("Copy identifier") },
+        { QStringLiteral("webdav.copied"), QStringLiteral("Copied") },
+        { QStringLiteral("webdav.path"), QStringLiteral("Path") },
+        { QStringLiteral("webdav.storageFileName"), QStringLiteral("Storage filename") },
+        { QStringLiteral("webdav.progress"), QStringLiteral("Progress") },
+        { QStringLiteral("webdav.completed"), QStringLiteral("Completed") },
+        { QStringLiteral("webdav.searchEmpty"), QStringLiteral("No files match \"%1\"") },
+        { QStringLiteral("webdav.clearSearch"), QStringLiteral("Clear search") },
+        { QStringLiteral("webdav.retry"), QStringLiteral("Retry") },
+        { QStringLiteral("webdav.goBack"), QStringLiteral("Go back") },
+        { QStringLiteral("webdav.goForward"), QStringLiteral("Go forward") },
+        { QStringLiteral("webdav.favoritesEmpty"), QStringLiteral("No favorite files or folders yet") },
+        { QStringLiteral("webdav.recentEmpty"), QStringLiteral("No recent items yet") },
+        { QStringLiteral("webdav.clearRecent"), QStringLiteral("Clear recent") },
+        { QStringLiteral("webdav.removeEntry"), QStringLiteral("Remove") },
+        { QStringLiteral("webdav.uploadMenu"), QStringLiteral("Upload") },
+        { QStringLiteral("webdav.uploadFiles"), QStringLiteral("Upload files") },
+        { QStringLiteral("webdav.uploadFolder"), QStringLiteral("Upload folder") },
+        { QStringLiteral("webdav.editPath"), QStringLiteral("Edit path") },
+        { QStringLiteral("webdav.accountPrefix"), QStringLiteral("WebDAV") },
         { QStringLiteral("transfers.title"), QStringLiteral("Transfers") },
         { QStringLiteral("transfers.subtitle"), QStringLiteral("Download queue and recent activity") },
         { QStringLiteral("transfers.detailsSubtitle"), QStringLiteral("File progress for this download") },
@@ -2078,7 +2146,7 @@ const QHash<QString, QString>& webDavChineseTexts()
         { QStringLiteral("webdav.invalidFolderName"), QStringLiteral("请输入文件夹名称，不能包含 /、\\、控制字符，也不能使用 . 或 ..") },
         { QStringLiteral("webdav.folderExists"), QStringLiteral("同名文件或文件夹已存在，或服务器不允许创建文件夹（HTTP 405）") },
         { QStringLiteral("webdav.empty"), QStringLiteral("当前文件夹为空") },
-        { QStringLiteral("webdav.videoEmpty"), QStringLiteral("当前文件夹中没有子文件夹或视频") },
+        { QStringLiteral("webdav.videoEmpty"), QStringLiteral("当前文件夹中没有视频文件") },
         { QStringLiteral("webdav.audioEmpty"), QStringLiteral("当前文件夹中没有音频文件") },
         { QStringLiteral("webdav.displayMode"), QStringLiteral("显示模式") },
         { QStringLiteral("webdav.showM3u8sIdentifier"), QStringLiteral("显示 M3U8S 识别码") },
@@ -2087,7 +2155,7 @@ const QHash<QString, QString>& webDavChineseTexts()
         { QStringLiteral("webdav.modeDefault"), QStringLiteral("默认") },
         { QStringLiteral("webdav.modeVideo"), QStringLiteral("视频") },
         { QStringLiteral("webdav.modeAudio"), QStringLiteral("音频") },
-        { QStringLiteral("webdav.videoModeHint"), QStringLiteral("仅显示子文件夹和视频") },
+        { QStringLiteral("webdav.videoModeHint"), QStringLiteral("仅显示当前文件夹中的视频") },
         { QStringLiteral("webdav.audioModeHint"), QStringLiteral("播放当前文件夹中的音频") },
         { QStringLiteral("webdav.repeatOff"), QStringLiteral("顺序播放") },
         { QStringLiteral("webdav.repeatOne"), QStringLiteral("单曲循环") },
@@ -2098,6 +2166,8 @@ const QHash<QString, QString>& webDavChineseTexts()
         { QStringLiteral("webdav.audio"), QStringLiteral("音频") },
         { QStringLiteral("webdav.loadingFolder"), QStringLiteral("正在加载文件夹...") },
         { QStringLiteral("webdav.loadingHint"), QStringLiteral("正在读取远程目录") },
+        { QStringLiteral("webdav.preparingPlayback"), QStringLiteral("正在准备播放…") },
+        { QStringLiteral("webdav.preparingHint"), QStringLiteral("正在解析视频流信息") },
         { QStringLiteral("webdav.defaultDownload"), QStringLiteral("默认下载文件夹") },
         { QStringLiteral("webdav.noDownloadFolder"), QStringLiteral("每次询问") },
         { QStringLiteral("webdav.spaceWarningTitle"), QStringLiteral("存储空间检查") },
@@ -2108,6 +2178,72 @@ const QHash<QString, QString>& webDavChineseTexts()
         { QStringLiteral("webdav.tsslRestored"), QStringLiteral("TSSL 已恢复到本机存储") },
         { QStringLiteral("webdav.tsslExported"), QStringLiteral("TSSL 导出完成") },
         { QStringLiteral("webdav.tsslAlreadyExists"), QStringLiteral("该TSSL已存在") },
+        { QStringLiteral("webdav.library"), QStringLiteral("资料库") },
+        { QStringLiteral("webdav.sectionAll"), QStringLiteral("全部文件") },
+        { QStringLiteral("webdav.sectionVideo"), QStringLiteral("视频") },
+        { QStringLiteral("webdav.sectionAudio"), QStringLiteral("音乐") },
+        { QStringLiteral("webdav.sectionFavorites"), QStringLiteral("收藏夹") },
+        { QStringLiteral("webdav.sectionRecent"), QStringLiteral("最近访问") },
+        { QStringLiteral("webdav.storageSpace"), QStringLiteral("存储空间") },
+        { QStringLiteral("webdav.storageUsed"), QStringLiteral("已用 %1 / %2") },
+        { QStringLiteral("webdav.storageAvailable"), QStringLiteral("可用 %1") },
+        { QStringLiteral("webdav.searchPlaceholder"), QStringLiteral("搜索当前目录…") },
+        { QStringLiteral("webdav.pathPlaceholder"), QStringLiteral("输入目录路径…") },
+        { QStringLiteral("webdav.sort"), QStringLiteral("排序") },
+        { QStringLiteral("webdav.sortName"), QStringLiteral("名称") },
+        { QStringLiteral("webdav.sortModified"), QStringLiteral("修改时间") },
+        { QStringLiteral("webdav.sortSize"), QStringLiteral("大小") },
+        { QStringLiteral("webdav.sortType"), QStringLiteral("类型") },
+        { QStringLiteral("webdav.sortAsc"), QStringLiteral("升序") },
+        { QStringLiteral("webdav.sortDesc"), QStringLiteral("降序") },
+        { QStringLiteral("webdav.layoutList"), QStringLiteral("列表") },
+        { QStringLiteral("webdav.layoutGrid"), QStringLiteral("网格") },
+        { QStringLiteral("webdav.densityStandard"), QStringLiteral("标准行高") },
+        { QStringLiteral("webdav.densityCompact"), QStringLiteral("紧凑行高") },
+        { QStringLiteral("webdav.moreActions"), QStringLiteral("更多操作") },
+        { QStringLiteral("webdav.colName"), QStringLiteral("名称") },
+        { QStringLiteral("webdav.colModified"), QStringLiteral("修改时间") },
+        { QStringLiteral("webdav.colSize"), QStringLiteral("大小") },
+        { QStringLiteral("webdav.colType"), QStringLiteral("类型") },
+        { QStringLiteral("webdav.colActions"), QStringLiteral("操作") },
+        { QStringLiteral("webdav.typeSubtitle"), QStringLiteral("字幕") },
+        { QStringLiteral("webdav.typeImage"), QStringLiteral("图片") },
+        { QStringLiteral("webdav.typeFile"), QStringLiteral("文件") },
+        { QStringLiteral("webdav.typeEncrypted"), QStringLiteral("加密视频") },
+        { QStringLiteral("webdav.foldersHeading"), QStringLiteral("文件夹") },
+        { QStringLiteral("webdav.videosHeading"), QStringLiteral("视频") },
+        { QStringLiteral("webdav.tracksHeading"), QStringLiteral("歌曲") },
+        { QStringLiteral("webdav.continueWatching"), QStringLiteral("继续观看") },
+        { QStringLiteral("webdav.remainingTime"), QStringLiteral("剩余 %1") },
+        { QStringLiteral("webdav.playAll"), QStringLiteral("播放全部") },
+        { QStringLiteral("webdav.shufflePlay"), QStringLiteral("随机播放") },
+        { QStringLiteral("webdav.nowPlaying"), QStringLiteral("正在播放") },
+        { QStringLiteral("webdav.details"), QStringLiteral("文件详情") },
+        { QStringLiteral("webdav.open"), QStringLiteral("打开") },
+        { QStringLiteral("webdav.play"), QStringLiteral("播放") },
+        { QStringLiteral("webdav.resume"), QStringLiteral("继续播放") },
+        { QStringLiteral("webdav.favorite"), QStringLiteral("加入收藏") },
+        { QStringLiteral("webdav.unfavorite"), QStringLiteral("取消收藏") },
+        { QStringLiteral("webdav.copyIdentifier"), QStringLiteral("复制识别码") },
+        { QStringLiteral("webdav.copied"), QStringLiteral("已复制") },
+        { QStringLiteral("webdav.path"), QStringLiteral("路径") },
+        { QStringLiteral("webdav.storageFileName"), QStringLiteral("存储文件名") },
+        { QStringLiteral("webdav.progress"), QStringLiteral("播放进度") },
+        { QStringLiteral("webdav.completed"), QStringLiteral("已看完") },
+        { QStringLiteral("webdav.searchEmpty"), QStringLiteral("未找到匹配“%1”的文件") },
+        { QStringLiteral("webdav.clearSearch"), QStringLiteral("清除搜索") },
+        { QStringLiteral("webdav.retry"), QStringLiteral("重试") },
+        { QStringLiteral("webdav.goBack"), QStringLiteral("返回") },
+        { QStringLiteral("webdav.goForward"), QStringLiteral("前进") },
+        { QStringLiteral("webdav.favoritesEmpty"), QStringLiteral("暂无收藏的文件或目录") },
+        { QStringLiteral("webdav.recentEmpty"), QStringLiteral("暂无最近访问记录") },
+        { QStringLiteral("webdav.clearRecent"), QStringLiteral("清空最近访问") },
+        { QStringLiteral("webdav.removeEntry"), QStringLiteral("移除") },
+        { QStringLiteral("webdav.uploadMenu"), QStringLiteral("上传") },
+        { QStringLiteral("webdav.uploadFiles"), QStringLiteral("上传文件") },
+        { QStringLiteral("webdav.uploadFolder"), QStringLiteral("上传文件夹") },
+        { QStringLiteral("webdav.editPath"), QStringLiteral("编辑路径") },
+        { QStringLiteral("webdav.accountPrefix"), QStringLiteral("WebDAV") },
     };
     return texts;
 }
@@ -2303,7 +2439,58 @@ AppViewModel::AppViewModel(QObject* parent, QString databasePath)
     , m_updateService(this)
     , m_scheduledPlaybackManager(m_embyClient, m_repository, this)
     , m_serviceCardLoader(this, std::move(databasePath))
+    , m_webDav(m_webDavClient, m_webDavItems, this)
 {
+    if (!m_databasePathOverride.isEmpty()) {
+        m_webDav.setLocalStorePath(m_databasePathOverride + QStringLiteral(".webdav-ui.json"));
+    }
+    connect(&m_webDavClient, &WebDavClient::quotaDiscovered, this,
+            [this](const QString& serviceId, const WebDavQuota& quota) {
+        if (m_currentWebDavCard && m_currentWebDavCard->server.id == serviceId && quota.isValid()) {
+            m_webDav.onQuotaLoaded(quota);
+        }
+    });
+    m_webDav.setCallbacks(WebDavViewModel::Callbacks {
+        .loadDirectory = [this](const QUrl& directoryUrl, bool isRefresh) {
+            loadWebDavDirectory(directoryUrl, isRefresh);
+        },
+        .openFile = [this](const WebDavItem& item, qint64 resumeSeconds) {
+            openWebDavVideoItem(item, resumeSeconds);
+        },
+        .downloadItem = [this](const WebDavItem& item) {
+            downloadWebDavItemObject(item);
+        },
+        .exportTssl = [this](const WebDavItem& item) {
+            exportWebDavTsslItem(item);
+        },
+        .requestPreview = [this](const WebDavItem& item) {
+            requestWebDavPreviewItem(item);
+        },
+        .startAudioQueue = [this](std::vector<WebDavItem> tracks, int startIndex) {
+            startWebDavAudioQueue(std::move(tracks), startIndex);
+        },
+        .playContinueWatching = [this](const QUrl& remoteUrl, const QString& title, qint64 resumeSeconds, bool encryptedHls) {
+            WebDavItem item;
+            item.url = remoteUrl;
+            item.name = title.isEmpty()
+                ? QUrl::fromPercentEncoding(remoteUrl.path(QUrl::FullyEncoded).section(QLatin1Char('/'), -1).toUtf8())
+                : title;
+            item.playable = true;
+            item.encryptedHls = encryptedHls;
+            openWebDavVideoItem(item, resumeSeconds);
+        },
+        .cancelPlaybackPrepare = [this]() {
+            ++m_encryptedHlsPrepareGeneration;
+            if (m_encryptedHlsPreparing) {
+                m_encryptedHlsPreparing = false;
+                setLoading(false);
+            }
+            m_webDav.setPlaybackPreparing(false);
+        },
+        .returnToServices = [this]() {
+            backToServices();
+        },
+    });
     connect(&m_navidrome, &NavidromeViewModel::playRequested, this, &AppViewModel::startWebDavAudioPlayback);
     connect(&m_navidrome, &NavidromeViewModel::failed, this, [this](const QString& reason) {
         setError(trText("music." + reason));
@@ -2980,6 +3167,26 @@ WebDavItemListModel* AppViewModel::webDavItems()
     return &m_webDavItems;
 }
 
+WebDavViewModel* AppViewModel::webDav()
+{
+    return &m_webDav;
+}
+
+WebDavAudioQueueModel* AppViewModel::webDavAudioQueue()
+{
+    return m_webDav.audioQueue();
+}
+
+QString AppViewModel::webDavAudioCurrentUrl() const
+{
+    if (m_navidrome.active()) return {};
+    if (m_webDavAudioCurrentIndex < 0 ||
+        m_webDavAudioCurrentIndex >= static_cast<int>(m_webDavAudioQueue.size())) {
+        return {};
+    }
+    return WebDavItemListModel::canonicalUrlKey(m_webDavAudioQueue[static_cast<size_t>(m_webDavAudioCurrentIndex)].url);
+}
+
 QString AppViewModel::webDavCurrentPath() const
 {
     return m_webDavCurrentUrl.path(QUrl::FullyDecoded);
@@ -3616,6 +3823,7 @@ void AppViewModel::setWebDavDisplayMode(const QString& value)
     }
     m_webDavDisplayMode = normalizedMode;
     m_webDavItems.setDisplayMode(m_webDavDisplayMode);
+    m_webDav.syncSectionFromLegacyDisplayMode(m_webDavDisplayMode);
     rebuildWebDavAudioQueue(m_webDavDirectoryItems);
     emit webDavDisplayModeChanged();
     if (m_webDavDisplayMode == QStringLiteral("audio") &&
@@ -3660,6 +3868,7 @@ void AppViewModel::setWebDavShowM3u8sIdentifier(bool enabled)
     }
     m_webDavShowM3u8sIdentifier = enabled;
     m_repository.setWebDavShowM3u8sIdentifier(enabled);
+    m_webDav.setM3u8sVisibility(m_webDavShowM3u8sIdentifier, m_webDavShowM3u8sSourceFileName);
     emit webDavDisplaySettingsChanged();
 }
 
@@ -3675,6 +3884,7 @@ void AppViewModel::setWebDavShowM3u8sSourceFileName(bool enabled)
     }
     m_webDavShowM3u8sSourceFileName = enabled;
     m_repository.setWebDavShowM3u8sSourceFileName(enabled);
+    m_webDav.setM3u8sVisibility(m_webDavShowM3u8sIdentifier, m_webDavShowM3u8sSourceFileName);
     emit webDavDisplaySettingsChanged();
 }
 
@@ -5019,6 +5229,7 @@ void AppViewModel::initialize()
     m_defaultDownloadDirectory = m_repository.defaultDownloadDirectory();
     m_webDavShowM3u8sIdentifier = m_repository.webDavShowM3u8sIdentifier();
     m_webDavShowM3u8sSourceFileName = m_repository.webDavShowM3u8sSourceFileName();
+    m_webDav.setM3u8sVisibility(m_webDavShowM3u8sIdentifier, m_webDavShowM3u8sSourceFileName);
     const auto savedM3u8sOutputDirectory = m_repository.m3u8sOutputDirectory();
     m_m3u8sOutputDirectory = savedM3u8sOutputDirectory.isEmpty()
         ? defaultM3u8sOutputDirectory()
@@ -6767,34 +6978,31 @@ void AppViewModel::openWebDavItem(int row)
     if (!item) {
         return;
     }
-    if (item->directory) {
-        clearWebDavAudioPlayback();
-        m_webDavHistory.push_back(m_webDavCurrentUrl);
-        loadWebDavDirectory(ensureDirectoryUrl(item->url));
-        return;
-    }
-    if (item->audioPlayable && m_webDavDisplayMode == QStringLiteral("audio")) {
-        startWebDavAudioPlayback(row);
-        return;
-    }
-    if (!item->playable) {
-        return;
-    }
+    m_webDav.openItemByUrl(WebDavItemListModel::canonicalUrlKey(item->url));
+}
 
-    if (!m_currentWebDavCard) {
+void AppViewModel::openWebDavVideoItem(const WebDavItem& item, qint64 resumeSeconds)
+{
+    clearError();
+    if (!item.playable || !m_currentWebDavCard) {
         return;
     }
-    if (item->encryptedHls) {
+    if (item.encryptedHls) {
         invalidateMediaServerPlaybackRequest();
         const auto generation = ++m_encryptedHlsPrepareGeneration;
         const auto serverId = m_currentWebDavCard->server.id;
         m_encryptedHlsPreparing = true;
         setLoading(true);
+        const auto prepareTitle = (m_webDavShowM3u8sSourceFileName && !item.sourceFileName.isEmpty())
+            ? item.sourceFileName
+            : item.name;
+        m_webDav.cancelPendingCoverDownloads();
+        m_webDav.setPlaybackPreparing(true, item.url, prepareTitle);
         m_encryptedHlsPlaybackProxy.prepareStream(
             m_currentWebDavCard->server,
             m_webDavPassword,
-            item->url,
-            [this, generation, serverId, item = *item](EncryptedHlsPrepareResult result) {
+            item.url,
+            [this, generation, serverId, item, resumeSeconds](EncryptedHlsPrepareResult result) {
                 const bool isCurrentGeneration = generation == m_encryptedHlsPrepareGeneration;
                 if (!isCurrentGeneration || !m_currentWebDavCard ||
                     m_currentWebDavCard->server.id != serverId) {
@@ -6804,11 +7012,13 @@ void AppViewModel::openWebDavItem(int row)
                     if (isCurrentGeneration) {
                         m_encryptedHlsPreparing = false;
                         setLoading(false);
+                        m_webDav.setPlaybackPreparing(false);
                     }
                     return;
                 }
                 m_encryptedHlsPreparing = false;
                 setLoading(false);
+                m_webDav.setPlaybackPreparing(false);
                 if (!result) {
                     setError(result.error());
                     return;
@@ -6817,21 +7027,25 @@ void AppViewModel::openWebDavItem(int row)
                 if (!result->displayName.isEmpty()) {
                     resolvedItem.name = result->displayName;
                 }
-                startWebDavVideoPlayback(resolvedItem, result->url, result->sessionId);
+                startWebDavVideoPlayback(resolvedItem, result->url, result->sessionId, resumeSeconds);
             });
         return;
     }
 
     const auto proxyUrl = m_webDavPlaybackProxy.streamUrlFor(m_currentWebDavCard->server,
                                                               m_webDavPassword,
-                                                              item->url);
-    startWebDavVideoPlayback(*item, proxyUrl);
+                                                              item.url);
+    startWebDavVideoPlayback(item, proxyUrl, {}, resumeSeconds);
 }
 
 void AppViewModel::startWebDavVideoPlayback(const WebDavItem& item,
                                             const QUrl& proxyUrl,
-                                            const QString& encryptedSessionId)
+                                            const QString& encryptedSessionId,
+                                            qint64 startSeconds)
 {
+    if (m_webDavAudioPlaybackActive) {
+        clearWebDavAudioPlayback();
+    }
     clearCurrentPlayback();
     setForegroundPlaybackActive(true);
     m_playbackOrigin = PlaybackOrigin::WebDav;
@@ -6847,12 +7061,12 @@ void AppViewModel::startWebDavVideoPlayback(const WebDavItem& item,
     m_playbackAllowInsecureTls = false;
     m_currentMediaSourceId.clear();
     m_currentPlaySessionId.clear();
-    m_currentPlaybackStartSeconds = 0.0;
+    m_currentPlaybackStartSeconds = static_cast<double>(std::max<qint64>(0, startSeconds));
     m_lastPlaybackReportSeconds = -1.0;
     m_playbackStartedReported = false;
 
     MediaItem media;
-    media.id = item.url.toString();
+    media.id = WebDavItemListModel::canonicalUrlKey(item.url);
     media.name = item.name;
     media.itemType = QStringLiteral("WebDAV");
     media.overview = item.contentType;
@@ -7068,6 +7282,21 @@ void AppViewModel::restoreWebDavAudioPlayer()
     AppLogger::info(QStringLiteral("webdav"), QStringLiteral("Restored WebDAV audio player"));
 }
 
+void AppViewModel::startWebDavAudioQueue(std::vector<WebDavItem> tracks, int startIndex)
+{
+    if (!m_currentWebDavCard || tracks.empty()) {
+        return;
+    }
+    const auto clampedIndex = std::clamp(startIndex, 0, static_cast<int>(tracks.size()) - 1);
+    m_webDavAudioQueue = std::move(tracks);
+    m_webDav.audioQueue()->setTracks(m_webDavAudioQueue);
+    m_webDavAudioPlaybackActive = true;
+    m_webDavAudioCurrentIndex = clampedIndex;
+    emit webDavAudioPlaybackChanged();
+    playWebDavAudioTrack(clampedIndex);
+    if (m_webDavAudioPlaybackActive) setCurrentView(QStringLiteral("player"));
+}
+
 void AppViewModel::rebuildWebDavAudioQueue(const std::vector<WebDavItem>& items)
 {
     m_webDavAudioQueue.clear();
@@ -7077,6 +7306,7 @@ void AppViewModel::rebuildWebDavAudioQueue(const std::vector<WebDavItem>& items)
                          [](const WebDavItem& item) {
         return item.audioPlayable;
     });
+    m_webDav.audioQueue()->setTracks(m_webDavAudioQueue);
     if (m_webDavAudioCurrentIndex >= static_cast<int>(m_webDavAudioQueue.size())) {
         m_webDavAudioCurrentIndex = -1;
     }
@@ -7113,13 +7343,15 @@ void AppViewModel::playWebDavAudioTrack(int index)
             return;
         }
         m_navidrome.setPlayingSong(media.id);
+        m_webDav.setCurrentPlayingAudioUrl({});
     } else {
         const auto& item = m_webDavAudioQueue[static_cast<size_t>(index)];
-        media.id = item.url.toString();
+        media.id = WebDavItemListModel::canonicalUrlKey(item.url);
         media.name = item.name;
         media.itemType = QStringLiteral("WebDAV Audio");
         media.overview = item.contentType;
         proxyUrl = m_webDavPlaybackProxy.streamUrlFor(m_currentWebDavCard->server, m_webDavPassword, item.url);
+        m_webDav.setCurrentPlayingAudioUrl(item.url);
     }
     m_playbackOrigin = music ? PlaybackOrigin::Navidrome : PlaybackOrigin::WebDav;
     m_currentPlaybackUrl = proxyUrl;
@@ -7148,6 +7380,7 @@ void AppViewModel::playWebDavAudioTrack(int index)
 
 void AppViewModel::clearWebDavAudioPlayback()
 {
+    m_webDav.setCurrentPlayingAudioUrl({});
     if (!m_webDavAudioPlaybackActive && m_webDavAudioCurrentIndex < 0) {
         return;
     }
@@ -7160,6 +7393,13 @@ void AppViewModel::clearWebDavAudioPlayback()
 
 void AppViewModel::webDavBack()
 {
+    if (m_webDav.section() == QStringLiteral("transfers") && !selectedTransferGroupId().isEmpty()) {
+        closeTransferGroup();
+        return;
+    }
+    if (m_webDav.goBack()) {
+        return;
+    }
     if (m_webDavHistory.empty()) {
         backToServices();
         return;
@@ -7172,7 +7412,7 @@ void AppViewModel::webDavBack()
 void AppViewModel::refreshWebDavDirectory()
 {
     if (!m_webDavCurrentUrl.isEmpty()) {
-        loadWebDavDirectory(m_webDavCurrentUrl);
+        loadWebDavDirectory(m_webDavCurrentUrl, true);
     }
 }
 
@@ -7346,15 +7586,23 @@ void AppViewModel::uploadWebDavFolder(const QUrl& folderUrl)
 
 void AppViewModel::downloadWebDavItem(int row)
 {
-    clearError();
     const auto item = m_webDavItems.itemAt(row);
-    if (!item || !m_currentWebDavCard) {
+    if (!item) {
+        return;
+    }
+    downloadWebDavItemObject(*item);
+}
+
+void AppViewModel::downloadWebDavItemObject(const WebDavItem& item)
+{
+    clearError();
+    if (!m_currentWebDavCard) {
         return;
     }
 
     // Snapshot the selected item and service before asynchronous selection;
     // list refreshes cannot change which item this download refers to.
-    auto startDownload = [this, item = *item, server = m_currentWebDavCard->server,
+    auto startDownload = [this, item, server = m_currentWebDavCard->server,
                           password = m_webDavPassword](const QString& directory) {
         if (directory.isEmpty()) return;
         const auto targetPath = uniqueLocalPath(directory, item.name);
@@ -7463,10 +7711,18 @@ void AppViewModel::restoreTssl()
 
 void AppViewModel::exportWebDavTssl(int row)
 {
+    const auto item = m_webDavItems.itemAt(row);
+    if (!item) {
+        return;
+    }
+    exportWebDavTsslItem(*item);
+}
+
+void AppViewModel::exportWebDavTsslItem(const WebDavItem& item)
+{
     clearError();
     setWebDavTsslStatus({});
-    const auto item = m_webDavItems.itemAt(row);
-    if (!item || !item->encryptedHls || !m_currentWebDavCard) {
+    if (!item.encryptedHls || !m_currentWebDavCard) {
         return;
     }
 
@@ -7475,8 +7731,8 @@ void AppViewModel::exportWebDavTssl(int row)
     m_encryptedHlsPlaybackProxy.resolveRootDigest(
         m_currentWebDavCard->server,
         m_webDavPassword,
-        item->url,
-        [this, serverId, itemName = item->name](EncryptedHlsDigestResult result) {
+        item.url,
+        [this, serverId, itemName = item.name](EncryptedHlsDigestResult result) {
             setLoading(false);
             if (m_currentView != QStringLiteral("webdav") || !m_currentWebDavCard || m_currentWebDavCard->server.id != serverId) {
                 return;
@@ -8819,6 +9075,7 @@ bool AppViewModel::unlockPrivacyMode(const QString& pin)
 
     m_scheduledPlaybackManager.stop();
     m_privacyMode = true;
+    m_webDav.setPrivacyMode(true);
     emit privacyModeChanged();
     setEditingServices(false);
     refreshServiceCards();
@@ -8839,6 +9096,7 @@ void AppViewModel::exitPrivacyMode()
 
     m_scheduledPlaybackManager.stop();
     m_privacyMode = false;
+    m_webDav.setPrivacyMode(false);
     emit privacyModeChanged();
     setEditingServices(false);
     backToServices();
@@ -10402,6 +10660,7 @@ void AppViewModel::clearCurrentPlayback(double stopPositionSeconds)
         m_encryptedHlsPreparing = false;
         setLoading(false);
     }
+    m_webDav.setPlaybackPreparing(false);
     if (stopPositionSeconds >= 0.0) {
         reportPlaybackStopped(stopPositionSeconds);
     } else {
@@ -10954,6 +11213,11 @@ void AppViewModel::updateGlobalPlaybackProgress(double positionSeconds,
     const auto position = static_cast<qint64>(m_currentPlaybackPositionSeconds);
     const auto duration = static_cast<qint64>(std::max(0.0, m_currentPlaybackDurationSeconds));
     const auto effectivelyCompleted = completed || (duration > 0 && position >= static_cast<qint64>(duration * 0.97));
+    if (m_playbackOrigin == PlaybackOrigin::WebDav) {
+        recordWebDavPlaybackProgress(m_currentPlaybackPositionSeconds,
+                                     m_currentPlaybackDurationSeconds,
+                                     effectivelyCompleted);
+    }
     if (auto result = m_repository.updatePlaybackHistoryProgress(m_currentPlaybackHistoryId,
                                                                  position,
                                                                  duration,
@@ -11787,8 +12051,13 @@ void AppViewModel::loadWebDavService(const ServiceCard& card, const QString& pas
     // The WebDAV directory request is independent of page construction.  Show
     // the page and its loading state immediately instead of keeping the
     // service-card transition blocked until the first PROPFIND completes.
+    const auto rootUrl = ensureDirectoryUrl(QUrl(card.server.baseUrl));
+    m_webDavDisplayMode = QStringLiteral("default");
+    emit webDavDisplayModeChanged();
+    m_webDav.setPrivacyMode(m_privacyMode);
+    m_webDav.beginServiceSession(card.server, password, rootUrl);
     setCurrentView(QStringLiteral("webdav"));
-    loadWebDavDirectory(ensureDirectoryUrl(QUrl(card.server.baseUrl)));
+    loadWebDavDirectory(rootUrl, false);
 }
 
 void AppViewModel::clearWebDavState()
@@ -11811,11 +12080,12 @@ void AppViewModel::clearWebDavState()
     m_webDavAudioCurrentIndex = -1;
     emit webDavAudioPlaybackChanged();
     m_webDavItems.clear();
+    m_webDav.endServiceSession();
     emit currentServerChanged();
     emit webDavCurrentPathChanged();
 }
 
-void AppViewModel::loadWebDavDirectory(const QUrl& url)
+void AppViewModel::loadWebDavDirectory(const QUrl& url, bool isRefresh)
 {
     if (!m_currentWebDavCard) {
         return;
@@ -11825,6 +12095,7 @@ void AppViewModel::loadWebDavDirectory(const QUrl& url)
     const auto password = m_webDavPassword;
     const auto serverId = server.id;
     const auto requestGeneration = ++m_webDavDirectoryRequestGeneration;
+    m_webDav.onDirectoryRequestStarted(directoryUrl, isRefresh, isRefresh ? 0 : m_webDav.navigationDirection());
     setLoading(true);
     m_webDavClient.listDirectory(server, password, directoryUrl, [this,
                                                                   directoryUrl,
@@ -11836,15 +12107,19 @@ void AppViewModel::loadWebDavDirectory(const QUrl& url)
         }
         setLoading(false);
         if (!result) {
-            setError(displayNetworkError(result.error()));
+            const auto message = displayNetworkError(result.error());
+            m_webDav.onDirectoryLoadFailed(message);
+            setError(message);
             return;
         }
         m_encryptedHlsPlaybackProxy.cancelPreviews();
         m_webDavCurrentUrl = directoryUrl;
         m_webDavDirectoryItems = *result;
-        m_webDavItems.setItems(std::move(*result));
-        m_webDavItems.setDisplayMode(m_webDavDisplayMode);
-        rebuildWebDavAudioQueue(m_webDavDirectoryItems);
+        m_webDav.onDirectoryLoaded(directoryUrl, std::move(*result));
+        // Preserve any active background WebDAV audio queue while navigating folders.
+        if (!m_webDavAudioPlaybackActive) {
+            rebuildWebDavAudioQueue(m_webDavDirectoryItems);
+        }
         emit webDavCurrentPathChanged();
         setCurrentView(QStringLiteral("webdav"));
         if (m_webDavDisplayMode == QStringLiteral("audio") &&
@@ -11856,28 +12131,61 @@ void AppViewModel::loadWebDavDirectory(const QUrl& url)
 
 void AppViewModel::requestWebDavPreview(int row)
 {
-    if (!m_currentWebDavCard) return;
     const auto item = m_webDavItems.itemAt(row);
-    if (!item || !item->encryptedHls || item->m3u8sMetadataResolved) return;
+    if (!item) return;
+    requestWebDavPreviewItem(*item);
+}
+
+void AppViewModel::requestWebDavPreviewItem(const WebDavItem& item)
+{
+    if (!m_currentWebDavCard || !item.encryptedHls || item.m3u8sMetadataResolved) return;
 
     const auto& server = m_currentWebDavCard->server;
-    const auto revision = item->etag.isEmpty() && item->lastModified.isEmpty() ? QString {}
-        : item->etag + QLatin1Char('|') + item->lastModified;
+    const auto revision = item.etag.isEmpty() && item.lastModified.isEmpty() ? QString {}
+        : item.etag + QLatin1Char('|') + item.lastModified;
     m_encryptedHlsPlaybackProxy.resolveIdentifierPreview(
-        server, m_webDavPassword, item->url, revision,
-        [this, serverId = server.id, directory = m_webDavCurrentUrl, url = item->url](
+        server, m_webDavPassword, item.url, revision,
+        [this, serverId = server.id, directory = m_webDavCurrentUrl, url = item.url](
             EncryptedHlsIdentifierPreviewResult preview) {
             if (!m_currentWebDavCard || m_currentWebDavCard->server.id != serverId ||
                 m_webDavCurrentUrl != directory) return;
             if (!preview) {
                 AppLogger::warning(QStringLiteral("encrypted-hls"),
                                    QStringLiteral("Unable to resolve WebDAV encrypted media metadata"));
-                m_webDavItems.setM3u8sMetadata(url, {}, {});
+                m_webDav.onM3u8sMetadataResolved(url, {}, {});
                 return;
             }
-            m_webDavItems.setM3u8sMetadata(url, std::move(preview->identifier),
-                                          std::move(preview->sourceFileName));
-        }, item->size);
+            m_webDav.onM3u8sMetadataResolved(url, preview->identifier, preview->sourceFileName);
+        }, item.size);
+}
+
+void AppViewModel::recordWebDavPlaybackProgress(double positionSeconds, double durationSeconds, bool completed)
+{
+    if (!m_currentWebDavCard || !m_selectedItem || m_selectedItem->id.isEmpty()) {
+        return;
+    }
+    const QUrl remoteUrl(m_selectedItem->id, QUrl::StrictMode);
+    if (!remoteUrl.isValid()) {
+        return;
+    }
+    const auto duration = static_cast<qint64>(std::max(0.0, durationSeconds));
+    if (m_webDavAudioPlaybackActive || m_selectedItem->itemType == QStringLiteral("WebDAV Audio")) {
+        if (duration > 0) {
+            m_webDav.recordAudioMetadata(m_currentWebDavCard->server.id, remoteUrl, {}, {}, {}, duration);
+        }
+        return;
+    }
+    const bool isEncrypted = remoteUrl.path().endsWith(QStringLiteral(".m3u8s"), Qt::CaseInsensitive) ||
+        remoteUrl.path().endsWith(QStringLiteral(".m3u8sp"), Qt::CaseInsensitive);
+    const bool isPrivate = m_privacyMode || m_currentWebDavCard->server.privateMode;
+    m_webDav.recordVideoProgress(m_currentWebDavCard->server.id,
+                                 remoteUrl,
+                                 m_selectedItem->name,
+                                 static_cast<qint64>(std::max(0.0, positionSeconds)),
+                                 duration,
+                                 completed,
+                                 isEncrypted,
+                                 isPrivate);
 }
 
 void AppViewModel::saveWebDavCredentials(const ServerConfig& server, const QString& password)

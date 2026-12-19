@@ -48,7 +48,8 @@
 - `LocalPlayback.md`：轻量本地目录浏览、后台枚举、路径边界与播放来源隔离。
 - `LinkPlayback.md`：HTTP/HTTPS 直接媒体与 HLS 链接校验、按日期保存的播放历史、单条删除、流量统计及安全边界。
 - `GlobalPlaybackHistory.md`：六类播放来源的统一历史、SQLite 数据模型、进度更新、隐私隔离与重播路由。
-- `WebDAV.md`：WebDAV 协议边界、下载规划、总任务/文件明细模型与传输统计口径。
+- [WebDAV.md](WebDAV.md) 记录 WebDAV 协议边界、下载规划、总任务与文件明细模型、传输统计口径。
+- [WebDAV 浏览页面优化方案](WebDAV-UI-Plan.md) 整理目录导航、视频与音乐浏览、文件详情的设计提案和分阶段验收清单。
 - `NetworkTrafficCoalescer.md`：逐块网络字节计数合并为周期样本的公共组件，供各 WebDAV 宿主转发 `networkTrafficSample`。
 - `FfmpegCapability.md`：启动时对未捆绑的外部 FFmpeg 做一次性能力探测（只卡版本下限，外加横幅身份校验），驱动 M3U8S 页状态徽标、路径选择行与启动警告弹窗。
 - `GitHubActionsRelease.md`：跨平台构建、原生安装包、Flatpak 与 GitHub Release 发布流程。

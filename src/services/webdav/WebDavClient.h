@@ -14,8 +14,12 @@
 #include <memory>
 #include <vector>
 
+class QNetworkReply;
+
 using WebDavListResult = std::expected<std::vector<WebDavItem>, NetworkError>;
 using WebDavItemResult = std::expected<WebDavItem, NetworkError>;
+using WebDavQuotaResult = std::expected<WebDavQuota, NetworkError>;
+using WebDavBytesResult = std::expected<QByteArray, NetworkError>;
 using WebDavVoidResult = std::expected<void, NetworkError>;
 
 class WebDavClient final : public QObject {
@@ -47,7 +51,19 @@ public:
                          const QUrl& directoryUrl,
                          std::function<void(WebDavVoidResult)> callback);
 
+    void fetchQuota(const ServerConfig& server,
+                    const QString& password,
+                    const QUrl& directoryUrl,
+                    std::function<void(WebDavQuotaResult)> callback);
+
+    QNetworkReply* fetchBoundedBytes(const ServerConfig& server,
+                                     const QString& password,
+                                     const QUrl& url,
+                                     qint64 maxBytes,
+                                     std::function<void(WebDavBytesResult)> callback);
+
 signals:
+    void quotaDiscovered(const QString& serviceId, const WebDavQuota& quota);
     void networkTrafficSample(const QString& serviceId,
                               const QString& serviceName,
                               const QString& serviceType,
