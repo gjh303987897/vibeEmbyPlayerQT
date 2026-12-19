@@ -651,6 +651,12 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("music.tracks"), QStringLiteral("Songs") },
         { QStringLiteral("music.trackCount"), QStringLiteral("%1 songs") },
         { QStringLiteral("music.queue"), QStringLiteral("Play Queue") },
+        { QStringLiteral("music.lyrics"), QStringLiteral("Lyrics") },
+        { QStringLiteral("music.lyricsLoading"), QStringLiteral("Loading lyrics…") },
+        { QStringLiteral("music.lyricsEmpty"), QStringLiteral("No lyrics available for this song") },
+        { QStringLiteral("music.lyricsError"), QStringLiteral("Couldn’t load lyrics") },
+        { QStringLiteral("music.retry"), QStringLiteral("Try again") },
+        { QStringLiteral("music.follow"), QStringLiteral("Follow playback") },
         { QStringLiteral("music.nowPlaying"), QStringLiteral("Now Playing") },
         { QStringLiteral("music.albumCount"), QStringLiteral("%1 albums") },
         { QStringLiteral("music.open"), QStringLiteral("View album") },
@@ -1487,6 +1493,12 @@ const QHash<QString, QString>& chineseTexts()
         { QStringLiteral("music.tracks"), QStringLiteral("歌曲") },
         { QStringLiteral("music.trackCount"), QStringLiteral("%1 首歌曲") },
         { QStringLiteral("music.queue"), QStringLiteral("播放队列") },
+        { QStringLiteral("music.lyrics"), QStringLiteral("歌词") },
+        { QStringLiteral("music.lyricsLoading"), QStringLiteral("正在加载歌词…") },
+        { QStringLiteral("music.lyricsEmpty"), QStringLiteral("这首歌暂无歌词") },
+        { QStringLiteral("music.lyricsError"), QStringLiteral("歌词加载失败") },
+        { QStringLiteral("music.retry"), QStringLiteral("重试") },
+        { QStringLiteral("music.follow"), QStringLiteral("回到当前歌词") },
         { QStringLiteral("music.nowPlaying"), QStringLiteral("正在播放") },
         { QStringLiteral("music.albumCount"), QStringLiteral("%1 张专辑") },
         { QStringLiteral("music.open"), QStringLiteral("查看专辑") },
@@ -7100,6 +7112,7 @@ void AppViewModel::playWebDavAudioTrack(int index)
             setError(trText("music.network"));
             return;
         }
+        m_navidrome.setPlayingSong(media.id);
     } else {
         const auto& item = m_webDavAudioQueue[static_cast<size_t>(index)];
         media.id = item.url.toString();
@@ -10421,6 +10434,7 @@ void AppViewModel::clearCurrentPlayback(double stopPositionSeconds)
     m_lastPlaybackReportSeconds = -1.0;
     m_playbackStartedReported = false;
     m_playbackOrigin = PlaybackOrigin::None;
+    m_navidrome.setPlayingSong({});
     const auto audioStateChanged = m_webDavAudioPlaybackActive || m_webDavAudioCurrentIndex >= 0;
     m_webDavAudioPlaybackActive = false;
     m_webDavAudioCurrentIndex = -1;

@@ -1,7 +1,9 @@
 #include "NavidromeViewModel.h"
 
+#include <QFutureWatcher>
 #include <QJsonArray>
 #include <QRandomGenerator>
+#include <QtConcurrentRun>
 #include <algorithm>
 
 namespace {
@@ -58,6 +60,8 @@ void NavidromeViewModel::reset()
     m_localTiles.clear();
     m_history.clear();
     m_queue.clear();
+    m_lyricsVisible = false;
+    setPlayingSong({});
     m_fetching.clear();
     m_starring.clear();
     setBusy(false);
@@ -243,6 +247,58 @@ void NavidromeViewModel::play(int index, bool shuffle)
 QUrl NavidromeViewModel::streamUrl(int index) const
 {
     return m_client.streamUrl(m_queue.value(index).toMap().value("id").toString());
+}
+
+void NavidromeViewModel::setPlayingSong(const QString& id)
+{
+    if (m_playingSong == id) return;
+    ++m_lyricsRevision;
+    m_playingSong = id;
+    m_lyrics = {};
+    m_lyricsState = "idle";
+    if (m_lyricsVisible && !id.isEmpty()) loadLyrics();
+    else emit lyricsChanged();
+}
+
+void NavidromeViewModel::setLyricsVisible(bool visible)
+{
+    m_lyricsVisible = visible;
+    if (visible && m_lyricsState == "idle") loadLyrics();
+}
+
+void NavidromeViewModel::loadLyrics()
+{
+    if (!m_active || m_playingSong.isEmpty() || (m_lyricsState != "idle" && m_lyricsState != "error")) return;
+    const auto revision = ++m_lyricsRevision;
+    m_lyricsState = "loading";
+    emit lyricsChanged();
+    m_client.request("getLyricsBySongId", {{"id", m_playingSong}, {"enhanced", "true"}},
+                     [this, revision](NavidromeClient::Result result) {
+        if (revision != m_lyricsRevision) return;
+        if (!result) {
+            m_lyricsState = "error";
+            emit lyricsChanged();
+            return;
+        }
+        auto* watcher = new QFutureWatcher<NavidromeLyrics>(this);
+        connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, revision] {
+            watcher->deleteLater();
+            if (revision != m_lyricsRevision) return;
+            m_lyrics = watcher->future().takeResult();
+            m_lyricsState = m_lyrics.timed() ? "timed" : m_lyrics.lines().isEmpty() ? "empty" : "plain";
+            emit lyricsChanged();
+        });
+        watcher->setFuture(QtConcurrent::run(&NavidromeLyrics::fromResponse, std::move(*result)));
+    });
+}
+
+QString NavidromeViewModel::highlightedLyric(int index, int length, const QColor& pending) const
+{
+    const auto text = m_lyrics.lines().value(index);
+    length = std::clamp(length, 0, int(text.size()));
+    // StyledText must never interpret server text as tags or image URLs.
+    return text.left(length).toHtmlEscaped() + "<font color=\"" + pending.name(QColor::HexArgb)
+        + "\">" + text.mid(length).toHtmlEscaped() + "</font>";
 }
 
 void NavidromeViewModel::toggleFavorite(int index)

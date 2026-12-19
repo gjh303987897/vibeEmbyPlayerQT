@@ -5889,7 +5889,10 @@ ApplicationWindow {
 
                 DetailPage {}
 
-                PlayerPage { id: playerPageInstance }
+                PlayerPage {
+                    id: playerPageInstance
+                    audioPalette: playbackPalette
+                }
 
                 IptvPage {}
 
@@ -5918,6 +5921,16 @@ ApplicationWindow {
                     sourceComponent: NavidromePage {}
                 }
             }
+        }
+
+        // The hidden StackLayout page cannot sample a newly loaded sleeve. Use
+        // the visible cover and keep the same palette across minimize/restore.
+        PosterPalette {
+            id: playbackPalette
+            visible: appViewModel.webDavAudioPlaybackActive
+            transitionMs: 680
+            artwork: !visible ? null : webDavAudioMiniPlayer.visible
+                ? webDavAudioMiniPlayer.coverSample : playerPageInstance.coverSample
         }
 
         // The mini player is a floating overlay (z: 200, imperative x/y placement):
@@ -6322,9 +6335,11 @@ ApplicationWindow {
         }
     }
 
-    component AudioBackdrop: PosterPalette {
+    component AudioBackdrop: Item {
         id: wash
-        transitionMs: 680
+        required property color leftTint
+        required property color centerTint
+        required property color rightTint
         // A small interpolated texture keeps the wash independent of window
         // resolution and only repaints while the palette is changing.
         Canvas {
@@ -6984,6 +6999,13 @@ ApplicationWindow {
             } else if (kind === "artists") {
                 c.arc(12, 7, 4, 0, 2 * Math.PI)
                 c.moveTo(4, 21); c.bezierCurveTo(4, 11, 20, 11, 20, 21); c.closePath()
+            } else if (kind === "lyrics") {
+                c.moveTo(6, 3); c.lineTo(18, 3); c.quadraticCurveTo(22, 3, 22, 7)
+                c.lineTo(22, 14); c.quadraticCurveTo(22, 18, 18, 18)
+                c.lineTo(12, 18); c.lineTo(7, 22); c.lineTo(7, 18)
+                c.lineTo(6, 18); c.quadraticCurveTo(2, 18, 2, 14)
+                c.lineTo(2, 7); c.quadraticCurveTo(2, 3, 6, 3)
+                c.moveTo(7, 8); c.lineTo(17, 8); c.moveTo(7, 13); c.lineTo(13, 13)
             } else if (kind === "playlists") {
                 c.moveTo(3, 5); c.lineTo(18, 5); c.moveTo(3, 10); c.lineTo(11, 10)
                 c.moveTo(3, 15); c.lineTo(9, 15); c.moveTo(18, 18); c.lineTo(18, 9); c.lineTo(22, 10)
@@ -7004,6 +7026,176 @@ ApplicationWindow {
         }
     }
 
+    component AudioPanelButton: Button {
+        required property Item surface
+        id: panelButton
+        required property string panel
+        required property string glyph
+        readonly property bool selected: surface.sidePanel === panel
+        width: 42
+        height: 38
+        padding: 9
+        hoverEnabled: true
+        Accessible.name: t("music." + panel)
+        Accessible.checkable: true
+        Accessible.checked: selected
+        ToolTip.visible: hovered
+        ToolTip.text: Accessible.name
+        onClicked: surface.sidePanel = selected ? "" : panel
+        contentItem: MusicNavIcon {
+            kind: panelButton.glyph
+            ink: panelButton.selected ? theme.bg : theme.text
+        }
+        background: Rectangle {
+            radius: 11
+            color: panelButton.selected ? theme.text
+                : panelButton.hovered ? theme.elevated : surface.glass
+            border.color: panelButton.visualFocus ? theme.mediaFocus : "transparent"
+        }
+    }
+
+    component AudioLyrics: Item {
+        id: sheet
+        required property real position
+        signal seekRequested(real seconds)
+        readonly property var library: appViewModel.navidrome
+        readonly property string status: library.lyricsState
+        readonly property bool timed: status === "timed"
+        readonly property int activeLine: visible && timed ? library.lyricIndex(position) : -1
+        readonly property bool animate: appViewModel.pageTransitionsEnabled
+        readonly property bool browsing: resumeFollow.running || lines.dragging || lines.flicking
+        onVisibleChanged: {
+            library.setLyricsVisible(visible)
+            if (!visible) resumeFollow.stop()
+        }
+        onStatusChanged: if (status !== "timed") resumeFollow.stop()
+        Timer {
+            id: resumeFollow
+            interval: 4500
+        }
+
+        ListView {
+            id: lines
+            objectName: "audioLyricsList"
+            anchors.fill: parent
+            clip: true
+            model: sheet.visible ? sheet.library.lyrics : null
+            boundsBehavior: Flickable.StopAtBounds
+            keyNavigationEnabled: false
+            readonly property int followIndex: sheet.browsing || !sheet.timed ? -1 : Math.max(0, sheet.activeLine)
+            // ListView selects row zero on model reset, including when reopening
+            // a song halfway through. Reapply the playback target after layout.
+            function followPlayback() {
+                currentIndex = count > 0 ? followIndex : -1
+            }
+            onFollowIndexChanged: followPlayback()
+            onModelChanged: Qt.callLater(followPlayback)
+            readonly property real focusY: Math.round(height * 0.26)
+            preferredHighlightBegin: focusY
+            preferredHighlightEnd: focusY + 1
+            highlightRangeMode: sheet.timed ? ListView.ApplyRange : ListView.NoHighlightRange
+            highlightMoveVelocity: -1
+            highlightMoveDuration: sheet.animate ? 440 : 0
+            highlightResizeDuration: 0
+            header: Item { width: 1; height: sheet.timed ? lines.focusY : 12 }
+            footer: Item { width: 1; height: sheet.timed ? lines.height - lines.focusY : 12 }
+            onMovementStarted: if (sheet.timed) resumeFollow.restart()
+            onMovementEnded: if (resumeFollow.running) resumeFollow.restart()
+            delegate: Button {
+                id: lyric
+                required property int index
+                required property string modelData
+                readonly property bool activeLine: index === sheet.activeLine
+                readonly property bool interactive: sheet.timed && modelData.length > 0
+                readonly property bool emphasized: activeLine || (interactive && (hovered || visualFocus))
+                readonly property real centerY: y - lines.contentY + height / 2
+                readonly property real edgeFade: height > lines.height * 0.45 ? 1 : Math.min(1, Math.max(0,
+                    Math.min(centerY, lines.height - centerY) / (lines.height * 0.17)))
+                readonly property int sung: activeLine ? sheet.library.sungLength(index, sheet.position) : -1
+                width: lines.width
+                height: words.implicitHeight + verticalPadding * 2
+                horizontalPadding: 16
+                verticalPadding: Math.round(words.font.pixelSize * (sheet.timed ? 0.56 : 0.32))
+                enabled: interactive
+                hoverEnabled: interactive
+                focusPolicy: interactive ? Qt.StrongFocus : Qt.NoFocus
+                Accessible.name: modelData
+                opacity: sheet.timed && !sheet.browsing ? edgeFade : 1
+                onClicked: {
+                    if (!interactive) return
+                    resumeFollow.stop()
+                    sheet.seekRequested(sheet.library.lyricTime(index))
+                }
+                background: Rectangle {
+                    radius: 16
+                    color: root.withAlpha(theme.text, lyric.hovered && lyric.interactive ? 0.075 : 0)
+                    border.color: lyric.visualFocus ? theme.mediaFocus : "transparent"
+                }
+                contentItem: Text {
+                    id: words
+                    text: lyric.sung >= 0 ? sheet.library.highlightedLyric(lyric.index, lyric.sung,
+                        root.withAlpha(theme.text, 0.46)) : lyric.modelData || (sheet.timed ? "•••" : " ")
+                    textFormat: lyric.sung >= 0 ? Text.StyledText : Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: theme.text
+                    font.pixelSize: Math.round(Math.min(48, Math.max(25, lines.width * 0.063)))
+                    font.weight: Font.Bold
+                    transformOrigin: Item.Left
+                    scale: lyric.emphasized || !sheet.timed ? 1 : 0.956
+                    opacity: lyric.emphasized ? 1 : !sheet.timed || sheet.browsing ? 0.83
+                        : lyric.index < sheet.activeLine ? 0.39 : 0.57
+                    Behavior on scale { enabled: sheet.animate; NumberAnimation { duration: 330; easing.type: Easing.OutCubic } }
+                    Behavior on opacity { enabled: sheet.animate; NumberAnimation { duration: 240 } }
+                    // Only soften visible, inactive lines on the accelerated renderer.
+                    layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software && sheet.timed && !sheet.browsing
+                        && !lyric.emphasized && lyric.edgeFade > 0 && height < lines.height
+                    layer.effect: MultiEffect {
+                        blurEnabled: true
+                        blurMax: 8
+                        blur: 0.32
+                    }
+                }
+            }
+        }
+        ModernButton {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 6
+            text: t("music.follow")
+            visible: sheet.browsing && sheet.timed
+            onClicked: {
+                lines.cancelFlick()
+                resumeFollow.stop()
+            }
+        }
+        Column {
+            anchors.centerIn: parent
+            spacing: 16
+            visible: !sheet.timed && sheet.status !== "plain"
+            MusicNavIcon {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 46
+                height: 46
+                kind: "lyrics"
+                ink: root.withAlpha(theme.text, 0.58)
+            }
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                font.pixelSize: 21
+                font.weight: Font.DemiBold
+                color: theme.text
+                text: t(sheet.status === "empty" ? "music.lyricsEmpty"
+                    : sheet.status === "error" ? "music.lyricsError" : "music.lyricsLoading")
+            }
+            ModernButton {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: t("music.retry")
+                visible: sheet.status === "error"
+                onClicked: sheet.library.loadLyrics()
+            }
+        }
+    }
+
     component NavidromePage: RowLayout {
         id: music
         objectName: "navidromePage"
@@ -7017,12 +7209,51 @@ ApplicationWindow {
         readonly property int tileStart: featured && tiles.length > 1 ? 1 : 0
         readonly property color accent: root.serviceAccentColor("Navidrome")
         readonly property bool compact: width < 820
+        readonly property var sections: ["newest", "frequent", "albums", "artists", "favorites", "playlists"]
+        readonly property bool animate: visible && appViewModel.pageTransitionsEnabled
+        readonly property int sectionIndex: sections.indexOf(page.parent || section)
+        property int pendingIndex: -1
+        readonly property int selectedIndex: pendingIndex >= 0 ? pendingIndex : sectionIndex
+        property int previousIndex: -1
         spacing: compact ? 16 : 28
 
+        // Move the selection immediately, but reveal the new collection only once it arrives.
+        onSectionIndexChanged: {
+            if (animate && previousIndex >= 0 && sectionIndex >= 0) {
+                contentShift.from = sectionIndex > previousIndex ? 14 : -14
+                revealCollection.restart()
+            }
+            previousIndex = sectionIndex
+        }
+        Component.onCompleted: previousIndex = sectionIndex
+        ParallelAnimation {
+            id: revealCollection
+            NumberAnimation {
+                id: contentShift
+                target: collectionOffset
+                property: "y"
+                to: 0
+                duration: 260
+                easing.type: Easing.OutCubic
+            }
+            NumberAnimation {
+                targets: [collectionTitle, songsList]
+                property: "opacity"
+                from: 0.42
+                to: 1
+                duration: 210
+                easing.type: Easing.OutCubic
+            }
+        }
         Connections {
             target: music.library
             function onChanged() {
                 searchBox.text = music.library.page.query || ""
+            }
+            function onBusyChanged() {
+                // Busy clears just before the page commits, including on cancellation.
+                if (!music.library.busy && music.pendingIndex >= 0)
+                    Qt.callLater(function() { if (!music.library.busy) music.pendingIndex = -1 })
             }
         }
 
@@ -7040,46 +7271,76 @@ ApplicationWindow {
                 font.weight: Font.DemiBold
                 color: theme.muted
             }
-            Repeater {
-                model: ["newest", "frequent", "albums", "artists", "favorites", "playlists"]
-                delegate: Button {
-                    id: navRow
-                    required property string modelData
-                    objectName: "musicNav_" + modelData
-                    readonly property bool chosen: (music.page.parent || music.section) === modelData
-                    Layout.fillWidth: true
-                    implicitHeight: 44
-                    hoverEnabled: true
-                    text: t("music." + modelData)
-                    ToolTip.visible: music.compact && hovered
-                    ToolTip.text: text
-                    onClicked: music.library.browse(modelData)
-                    background: Rectangle {
-                        radius: 11
-                        // Keep the hover RGB at zero opacity so the fade never passes through black.
-                        color: navRow.chosen ? root.withAlpha(music.accent, darkTheme ? 0.18 : 0.10)
-                            : root.withAlpha(theme.elevatedHover, navRow.hovered ? 1 : 0)
-                        border.color: navRow.visualFocus ? music.accent : "transparent"
-                        Behavior on color { ColorAnimation { duration: 140 } }
+            Item {
+                id: navRail
+                readonly property int rowHeight: 44
+                readonly property int step: rowHeight + 6
+                Layout.fillWidth: true
+                Layout.preferredHeight: music.sections.length * step - 6
+                Rectangle {
+                    objectName: "musicNavSelection"
+                    width: parent.width
+                    height: navRail.rowHeight
+                    radius: 12
+                    y: Math.max(0, music.selectedIndex) * navRail.step
+                    opacity: music.selectedIndex >= 0 ? 1 : 0
+                    color: root.withAlpha(music.accent, darkTheme ? 0.18 : 0.10)
+                    Behavior on y {
+                        enabled: music.animate
+                        NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
                     }
-                    contentItem: RowLayout {
-                        spacing: 11
-                        MusicNavIcon {
-                            Layout.leftMargin: music.compact ? 0 : 7
-                            Layout.alignment: Qt.AlignCenter
-                            Layout.preferredWidth: 21
-                            Layout.preferredHeight: 21
-                            kind: navRow.modelData
-                            ink: music.accent
+                    Behavior on opacity { enabled: music.animate; NumberAnimation { duration: 130 } }
+                }
+                Repeater {
+                    model: music.sections
+                    delegate: Button {
+                        id: navRow
+                        required property int index
+                        required property string modelData
+                        objectName: "musicNav_" + modelData
+                        readonly property bool chosen: music.selectedIndex === index
+                        width: navRail.width
+                        height: navRail.rowHeight
+                        y: index * navRail.step
+                        hoverEnabled: true
+                        text: t("music." + modelData)
+                        ToolTip.visible: music.compact && hovered
+                        ToolTip.text: text
+                        onClicked: {
+                            music.pendingIndex = index
+                            music.library.browse(modelData)
                         }
-                        Label {
-                            Layout.fillWidth: true
-                            visible: !music.compact
-                            text: navRow.text
-                            color: navRow.chosen ? music.accent : theme.text
-                            font.pixelSize: 14
-                            font.weight: navRow.chosen ? Font.DemiBold : Font.Medium
-                            elide: Text.ElideRight
+                        background: Rectangle {
+                            radius: 12
+                            color: root.withAlpha(theme.elevatedHover, navRow.hovered && !navRow.chosen ? 0.72 : 0)
+                            border.color: navRow.visualFocus ? music.accent : "transparent"
+                            Behavior on color { enabled: music.animate; ColorAnimation { duration: 120 } }
+                        }
+                        contentItem: RowLayout {
+                            spacing: 11
+                            MusicNavIcon {
+                                Layout.leftMargin: music.compact ? 0 : 7
+                                Layout.alignment: Qt.AlignCenter
+                                Layout.preferredWidth: 21
+                                Layout.preferredHeight: 21
+                                kind: navRow.modelData
+                                ink: music.accent
+                                scale: navRow.down ? 0.90 : navRow.chosen ? 1.08 : 1
+                                Behavior on scale {
+                                    enabled: music.animate
+                                    NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                visible: !music.compact
+                                text: navRow.text
+                                color: navRow.chosen ? music.accent : theme.text
+                                Behavior on color { enabled: music.animate; ColorAnimation { duration: 160 } }
+                                font.pixelSize: 14
+                                font.weight: navRow.chosen ? Font.DemiBold : Font.Medium
+                                elide: Text.ElideRight
+                            }
                         }
                     }
                 }
@@ -7096,6 +7357,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 spacing: 12
                 Label {
+                    id: collectionTitle
                     Layout.fillWidth: true
                     text: t("music." + music.section)
                     font.pixelSize: music.compact ? 23 : 29
@@ -7136,6 +7398,7 @@ ApplicationWindow {
 
             ListView {
                 id: songsList
+                transform: Translate { id: collectionOffset }
                 Layout.fillHeight: true
                 Layout.fillWidth: true
                 clip: true
@@ -7428,20 +7691,57 @@ ApplicationWindow {
         }
     }
 
-    component WebDavAudioMiniPlayer: Rectangle {
+    component WebDavAudioMiniPlayer: Item {
         id: miniPlayer
-        property var playerPage: null
+        objectName: "audioMiniPlayer"
+        required property Item playerPage
+        readonly property alias coverSample: miniPlayerCoverImage
+        readonly property Item paletteSource: playerPage.audioPalette
+        readonly property color accent: Qt.tint(theme.text,
+            root.withAlpha(paletteSource.leftTint, darkTheme ? 0.36 : 0.51))
+        readonly property color secondary: root.withAlpha(theme.text, darkTheme ? 0.76 : 0.72)
+        readonly property real progress: playerPage.audioDuration > 0
+            ? Math.max(0, Math.min(1, playerPage.audioPosition / playerPage.audioDuration)) : 0
         property bool placementInitialized: false
         property bool manuallyPositioned: false
         readonly property real safeMargin: 22
+        readonly property real corner: 21
 
-        width: Math.min(400, Math.max(340, parent ? parent.width * 0.34 : 360))
+        width: Math.min(412, Math.max(348, parent ? parent.width * 0.34 : 360))
         height: 94
-        radius: 12
-        color: darkTheme ? "#f21d232b" : "#f7ffffff"
-        border.color: root.withAlpha(theme.primary, darkTheme ? 0.54 : 0.40)
-        border.width: 1
-        clip: true
+
+        // Keep the shadow local to the card, including on the software renderer.
+        Repeater {
+            model: 7
+            delegate: Rectangle {
+                required property int index
+                anchors.fill: parent
+                anchors.margins: -1.6 * index
+                transform: Translate { y: 3 + index * 0.65 }
+                radius: miniPlayer.corner + index * 1.6
+                color: Qt.rgba(0.03, 0.035, 0.07, (darkTheme ? 0.085 : 0.035) * (1 - index / 7))
+            }
+        }
+        Rectangle {
+            id: miniSurface
+            objectName: "miniPlayerSurface"
+            anchors.fill: parent
+            radius: miniPlayer.corner
+            readonly property color sleeveTone: Qt.tint(theme.surface,
+                root.withAlpha(miniPlayer.paletteSource.leftTint, darkTheme ? 0.46 : 0.60))
+            readonly property color buttonTone: Qt.tint(theme.surface,
+                root.withAlpha(miniPlayer.paletteSource.rightTint, darkTheme ? 0.30 : 0.44))
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: miniSurface.sleeveTone }
+                GradientStop {
+                    position: 0.54
+                    color: Qt.tint(theme.surface, root.withAlpha(miniPlayer.paletteSource.centerTint, darkTheme ? 0.22 : 0.29))
+                }
+                GradientStop { position: 1; color: miniSurface.buttonTone }
+            }
+            border.color: root.withAlpha("#ffffff", darkTheme ? 0.16 : 0.66)
+        }
 
         function clampPosition() {
             if (!parent || !placementInitialized) {
@@ -7497,151 +7797,147 @@ ApplicationWindow {
             anchors.fill: parent
             anchors.leftMargin: 14
             anchors.rightMargin: 10
-            anchors.topMargin: 11
-            anchors.bottomMargin: 12
-            spacing: 11
+            spacing: 10
 
-            Rectangle {
-                id: miniPlayerArtwork
-                readonly property real artworkSize: 58
-
-                Layout.minimumWidth: artworkSize
-                Layout.preferredWidth: artworkSize
-                Layout.maximumWidth: artworkSize
-                Layout.minimumHeight: artworkSize
-                Layout.preferredHeight: artworkSize
-                Layout.maximumHeight: artworkSize
-                radius: 9
-                color: root.withAlpha(theme.primary, darkTheme ? 0.24 : 0.12)
-                border.color: root.withAlpha(theme.primary, 0.52)
-                clip: true
-
-                PosterImage {
-                    id: miniPlayerCoverImage
-                    objectName: "miniPlayerCoverImage"
-                    anchors.fill: parent
-                    anchors.margins: 1
-                    imageUrl: miniPlayer.playerPage ? miniPlayer.playerPage.audioCoverUrl.toString() : ""
-                    radius: 8
-                    hasOverlayBorder: true
-                    visible: imageStatus === Image.Ready
-                }
-
-                Label {
-                    anchors.centerIn: parent
-                    text: "\u266B"
-                    color: theme.primary
-                    font.pixelSize: 29
-                    font.bold: true
-                    visible: !miniPlayerCoverImage.visible
-                }
-            }
-
-            Item {
+            Button {
+                id: miniOpen
+                objectName: "miniPlayerOpen"
                 Layout.fillWidth: true
-                Layout.fillHeight: true
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    spacing: 3
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: miniPlayer.playerPage
-                            ? miniPlayer.playerPage.audioDisplayTitle
-                            : appViewModel.webDavAudioCurrentName
-                        color: theme.text
-                        font.pixelSize: 14
-                        font.bold: true
-                        elide: Text.ElideMiddle
-                    }
-
-                    MutedText {
-                        Layout.fillWidth: true
-                        text: (miniPlayer.playerPage && miniPlayer.playerPage.audioDisplayArtist.length > 0
-                                   ? miniPlayer.playerPage.audioDisplayArtist
-                                   : appViewModel.currentServerName)
-                            + "  \u00B7  "
-                            + (miniPlayer.playerPage ? miniPlayer.playerPage.formatTime(miniPlayer.playerPage.audioPosition) : "00:00")
-                        font.pixelSize: 11
-                        elide: Text.ElideRight
-                    }
-                }
-
-                TapHandler {
-                    onTapped: appViewModel.restoreWebDavAudioPlayer()
-                }
-
-                ToolTip.visible: miniPlayerCentralHover.hovered
+                Layout.preferredHeight: 66
+                padding: 0
+                hoverEnabled: true
+                Accessible.name: t("webdav.openAudioPlayer") + " · " + miniTitle.text
+                ToolTip.visible: hovered
                 ToolTip.text: t("webdav.openAudioPlayer")
+                onClicked: appViewModel.restoreWebDavAudioPlayer()
+                background: Rectangle {
+                    color: "transparent"
+                    radius: 13
+                    border.color: miniOpen.visualFocus ? theme.mediaFocus : "transparent"
+                }
+                contentItem: RowLayout {
+                    spacing: 13
+                    Rectangle {
+                        Layout.preferredWidth: 66
+                        Layout.preferredHeight: 66
+                        radius: 13
+                        color: root.withAlpha(theme.text, 0.08)
+                        scale: miniOpen.down ? 0.96 : miniOpen.hovered ? 1.035 : 1
+                        Behavior on scale {
+                            enabled: appViewModel.pageTransitionsEnabled
+                            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                        }
+                        PosterImage {
+                            id: miniPlayerCoverImage
+                            objectName: "miniPlayerCoverImage"
+                            readonly property url source: miniPlayer.playerPage.audioCoverUrl
+                            readonly property int status: imageStatus
+                            anchors.fill: parent
+                            imageUrl: source.toString()
+                            radius: parent.radius
+                            hasOverlayBorder: true
+                            visible: imageStatus === Image.Ready
+                        }
+                        Label {
+                            anchors.centerIn: parent
+                            visible: !miniPlayerCoverImage.visible
+                            text: "\u266B"
+                            font.pixelSize: 28
+                            color: miniPlayer.accent
+                        }
+                    }
 
-                HoverHandler { id: miniPlayerCentralHover }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.rightMargin: 4
+                        spacing: 3
+                        Label {
+                            id: miniTitle
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: miniPlayer.playerPage.audioDisplayTitle || appViewModel.webDavAudioCurrentName
+                            textFormat: Text.PlainText
+                            font.pixelSize: 16
+                            font.bold: true
+                            color: theme.text
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: miniPlayer.playerPage.audioDisplayArtist || appViewModel.currentServerName
+                            textFormat: Text.PlainText
+                            font.pixelSize: 13
+                            color: miniPlayer.secondary
+                            elide: Text.ElideRight
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 9
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 4
+                                radius: 2
+                                color: root.withAlpha(theme.text, 0.14)
+                                Rectangle {
+                                    width: parent.width * miniPlayer.progress
+                                    height: parent.height
+                                    radius: parent.radius
+                                    color: miniPlayer.accent
+                                }
+                            }
+                            Label {
+                                text: miniPlayer.playerPage.formatTime(miniPlayer.playerPage.audioPosition)
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                                color: miniPlayer.secondary
+                            }
+                        }
+                    }
+                }
             }
 
             AudioTransportButton {
+                id: miniTransport
+                objectName: "miniPlayerTransport"
+                Layout.preferredWidth: 44
+                Layout.preferredHeight: 44
+                artworkStyle: true
                 primaryAction: true
-                loading: miniPlayer.playerPage ? miniPlayer.playerPage.audioPlaybackLoading : false
-                iconKind: miniPlayer.playerPage && miniPlayer.playerPage.audioPaused ? "play" : "pause"
+                loading: miniPlayer.playerPage.audioPlaybackLoading
+                iconKind: miniPlayer.playerPage.audioPaused ? "play" : "pause"
                 Accessible.name: loading ? t("player.loading")
                     : iconKind === "play" ? t("action.resume") : t("action.pause")
                 ToolTip.visible: hovered
                 ToolTip.text: Accessible.name
-                onClicked: {
-                    if (!loading && miniPlayer.playerPage) {
-                        miniPlayer.playerPage.toggleAudioPause()
-                    }
+                onClicked: if (!loading) miniPlayer.playerPage.toggleAudioPause()
+                background: Rectangle {
+                    radius: width / 2
+                    color: miniPlayer.accent
+                    border.color: miniTransport.visualFocus ? theme.mediaFocus : "transparent"
                 }
             }
 
             Button {
                 id: miniPlayerExitButton
-                implicitWidth: 32
-                implicitHeight: 32
-                padding: 0
+                implicitWidth: 28
+                implicitHeight: 28
+                padding: 6
+                hoverEnabled: true
                 Accessible.name: t("action.exitPlayback")
                 ToolTip.visible: hovered
                 ToolTip.text: Accessible.name
-                onClicked: if (miniPlayer.playerPage) miniPlayer.playerPage.stopAudioPlayback()
-
-                contentItem: Label {
-                    text: "\u00D7"
-                    color: miniPlayerExitButton.hovered ? "#ffffff" : theme.muted
-                    font.pixelSize: 22
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                onClicked: miniPlayer.playerPage.stopAudioPlayback()
+                contentItem: AudioControlIcon {
+                    kind: "close"
+                    iconColor: miniPlayerExitButton.hovered ? "#ffffff" : miniPlayer.secondary
                 }
-
                 background: Rectangle {
                     radius: width / 2
-                    color: miniPlayerExitButton.hovered ? theme.danger : "transparent"
-                    border.color: miniPlayerExitButton.hovered ? theme.danger : theme.border
+                    color: miniPlayerExitButton.hovered ? theme.danger : root.withAlpha(theme.text, 0.07)
+                    border.color: miniPlayerExitButton.visualFocus ? theme.mediaFocus : "transparent"
                 }
-            }
-        }
-
-        Rectangle {
-            id: miniPlayerProgressTrack
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            anchors.bottomMargin: 5
-            height: 4
-            radius: height / 2
-            color: root.withAlpha(theme.muted, darkTheme ? 0.30 : 0.18)
-            clip: true
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                width: parent.width * Math.max(0, Math.min(1,
-                    miniPlayer.playerPage && miniPlayer.playerPage.audioDuration > 0
-                        ? miniPlayer.playerPage.audioPosition / miniPlayer.playerPage.audioDuration : 0))
-                radius: parent.radius
-                color: theme.primary
-                visible: width > 0
             }
         }
     }
@@ -12798,6 +13094,8 @@ ApplicationWindow {
 
     component PlayerPage: Item {
         id: playerPage
+        required property Item audioPalette
+        readonly property alias coverSample: audioCoverSample
         property bool controlsVisible: true
         property bool exitConfirmVisible: false
         property real exitPositionSeconds: 0
@@ -13490,7 +13788,10 @@ ApplicationWindow {
             visible: appViewModel.webDavAudioPlaybackActive
             color: theme.bg
             z: 2
-            property bool queueOpen: true
+            property string sidePanel: "queue"
+            readonly property bool queueOpen: sidePanel === "queue"
+            readonly property bool lyricsOpen: sidePanel === "lyrics" && appViewModel.navidrome.active
+            onLyricsOpenChanged: if (!lyricsOpen && sidePanel === "lyrics") sidePanel = "queue"
             readonly property color secondary: root.withAlpha(theme.text, 0.72)
             readonly property color glass: root.withAlpha(theme.surface, darkTheme ? 0.48 : 0.54)
             readonly property color edge: root.withAlpha("#ffffff", darkTheme ? 0.11 : 0.52)
@@ -13500,7 +13801,9 @@ ApplicationWindow {
                 id: audioBackdrop
                 objectName: "audioBackdrop"
                 anchors.fill: parent
-                artwork: audioCoverSample
+                leftTint: playerPage.audioPalette.leftTint
+                centerTint: playerPage.audioPalette.centerTint
+                rightTint: playerPage.audioPalette.rightTint
             }
 
             Item {
@@ -13557,29 +13860,18 @@ ApplicationWindow {
                     anchors.rightMargin: root.windowControlsAvailable ? windowControlsPanel.width + 34 : 22
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 10
-                    Button {
-                        id: queueToggle
+                    AudioPanelButton {
+                        surface: audioPlayerSurface
+                        objectName: "audioLyricsToggle"
+                        panel: "lyrics"
+                        glyph: "lyrics"
+                        visible: appViewModel.navidrome.active
+                    }
+                    AudioPanelButton {
+                        surface: audioPlayerSurface
                         objectName: "audioQueueToggle"
-                        width: 42
-                        height: 38
-                        padding: 9
-                        hoverEnabled: true
-                        Accessible.name: t("music.queue")
-                        Accessible.checkable: true
-                        Accessible.checked: audioPlayerSurface.queueOpen
-                        ToolTip.visible: hovered
-                        ToolTip.text: Accessible.name
-                        onClicked: audioPlayerSurface.queueOpen = !audioPlayerSurface.queueOpen
-                        contentItem: MusicNavIcon {
-                            kind: "playlists"
-                            ink: audioPlayerSurface.queueOpen ? theme.bg : theme.text
-                        }
-                        background: Rectangle {
-                            radius: 11
-                            color: audioPlayerSurface.queueOpen ? theme.text
-                                : queueToggle.hovered ? theme.elevated : audioPlayerSurface.glass
-                            border.color: queueToggle.visualFocus ? theme.mediaFocus : "transparent"
-                        }
+                        panel: "queue"
+                        glyph: "playlists"
                     }
                     ModernButton {
                         id: exitAudio
@@ -13603,7 +13895,13 @@ ApplicationWindow {
                 anchors.leftMargin: audioPlayerSurface.margin
                 anchors.rightMargin: audioPlayerSurface.margin
                 readonly property real panelWidth: Math.round(Math.max(306, Math.min(454, width * 0.32)))
+                readonly property real lyricsWidth: Math.round(width * 0.48)
                 property real reveal: audioPlayerSurface.queueOpen ? 1 : 0
+                property real lyricsReveal: audioPlayerSurface.lyricsOpen ? 1 : 0
+                Behavior on lyricsReveal {
+                    enabled: appViewModel.pageTransitionsEnabled && audioContent.visible
+                    NumberAnimation { duration: 310; easing.type: Easing.InOutCubic }
+                }
                 Behavior on reveal {
                     enabled: appViewModel.pageTransitionsEnabled && audioContent.visible
                     NumberAnimation { duration: 310; easing.type: Easing.InOutCubic }
@@ -13612,6 +13910,7 @@ ApplicationWindow {
                 Column {
                     id: audioNowPlaying
                     readonly property real area: audioContent.width - (audioContent.panelWidth + audioPlayerSurface.margin) * audioContent.reveal
+                        - (audioContent.lyricsWidth + audioPlayerSurface.margin) * audioContent.lyricsReveal
                     readonly property real artworkSize: Math.floor(Math.min(width, audioContent.height - audioControls.height - spacing))
                     width: Math.min(area - 24, Math.max(436, Math.min(620, audioContent.height * 0.74)))
                     x: Math.round((area - width) / 2)
@@ -13802,6 +14101,22 @@ ApplicationWindow {
                                 kind: "loud"
                             }
                         }
+                    }
+                }
+
+                AudioLyrics {
+                    objectName: "audioLyricsPanel"
+                    width: audioContent.lyricsWidth
+                    height: parent.height
+                    x: parent.width - width + (1 - opacity) * 48
+                    opacity: audioContent.lyricsReveal
+                    visible: opacity > 0
+                    enabled: audioPlayerSurface.lyricsOpen
+                    position: playerPage.displayedPlaybackPosition
+                    onSeekRequested: seconds => {
+                        if (seconds < 0 || mpvVideo.duration <= 0 || seconds > mpvVideo.duration) return
+                        playerPage.beginProgressSeek(seconds)
+                        playerPage.commitProgressSeek()
                     }
                 }
 

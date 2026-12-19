@@ -267,6 +267,8 @@ qt_add_executable(vibePlayerQT
     src/viewmodels/AppViewModel.cpp
     src/services/navidrome/NavidromeClient.cpp
     src/services/navidrome/NavidromeClient.h
+    src/services/navidrome/NavidromeLyrics.cpp
+    src/services/navidrome/NavidromeLyrics.h
     src/viewmodels/NavidromeViewModel.cpp
     src/viewmodels/NavidromeViewModel.h
     src/viewmodels/EncryptedHlsRestoreViewModel.cpp

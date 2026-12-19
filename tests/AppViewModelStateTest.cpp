@@ -25,6 +25,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QWheelEvent>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QSqlDatabase>
@@ -1993,6 +1994,48 @@ private slots:
         QSKIP("Windows native IPTV and file picker integration");
 #endif
     }
+    void navidromeLyricsTiming()
+    {
+        const auto parse = [](const QJsonArray& tracks) {
+            return NavidromeLyrics::fromResponse({{"lyricsList", QJsonObject{{"structuredLyrics", tracks}}}});
+        };
+        QVERIFY(parse({}).lines().isEmpty());
+        const QJsonObject plain{{"synced", false}, {"line", QJsonArray{QJsonObject{{"value","Full text"}}}}};
+        QCOMPARE(parse({plain}).lineAt(10), -1);
+        QCOMPARE(parse({plain}).timeAt(0), -1.0);
+        auto multiline = plain;
+        multiline["line"] = QJsonArray{QJsonObject{{"value","First\r\nSecond"}}};
+        QCOMPARE(parse({multiline}).lines(), QStringList({"First","Second"}));
+        QJsonObject timed{{"synced",true}, {"offset",100}, {"line",QJsonArray{
+            QJsonObject{{"start",500},{"value","星 & 月"}},
+            QJsonObject{{"start",1800},{"value","Dawn"}},
+            QJsonObject{{"start",1800},{"value","晨光"}}}}};
+        const QJsonArray cues{
+            QJsonObject{{"start",500},{"value","星"},{"byteStart",0},{"byteEnd",2}},
+            QJsonObject{{"start",900},{"value","月"},{"byteStart",6},{"byteEnd",8}}};
+        timed["cueLine"] = QJsonArray{QJsonObject{{"index",0},{"value","星 & 月"},{"cue",cues}}};
+        const auto lyrics = parse({plain, timed});
+        QCOMPARE(lyrics.lines(), QStringList({"星 & 月","Dawn\n晨光"}));
+        QCOMPARE(lyrics.lineAt(0.399), -1);
+        QCOMPARE(lyrics.lineAt(0.4), 0);
+        QCOMPARE(lyrics.sungLength(0, 0.4), 1);
+        QCOMPARE(lyrics.sungLength(0, 0.8), 5);
+        QCOMPARE(lyrics.sungLength(1, 2), -1);
+        QCOMPARE(lyrics.lineAt(1.7), 1);
+        QCOMPARE(lyrics.timeAt(1), 1.7);
+        QCOMPARE(lyrics.lineAt(1.2), 0);
+        timed["offset"] = -200;
+        QCOMPARE(parse({timed}).timeAt(0), 0.7);
+        timed["cueLine"] = QJsonArray{QJsonObject{{"index",0},{"value","星 & 月"},
+            {"cue",QJsonArray{QJsonObject{{"start",500},{"value","星"},{"byteStart",0},{"byteEnd",9000}}}}}};
+        QCOMPARE(parse({timed}).sungLength(0, 1), -1);
+        auto malformed = timed;
+        malformed["line"] = QJsonArray{QJsonObject{{"start",100},{"value","A"}},QJsonObject{{"value","B"}}};
+        QVERIFY(!parse({malformed}).timed());
+        timed["kind"] = "translation";
+        QCOMPARE(parse({timed, plain}).lines(), QStringList{"Full text"});
+    }
+
     void navidromeLibraryAndPlayback()
     {
         QTemporaryDir temporary;
@@ -2006,6 +2049,7 @@ private slots:
         bool rejectLogin = false;
         bool validAuth = true;
         int artworkRequests = 0;
+        QStringList lyricsRequests;
         const QString password = "test+pass";
         const QJsonObject album{{"id","a1"},{"name","Sunset City"},{"artist","The Satellites"},
                                 {"year",2026},{"songCount",2},{"coverArt","al-1"},{"genre","Indie Pop"}};
@@ -2063,6 +2107,27 @@ private slots:
                         data["starred2"] = QJsonObject{{"song",songs}};
                     } else if (api == "star" || api == "unstar") {
                         starred = api == "star" && query.queryItemValue("id") == "s1";
+                    } else if (api == "getLyricsBySongId") {
+                        const auto id = query.queryItemValue("id");
+                        lyricsRequests.append(id);
+                        validAuth &= query.queryItemValue("enhanced") == "true";
+                        QJsonObject track{{"lang","eng"}, {"synced",false},
+                                          {"line",QJsonArray{QJsonObject{{"value","Midnight by the river"}}}}};
+                        if (id == "s1") {
+                            QJsonArray rows;
+                            for (const auto* line : {"At the edge of the city", "We left the last light on",
+                                 "The rooftops glow", "We follow the evening", "Out past the station",
+                                 "One more mile", "And all the way home", "The sky is ours",
+                                 "When the moon rises", "Over quiet streets", "We start again"})
+                                rows.append(QJsonObject{{"start",int(rows.size()) * 1200},{"value",line}});
+                            track["line"] = rows;
+                            track["synced"] = true;
+                            track["cueLine"] = QJsonArray{QJsonObject{{"index",3},{"value","We follow the evening"},
+                                {"cue",QJsonArray{
+                                    QJsonObject{{"start",3600},{"byteStart",0},{"byteEnd",8},{"value","We follow"}},
+                                    QJsonObject{{"start",4400},{"byteStart",10},{"byteEnd",20},{"value","the evening"}}}}}};
+                        }
+                        data["lyricsList"] = QJsonObject{{"structuredLyrics",QJsonArray{track}}};
                     } else if (api == "stream") {
                         streams.append(query.queryItemValue("id"));
                         mime = "audio/wav";
@@ -2143,6 +2208,31 @@ private slots:
             window->grabWindow().save(qEnvironmentVariable("VESPER_MUSIC_QA") + "/" + name + ".png");
         };
         capture("home");
+        auto* selection = window->findChild<QQuickItem*>("musicNavSelection");
+        QVERIFY(selection && selection->isVisible());
+        const auto navButton = [selection](const QString& name) -> QQuickItem* {
+            for (auto* item : selection->parentItem()->childItems())
+                if (item->objectName() == "musicNav_" + name) return item;
+            return nullptr;
+        };
+        auto* artists = navButton("artists");
+        auto* newest = navButton("newest");
+        auto* albums = navButton("albums");
+        QVERIFY(artists && newest && albums);
+        vm.setPageTransitionsEnabled(true);
+        QSignalSpy movement(selection, &QQuickItem::yChanged);
+        QVERIFY(QMetaObject::invokeMethod(artists, "clicked"));
+        QTRY_COMPARE(library->page().value("section").toString(), QString("artists"));
+        QTRY_COMPARE(selection->y(), artists->y());
+        QVERIFY(!movement.isEmpty());
+        if (qEnvironmentVariableIsSet("VESPER_MUSIC_QA")) QVERIFY(movement.size() > 1);
+        capture("nav-artists");
+        // Switch again before the first request completes. Only the latest selection may stick.
+        QVERIFY(QMetaObject::invokeMethod(albums, "clicked"));
+        QVERIFY(QMetaObject::invokeMethod(newest, "clicked"));
+        QTRY_COMPARE(library->page().value("section").toString(), QString("newest"));
+        QTRY_COMPARE(selection->y(), newest->y());
+        vm.setPageTransitionsEnabled(false);
         auto* play = window->findChild<QQuickItem*>("navidromeHeroPlay");
         QVERIFY(play && play->isVisible());
         QVERIFY(QMetaObject::invokeMethod(play, "clicked"));
@@ -2174,6 +2264,31 @@ private slots:
         capture("player-focused");
         QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
         QTRY_VERIFY(panel->isVisible());
+        auto* lyricsToggle = window->findChild<QQuickItem*>("audioLyricsToggle");
+        auto* lines = window->findChild<QQuickItem*>("audioLyricsList");
+        QVERIFY(lyricsToggle && lyricsToggle->isVisible() && lines);
+        QVERIFY(lyricsRequests.isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(lyricsToggle, "clicked"));
+        QTRY_COMPARE(library->lyricsState(), QString("timed"));
+        QTRY_VERIFY(lines->isVisible() && !panel->isVisible());
+        QTRY_COMPARE(lines->property("count").toInt(), 11);
+        QTRY_VERIFY(lines->property("currentIndex").toInt() >= 1);
+        player->togglePause();
+        QTRY_VERIFY(player->paused());
+        player->seekAbsolute(1.5);
+        QTRY_COMPARE(lines->property("currentIndex").toInt(), 1);
+        QQmlExpression lineReady(qmlContext(lines), lines, "itemAtIndex(3) !== null");
+        QTRY_VERIFY(lineReady.evaluate().toBool());
+        QQmlExpression clickLine(qmlContext(lines), lines, "itemAtIndex(3).clicked()");
+        clickLine.evaluate();
+        QVERIFY2(!clickLine.hasError(), qPrintable(clickLine.error().toString()));
+        QTRY_VERIFY(std::abs(player->position() - 3.6) < 0.2);
+        QTRY_COMPARE(lines->property("currentIndex").toInt(), 3);
+        QCOMPARE(vm.currentPlaybackUrl(), stream);
+        QVERIFY(player->paused());
+        capture("lyrics");
+        QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+        QTRY_VERIFY(panel->isVisible() && !lines->isVisible());
         if (qEnvironmentVariableIsSet("VESPER_MUSIC_QA")) {
             vm.setThemeMode("light");
             QTRY_VERIFY(!window->property("darkTheme").toBool());
@@ -2182,8 +2297,40 @@ private slots:
             window->resize(980, 640);
             vm.setPageTransitionsEnabled(true);
         }
+        QVERIFY(QMetaObject::invokeMethod(lyricsToggle, "clicked"));
+        QTRY_VERIFY(lines->isVisible());
+        QTRY_COMPARE(lines->property("currentIndex").toInt(), 3);
+        capture("lyrics-compact");
+        if (qEnvironmentVariableIsSet("VESPER_MUSIC_QA")) {
+            // A resize and two layout animations can shift the ListView origin.
+            // Measure the active row in the viewport, not an old content offset.
+            const auto aligned = [lines] {
+                auto* row = lines->property("currentItem").value<QQuickItem*>();
+                return row && std::abs(row->mapToItem(lines, QPointF{}).y() - lines->property("focusY").toReal()) < 2;
+            };
+            QTRY_VERIFY(aligned());
+            const auto point = lines->mapToScene(lines->boundingRect().center());
+            const auto scrollY = lines->property("contentY").toReal();
+            QWheelEvent wheel(point, window->mapToGlobal(point.toPoint()), {}, {0,-240},
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(window, &wheel);
+            QTRY_VERIFY(lines->property("contentY").toReal() > scrollY);
+            QTRY_COMPARE(lines->property("currentIndex").toInt(), -1);
+            capture("lyrics-browse");
+            QTRY_COMPARE_WITH_TIMEOUT(lines->property("currentIndex").toInt(), 3, 7000);
+            QTRY_VERIFY(aligned());
+        }
+        player->seekAbsolute(0.25);
+        QTRY_COMPARE(lines->property("currentIndex").toInt(), 0);
+        QCOMPARE(lyricsRequests, QStringList{"s1"});
         vm.minimizeWebDavAudioPlayer();
         QCOMPARE(vm.currentView(), QString("navidrome"));
+        auto* mini = window->findChild<QQuickItem*>("miniPlayerSurface");
+        auto* open = window->findChild<QQuickItem*>("miniPlayerOpen");
+        QVERIFY(mini && mini->isVisible() && open);
+        const auto miniTone = [mini] { return mini->property("sleeveTone").value<QColor>(); };
+        QTRY_VERIFY(miniTone().red() > miniTone().blue() + 15);
+        QCOMPARE(vm.currentPlaybackUrl(), stream);
         capture("album");
         library->toggleFavorite(0);
         QTRY_VERIFY(starred);
@@ -2194,11 +2341,49 @@ private slots:
         vm.skipWebDavAudioTrack(1);
         QTRY_VERIFY(streams.contains("s2"));
         QCOMPARE(vm.webDavAudioCurrentName(), QString("Midnight Train"));
+        QTRY_VERIFY(miniTone().blue() > miniTone().red() + 15);
+        capture("mini-next");
+        if (qEnvironmentVariableIsSet("VESPER_MUSIC_QA")) {
+            vm.setThemeMode("dark");
+            QTRY_VERIFY(window->property("darkTheme").toBool());
+            QTest::qWait(window->property("themeMorphDuration").toInt());
+            capture("mini-dark");
+            vm.setThemeMode("light");
+            QTRY_VERIFY(!window->property("darkTheme").toBool());
+            QTest::qWait(window->property("themeMorphDuration").toInt());
+            auto* card = window->findChild<QQuickItem*>("audioMiniPlayer");
+            auto* transport = window->findChild<QQuickItem*>("miniPlayerTransport");
+            QVERIFY(card && transport);
+            auto center = [](QQuickItem* item) {
+                return item->mapToScene(item->boundingRect().center()).toPoint();
+            };
+            const bool paused = player->paused();
+            QTest::mouseClick(window, Qt::LeftButton, {}, center(transport));
+            QTRY_COMPARE(player->paused(), !paused);
+            const auto before = card->position();
+            const auto start = center(open);
+            QTest::mousePress(window, Qt::LeftButton, {}, start);
+            QTest::mouseMove(window, start - QPoint(25, 25));
+            QTest::mouseMove(window, start - QPoint(100, 70));
+            QTest::mouseRelease(window, Qt::LeftButton, {}, start - QPoint(100, 70));
+            QTRY_VERIFY(card->x() < before.x() && card->y() < before.y());
+            QCOMPARE(vm.currentView(), QString("navidrome"));
+        }
         QVERIFY(validAuth);
-        vm.restoreWebDavAudioPlayer();
+        const auto nextStream = vm.currentPlaybackUrl();
+        QVERIFY(QMetaObject::invokeMethod(open, "clicked"));
+        QTRY_COMPARE(vm.currentView(), QString("player"));
+        QCOMPARE(vm.currentPlaybackUrl(), nextStream);
         QTRY_VERIFY(tone().blue() > tone().red() + 30);
+        QTRY_COMPARE(library->lyricsState(), QString("plain"));
+        QCOMPARE(library->lyrics(), QStringList{"Midnight by the river"});
+        QCOMPARE(lyricsRequests, QStringList({"s1","s2"}));
+        QTRY_COMPARE(lines->property("currentIndex").toInt(), -1);
+        capture("lyrics-plain");
+        QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
         capture("player-next");
         vm.closePlayerToDetails();
+        QVERIFY(library->lyrics().isEmpty());
         QCOMPARE(vm.currentView(), QString("navidrome"));
         vm.backToHome();
         QTRY_COMPARE(library->page().value("section").toString(), QString("album"));
@@ -2276,6 +2461,8 @@ private slots:
         QTRY_COMPARE(vm.currentView(), QString("player"));
         auto* player = window->findChild<MpvVideoItem*>();
         QVERIFY(player);
+        auto* lyricsToggle = window->findChild<QQuickItem*>("audioLyricsToggle");
+        QVERIFY(lyricsToggle && !lyricsToggle->isVisible());
         QTRY_COMPARE(player->audioTitle(), QString("Song"));
         QCOMPARE(player->audioArtist(), QString("Artist"));
         QCOMPARE(player->audioAlbum(), QString("Album"));

@@ -10,6 +10,7 @@
 
 - `NavidromePage` 只负责显示和交互。使用已有的标题栏、主题、按钮、圆角图片和播放窗口。窄窗口中侧栏折叠为图标。搜索框按回车执行，返回键回到上一个资料库层级。
 - 侧栏未选中项始终使用 `theme.elevatedHover` 的 RGB 值，鼠标移入和移出时仅改变透明度。直接从透明黑色插值会使浅色主题在动画中途短暂变暗。
+- 点击侧栏时，共用的选中底色在 240 毫秒内滑到目标行。右侧保留原内容，收到新分区数据后，标题和列表淡入，列表沿切换方向滑入 14 像素。快速连点时以最后一次请求为准，失败或取消后选中位置回到实际页面。关闭页面动效后直接切换。
 - `AppViewModel` 负责服务生命周期、凭据和当前播放。通过 `navidrome` 属性公开 `NavidromeViewModel`。媒体服务器的会话和 WebDAV 目录都不参与音乐库查询。
 - `NavidromeViewModel` 维护当前页面、导航历史和独立播放队列。切换资料库页面不会替换正在播放的队列。播放歌曲时以当前曲目列表为队列，从所选曲目开始，随机播放仅打乱队列副本。播放期间左上角返回会缩到迷你播放器。退出服务会停止播放、清空队列并释放缓存。
 - `NavidromeClient` 使用 Qt 网络栈，保留同源重定向和显式自签名证书策略。响应按 32 MiB JSON 和 4 MiB 单张封面限制，JSON 在后台解析。切换页面会忽略过期响应，退出时取消请求。
@@ -23,6 +24,7 @@
 | 收藏和歌曲爱心 | `getStarred2`、`star`、`unstar` |
 | 搜索 | `search3` 同时返回专辑、艺术家和歌曲 |
 | 封面及原音频流 | `getCoverArt` 请求 512 像素，`stream` 使用 `format=raw` |
+| 歌词 | `getLyricsBySongId` 按当前歌曲 ID 请求，附加 `enhanced=true` 获取可用的逐词时间 |
 
 专辑和搜索按每类 36 项分页，多查询一项判断是否还有下一页。艺术家、歌单、收藏封面等没有分页参数的列表在本地按页展示。曲目行使用 ListView。常听专辑来自服务端已有的统计。当前版本未向服务器提交播放记录，也未实现歌单编辑、离线下载或 CLI 端音乐浏览。
 
@@ -36,11 +38,27 @@
 
 播放器和 WebDAV 共享[封面取色和播放队列](PlayerRuntime.md#music-artwork-and-play-queue)。当播放器没有内嵌封面时，服务提供的封面同样参与背景取色。队列按需加载可见曲目的缩略图，当前曲目复用播放器封面。折叠队列不会改变当前音频流或进度。
 
+缩小后，封面、曲名和歌手所在区域都可以点按返回播放页。迷你播放器会沿用封面色，切歌后背景、播放按钮和进度条随新封面过渡。可以拖动卡片调整位置。
+
+## 同步歌词
+
+在 Navidrome 播放页右上角点按对话气泡图标，歌词与播放队列共用封面右侧的空间。再点一次可收起。切换面板、浏览资料库和返回播放器都沿用原来的播放流。
+
+- 有时间轴时，当前句随进度高亮。点击歌词会跳到该句，暂停时点击仍保持暂停。手动滚动可以预览，停止滚动约 4.5 秒后恢复跟随，也可以点“回到当前歌词”。
+- 只有普通文本时可以手动滚动，不提供跳转。没有歌词时显示空状态，请求失败时可以重试。歌词由当前 Navidrome 服务提供，客户端不会把歌名发给其他服务。
+- `NavidromeViewModel` 按需加载，最多保留当前曲目的结果。切歌、停止播放和退出服务会使旧请求失效。歌词与资料库浏览使用独立请求序号，返回上一页不影响同步。歌词响应上限为 2 MiB，解析在工作线程完成。
+- `src/services/navidrome/NavidromeLyrics` 独立于界面和播放器。传入 OpenSubsonic 响应体中的 `subsonic-response` 对象，优先选取第一份带有效时间的主歌词，否则回退到纯文本。每份最多 4096 行，单行最多 2048 个 UTF-16 码元。按 `start - offset` 计算毫秒位置，同一时间的双语行合并显示。缺失或倒序的时间不用于定位。
+- `lineAt` 和 `sungLength` 二分查找当前行和已唱前缀。`timeAt` 返回可供进度条跳转的秒数。逐词效果需要服务端提供匹配的 `cueLine` 和有效的 UTF-8 字节区间。旧版逐行数据仍能同步。歌词以纯文本显示，逐词着色前会转义原文。
+
 ## 验证与依据
 
 `AppViewModelStateTest::navidromeLibraryAndPlayback` 使用独立数据库、本地 HTTP 服务和静音 WAV，覆盖鉴权参数、反向代理路径、卡片保存、列表和详情、封面回退、播放、切歌、收藏、特殊字符搜索、艺术家分页以及错误密码。测试不需要真实账号。
+
+`navidromeLyricsTiming` 检查正负偏移、同一时间的多行歌词、中文逐词区间、异常时间、纯文本与空响应。上面的播放测试同时覆盖按需请求、随进度更新、暂停跳转、重新展开、快速切换分区及缩小后切歌取色。设置 `VESPER_MUSIC_QA` 为已存在的目录时，还会保存界面截图，模拟歌词滚动与恢复跟随，并检查迷你播放器的暂停和拖动操作。
 
 - [Navidrome 官方兼容性说明](https://www.navidrome.org/docs/developers/subsonic-api/)
 - [OpenSubsonic 鉴权与协议](https://opensubsonic.github.io/docs/api-reference/)
 - [专辑列表](https://opensubsonic.github.io/docs/endpoints/getalbumlist2/)、[搜索](https://opensubsonic.github.io/docs/endpoints/search3/)、[音频流](https://opensubsonic.github.io/docs/endpoints/stream/)
 - [Apple Music 资料库交互参考](https://support.apple.com/en-lb/guide/music/mus36265ad9/1.7/mac/27)
+- [Apple Music 歌词及全屏播放交互](https://support.apple.com/zh-cn/guide/music/musf438ffc97/mac)
+- [OpenSubsonic 歌词接口](https://opensubsonic.github.io/docs/endpoints/getlyricsbysongid/)、[时间偏移](https://opensubsonic.github.io/docs/responses/structuredlyrics/)、[逐词时间](https://opensubsonic.github.io/docs/responses/cue/)

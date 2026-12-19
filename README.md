@@ -64,7 +64,7 @@ The tutorial below is written in Chinese and includes PowerShell, CMD and GitHub
 | --- | --- |
 | Emby | Login, libraries, item browsing, continue watching, details, playback URL creation and playback reporting are implemented. |
 | Jellyfin | Login, libraries, item browsing, continue watching, details, playback URL creation and playback reporting are implemented. |
-| [Navidrome](VIBEDOCS/Navidrome.md) | Desktop music library with albums, artists, playlists, song favorites, search, original-quality streaming and a mini player. |
+| [Navidrome](VIBEDOCS/Navidrome.md) | Desktop music library with albums, artists, playlists, song favorites, search, original-quality streaming, synchronized lyrics and a mini player. |
 | WebDAV | PROPFIND browsing, MKCOL, GET/PUT transfers, transfer list, storage warning and video playback are implemented. |
 | IPTV | Local M3U/M3U8 import, channel list, groups, search and playback are implemented. |
 | Link playback | HTTP/HTTPS direct-media and HLS playback, dated history, individual deletion and traffic statistics are implemented. |

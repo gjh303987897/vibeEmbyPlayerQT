@@ -82,7 +82,8 @@ void NavidromeClient::request(const QString& endpoint, const Params& params, Cal
 {
     // Qt transport error strings can include the entire signed query.
     AppLogger::info("navidrome", "Request " + endpoint);
-    get(url(endpoint, params), 32 * 1024 * 1024,
+    const int limit = endpoint == "getLyricsBySongId" ? 2 * 1024 * 1024 : 32 * 1024 * 1024;
+    get(url(endpoint, params), limit,
         [this, endpoint, done = std::move(done)](QByteArray bytes, int http) {
         auto* watcher = new QFutureWatcher<Result>(this);
         connect(watcher, &QFutureWatcherBase::finished, this,
