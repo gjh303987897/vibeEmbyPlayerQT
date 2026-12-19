@@ -481,12 +481,23 @@ bool PlayerController::initializeInternal(qintptr windowId, bool headless, bool 
     }
     if (m_headless) {
         mpv_set_option_string(m_mpv, "vo", "null");
+#ifdef Q_OS_MACOS
+        // macOS runners provide CoreAudio; forcing ao=null there alters paused seek
+        // rounding in Homebrew libmpv, whereas audio-fallback-to-null still protects
+        // environments without an audio device.
+        if (!m_headlessAudioOutput) {
+            mpv_set_option_string(m_mpv, "ao", "null");
+        } else {
+            mpv_set_option_string(m_mpv, "audio-fallback-to-null", "yes");
+        }
+#else
         const bool offscreenPlatform = QGuiApplication::platformName() == QStringLiteral("offscreen");
         if (!m_headlessAudioOutput || offscreenPlatform) {
             mpv_set_option_string(m_mpv, "ao", "null");
         } else {
             mpv_set_option_string(m_mpv, "audio-fallback-to-null", "yes");
         }
+#endif
     } else {
         configureSmoothVideoPlayback(m_mpv, m_liveStream);
 #ifdef Q_OS_WIN
@@ -969,7 +980,7 @@ void PlayerController::seekAbsolute(double seconds)
     }
     const auto clamped = std::max(0.0, seconds);
     const QByteArray target = QByteArray::number(clamped, 'f', 2);
-    const char* args[] = { "seek", target.constData(), "absolute", "exact", nullptr };
+    const char* args[] = { "seek", target.constData(), "absolute+exact", nullptr };
     command(args);
 }
 
