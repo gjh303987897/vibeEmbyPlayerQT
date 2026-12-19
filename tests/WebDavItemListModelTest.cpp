@@ -30,9 +30,10 @@ class WebDavItemListModelTest final : public QObject {
 
 private slots:
     void defaultModeShowsEveryItem();
-    void videoModeShowsOnlyFoldersAndVideos();
+    void videoModeShowsOnlyVideos();
     void newDirectoryContentsRespectCurrentMode();
     void audioModeShowsOnlyAudioFiles();
+    void naturalSortOrdersNumericNamesConsistently();
     void encryptedHlsRoleIsExposed();
     void identifierPreviewCanBeUpdatedAfterListing();
 };
@@ -51,7 +52,7 @@ void WebDavItemListModelTest::defaultModeShowsEveryItem()
     QCOMPARE(model.itemAt(2)->name, QStringLiteral("notes.txt"));
 }
 
-void WebDavItemListModelTest::videoModeShowsOnlyFoldersAndVideos()
+void WebDavItemListModelTest::videoModeShowsOnlyVideos()
 {
     WebDavItemListModel model;
     model.setItems({
@@ -66,16 +67,16 @@ void WebDavItemListModelTest::videoModeShowsOnlyFoldersAndVideos()
     model.setVideoMode(true);
 
     QCOMPARE(countSpy.count(), 1);
-    QCOMPARE(model.count(), 3);
+    QCOMPARE(model.count(), 1);
     QVERIFY(model.videoMode());
-    QCOMPARE(model.itemAt(0)->name, QStringLiteral("Movies"));
-    QCOMPARE(model.itemAt(1)->name, QStringLiteral("film.mkv"));
-    QCOMPARE(model.itemAt(2)->name, QStringLiteral("Artwork"));
-    QVERIFY(!model.itemAt(3).has_value());
+    QCOMPARE(model.itemAt(0)->name, QStringLiteral("film.mkv"));
+    QVERIFY(!model.itemAt(1).has_value());
 
     model.setVideoMode(false);
     QCOMPARE(model.count(), 5);
-    QCOMPARE(model.itemAt(2)->name, QStringLiteral("soundtrack.flac"));
+    QCOMPARE(model.itemAt(0)->name, QStringLiteral("Artwork"));
+    QCOMPARE(model.itemAt(1)->name, QStringLiteral("Movies"));
+    QCOMPARE(model.itemAt(4)->name, QStringLiteral("soundtrack.flac"));
 }
 
 void WebDavItemListModelTest::newDirectoryContentsRespectCurrentMode()
@@ -88,9 +89,8 @@ void WebDavItemListModelTest::newDirectoryContentsRespectCurrentMode()
         item(QStringLiteral("episode.mp4"), false, true),
     });
 
-    QCOMPARE(model.count(), 2);
-    QCOMPARE(model.itemAt(0)->name, QStringLiteral("Series"));
-    QCOMPARE(model.itemAt(1)->name, QStringLiteral("episode.mp4"));
+    QCOMPARE(model.count(), 1);
+    QCOMPARE(model.itemAt(0)->name, QStringLiteral("episode.mp4"));
 
     model.clear();
     QCOMPARE(model.count(), 0);
@@ -111,8 +111,8 @@ void WebDavItemListModelTest::audioModeShowsOnlyAudioFiles()
 
     QCOMPARE(model.count(), 2);
     QVERIFY(model.audioMode());
-    QCOMPARE(model.itemAt(0)->name, QStringLiteral("track.flac"));
-    QCOMPARE(model.itemAt(1)->name, QStringLiteral("track-two.mp3"));
+    QCOMPARE(model.itemAt(0)->name, QStringLiteral("track-two.mp3"));
+    QCOMPARE(model.itemAt(1)->name, QStringLiteral("track.flac"));
 
     model.setItems({
         audioItem(QStringLiteral("next-folder-track.ogg")),
@@ -121,6 +121,21 @@ void WebDavItemListModelTest::audioModeShowsOnlyAudioFiles()
     });
     QCOMPARE(model.count(), 1);
     QCOMPARE(model.itemAt(0)->name, QStringLiteral("next-folder-track.ogg"));
+}
+
+void WebDavItemListModelTest::naturalSortOrdersNumericNamesConsistently()
+{
+    WebDavItemListModel model;
+    model.setItems({
+        item(QStringLiteral("Episode 10.mkv"), false, true),
+        item(QStringLiteral("Episode 2.mkv"), false, true),
+        item(QStringLiteral("Episode 1.mkv"), false, true),
+    });
+
+    QCOMPARE(model.count(), 3);
+    QCOMPARE(model.itemAt(0)->name, QStringLiteral("Episode 1.mkv"));
+    QCOMPARE(model.itemAt(1)->name, QStringLiteral("Episode 2.mkv"));
+    QCOMPARE(model.itemAt(2)->name, QStringLiteral("Episode 10.mkv"));
 }
 
 void WebDavItemListModelTest::encryptedHlsRoleIsExposed()

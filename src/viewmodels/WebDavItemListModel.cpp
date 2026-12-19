@@ -1,7 +1,7 @@
 #include "viewmodels/WebDavItemListModel.h"
 
-#include <QCollator>
 #include <QString>
+#include <QStringView>
 
 #include <algorithm>
 #include <iterator>
@@ -16,6 +16,63 @@ int categorySortRank(const QString& category)
     if (category == QStringLiteral("subtitle")) return 4;
     if (category == QStringLiteral("image")) return 5;
     return 6;
+}
+
+// Deterministic cross-platform natural comparison (independent of OS / POSIX C locale QCollator quirks).
+int naturalCompare(QStringView left, QStringView right)
+{
+    qsizetype i = 0;
+    qsizetype j = 0;
+    const qsizetype leftLen = left.size();
+    const qsizetype rightLen = right.size();
+
+    while (i < leftLen && j < rightLen) {
+        const QChar lc = left.at(i);
+        const QChar rc = right.at(j);
+        if (lc.isDigit() && rc.isDigit()) {
+            const qsizetype leftStart = i;
+            while (i < leftLen && left.at(i).isDigit()) ++i;
+            const qsizetype rightStart = j;
+            while (j < rightLen && right.at(j).isDigit()) ++j;
+
+            qsizetype ls = leftStart;
+            while (ls < i && left.at(ls).digitValue() == 0) ++ls;
+            qsizetype rs = rightStart;
+            while (rs < j && right.at(rs).digitValue() == 0) ++rs;
+
+            const qsizetype leftDigits = i - ls;
+            const qsizetype rightDigits = j - rs;
+            if (leftDigits != rightDigits) {
+                return leftDigits < rightDigits ? -1 : 1;
+            }
+            for (qsizetype k = 0; k < leftDigits; ++k) {
+                const int lv = left.at(ls + k).digitValue();
+                const int rv = right.at(rs + k).digitValue();
+                if (lv != rv) {
+                    return lv < rv ? -1 : 1;
+                }
+            }
+            const qsizetype leftRawLen = i - leftStart;
+            const qsizetype rightRawLen = j - rightStart;
+            if (leftRawLen != rightRawLen) {
+                return leftRawLen < rightRawLen ? -1 : 1;
+            }
+            continue;
+        }
+
+        const QChar lf = lc.toCaseFolded();
+        const QChar rf = rc.toCaseFolded();
+        if (lf != rf) {
+            return lf < rf ? -1 : 1;
+        }
+        ++i;
+        ++j;
+    }
+
+    if (i == leftLen && j == rightLen) {
+        return 0;
+    }
+    return i == leftLen ? -1 : 1;
 }
 }
 
@@ -369,11 +426,7 @@ void WebDavItemListModel::rebuildVisibleItems()
         return matchesSectionAndFilter(item) && matchesSearch(item);
     });
 
-    QCollator collator;
-    collator.setNumericMode(true);
-    collator.setCaseSensitivity(Qt::CaseInsensitive);
-
-    std::ranges::sort(m_items, [this, &collator](const WebDavItem& left, const WebDavItem& right) {
+    std::ranges::sort(m_items, [this](const WebDavItem& left, const WebDavItem& right) {
         // Folders always stay ahead of files for predictable browsing.
         if (left.directory != right.directory) {
             return left.directory;
@@ -403,14 +456,14 @@ void WebDavItemListModel::rebuildVisibleItems()
             } else {
                 const auto leftExt = left.name.section(QLatin1Char('.'), -1).toLower();
                 const auto rightExt = right.name.section(QLatin1Char('.'), -1).toLower();
-                cmp = collator.compare(leftExt, rightExt);
+                cmp = naturalCompare(leftExt, rightExt);
             }
         }
         if (cmp == 0) {
-            cmp = collator.compare(resolvedDisplayTitle(left), resolvedDisplayTitle(right));
+            cmp = naturalCompare(resolvedDisplayTitle(left), resolvedDisplayTitle(right));
         }
         if (cmp == 0) {
-            cmp = collator.compare(left.name, right.name);
+            cmp = naturalCompare(left.name, right.name);
         }
         return m_sortAscending ? (cmp < 0) : (cmp > 0);
     });

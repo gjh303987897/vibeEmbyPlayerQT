@@ -11,6 +11,7 @@
 #include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QImage>
 #include <QRegularExpression>
 #include <QVariant>
@@ -480,8 +481,11 @@ bool PlayerController::initializeInternal(qintptr windowId, bool headless, bool 
     }
     if (m_headless) {
         mpv_set_option_string(m_mpv, "vo", "null");
-        if (!m_headlessAudioOutput) {
+        const bool offscreenPlatform = QGuiApplication::platformName() == QStringLiteral("offscreen");
+        if (!m_headlessAudioOutput || offscreenPlatform) {
             mpv_set_option_string(m_mpv, "ao", "null");
+        } else {
+            mpv_set_option_string(m_mpv, "audio-fallback-to-null", "yes");
         }
     } else {
         configureSmoothVideoPlayback(m_mpv, m_liveStream);
