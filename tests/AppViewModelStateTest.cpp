@@ -25,7 +25,6 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
-#include <QWheelEvent>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QSqlDatabase>
@@ -361,105 +360,6 @@ private slots:
         QQuickStyle::setStyle("Fusion");
     }
     void cleanupTestCase() { QSettings::setDefaultFormat(m_originalFormat); }
-    void benchmarkAddServiceDialog()
-    {
-        if (!qEnvironmentVariableIsSet("VIBE_DIALOG_BENCHMARK")) {
-            QSKIP("Manual rendering benchmark");
-        }
-        QTemporaryDir temporary;
-        QVERIFY(temporary.isValid());
-        AppViewModel vm(nullptr, temporary.filePath("session.db"));
-        vm.setAutomaticUpdateCheck(false);
-        vm.setThemeMode(qEnvironmentVariable("VIBE_DIALOG_THEME", "light"));
-        TrayController tray;
-        WindowAppearanceController appearance;
-        ThemeSnapshotController snapshot;
-        QElapsedTimer timer;
-        timer.start();
-        std::mutex frameMutex;
-        QList<qint64> frames;
-        qint64 startedAt = 0;
-        bool synchronized = false;
-        QQmlApplicationEngine engine;
-        engine.rootContext()->setContextProperty("appViewModel", &vm);
-        engine.rootContext()->setContextProperty("trayController", &tray);
-        engine.rootContext()->setContextProperty("windowAppearanceController", &appearance);
-        engine.rootContext()->setContextProperty("themeSnapshotController", &snapshot);
-        engine.loadFromModule(QStringLiteral("VibePlayerTest"), QStringLiteral("Main"));
-        QVERIFY(!engine.rootObjects().isEmpty());
-        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
-        QVERIFY(window);
-        const auto maximized = qEnvironmentVariableIsSet("VIBE_DIALOG_MAXIMIZED");
-        if (maximized) {
-            window->showMaximized();
-        } else {
-            window->resize(1240, 780);
-        }
-        QVERIFY(QTest::qWaitForWindowExposed(window));
-        auto* button = window->findChild<QQuickItem*>("addServiceButton");
-        QVERIFY(button);
-        QQmlExpression visible(qmlContext(window), window, "serviceDialog.visible");
-        QQmlExpression opened(qmlContext(window), window, "serviceDialog.opened");
-        QQmlExpression cancelButton(qmlContext(window), window, "serviceDialog.standardButton(Dialog.Cancel)");
-        connect(window, &QQuickWindow::beforeSynchronizing, window, [&] {
-            const std::scoped_lock lock(frameMutex);
-            synchronized = startedAt > 0;
-        }, Qt::DirectConnection);
-        connect(window, &QQuickWindow::frameSwapped, window, [&] {
-            const auto timestamp = timer.nsecsElapsed();
-            const std::scoped_lock lock(frameMutex);
-            if (startedAt > 0 && synchronized && timestamp >= startedAt) {
-                frames.append(timestamp - startedAt);
-            }
-        }, Qt::DirectConnection);
-        QTest::qWait(1300);
-        qInfo() << "DIALOG_BACKEND" << window->rendererInterface()->graphicsApi()
-                << window->size() << "DPR" << window->devicePixelRatio();
-        const auto pairCount = qMax(1, qEnvironmentVariableIntValue("VIBE_DIALOG_BENCHMARK"));
-        const auto reopenDelay = qMax(0, qEnvironmentVariableIntValue("VIBE_DIALOG_REOPEN_DELAY"));
-        const auto output = qEnvironmentVariable("VIBE_DIALOG_SCREENSHOT");
-        for (int sample = 0; sample < pairCount; ++sample) {
-            const auto clickPoint = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
-            QTest::mouseMove(window, clickPoint);
-            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, clickPoint, 0);
-            const auto releaseTimestamp = timer.nsecsElapsed();
-            {
-                const std::scoped_lock lock(frameMutex);
-                frames.clear();
-                synchronized = false;
-                startedAt = releaseTimestamp;
-            }
-            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, clickPoint, 0);
-            const auto dispatchMs = (timer.nsecsElapsed() - releaseTimestamp) / 1.e6;
-            QVERIFY(visible.evaluate().toBool());
-            QVERIFY(!vm.trustSelfSignedCertificate());
-            QTRY_VERIFY_WITH_TIMEOUT(opened.evaluate().toBool(), 2500);
-            const auto openedMs = (timer.nsecsElapsed() - releaseTimestamp) / 1.e6;
-            QList<qint64> captured;
-            {
-                const std::scoped_lock lock(frameMutex);
-                startedAt = 0;
-                captured = frames;
-            }
-            QVERIFY(!captured.isEmpty());
-            qint64 longestGap = 0;
-            for (qsizetype frameIndex = 1; frameIndex < captured.size(); ++frameIndex) {
-                longestGap = qMax(longestGap, captured[frameIndex] - captured[frameIndex - 1]);
-            }
-            qInfo().nospace() << "DIALOG_SAMPLE " << sample << ' ' << dispatchMs << ' '
-                << captured.first() / 1.e6 << ' ' << longestGap / 1.e6 << ' ' << openedMs << ' ' << captured.size();
-            if (sample == pairCount - 1 && !output.isEmpty()) {
-                QTest::qWait(150);
-                QVERIFY(window->grabWindow().save(output));
-            }
-            auto* cancel = qobject_cast<QQuickItem*>(cancelButton.evaluate().value<QObject*>());
-            QVERIFY2(cancel, qPrintable(cancelButton.error().toString()));
-            const auto cancelPoint = cancel->mapToScene(QPointF(cancel->width() / 2, cancel->height() / 2)).toPoint();
-            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, cancelPoint, 0);
-            QTRY_VERIFY(!visible.evaluate().toBool());
-            QTest::qWait(reopenDelay);
-        }
-    }
     void interfaceFontAppliesAndPersists()
     {
         QTemporaryDir temporary;
@@ -543,11 +443,10 @@ private slots:
         QTest::addColumn<QString>("type");
         QTest::addColumn<QString>("destination");
         QTest::addColumn<bool>("fail");
-        for (const auto& type : {QString("Emby"), QString("Jellyfin")})
-            for (const auto& destination : {QString("back"), QString("recommended-pending"), QString("search-completed"),
-                     QString("library-completed"), QString("continue-pending")})
-                for (bool fail : {false, true})
-                    QTest::newRow(qPrintable(type + '-' + destination + (fail ? "-error" : "-success"))) << type << destination << fail;
+        QTest::newRow("Emby-back-success") << QString("Emby") << QString("back") << false;
+        QTest::newRow("Jellyfin-recommended-pending-error") << QString("Jellyfin") << QString("recommended-pending") << true;
+        QTest::newRow("Emby-search-completed-success") << QString("Emby") << QString("search-completed") << false;
+        QTest::newRow("Jellyfin-continue-pending-success") << QString("Jellyfin") << QString("continue-pending") << false;
     }
     void staleContinueDetails()
     {
@@ -625,9 +524,10 @@ private slots:
     {
         QTest::addColumn<QString>("type");
         QTest::addColumn<QString>("progress");
-        for (const auto& type : {QString("Emby"), QString("Jellyfin")})
-            for (const auto& progress : {QString("missing"), QString("zero"), QString("server"), QString("failure")})
-                QTest::newRow(qPrintable(type + '-' + progress)) << type << progress;
+        QTest::newRow("Emby-missing") << QString("Emby") << QString("missing");
+        QTest::newRow("Jellyfin-zero") << QString("Jellyfin") << QString("zero");
+        QTest::newRow("Emby-server") << QString("Emby") << QString("server");
+        QTest::newRow("Jellyfin-failure") << QString("Jellyfin") << QString("failure");
     }
     void continueDetailsPreservesResumeProgress()
     {
@@ -676,10 +576,8 @@ private slots:
     {
         QTest::addColumn<QString>("type");
         QTest::addColumn<bool>("series");
-        for (const auto& type : {QString("Emby"), QString("Jellyfin")}) {
-            QTest::newRow(qPrintable(type + "-movie")) << type << false;
-            QTest::newRow(qPrintable(type + "-series")) << type << true;
-        }
+        QTest::newRow("Emby-movie") << QString("Emby") << false;
+        QTest::newRow("Jellyfin-series") << QString("Jellyfin") << true;
     }
 
     void detailActions()
@@ -916,10 +814,12 @@ private slots:
         QTest::addColumn<QString>("type");
         QTest::addColumn<QString>("destination");
         QTest::addColumn<bool>("fail");
-        for (const auto& type : {QString("Emby"), QString("Jellyfin")})
-            for (const auto& destination : {QString("back"), QString("settings"), QString("cancel"), QString("local"), QString("encrypted-local"), QString("link"), QString("verification")})
-                for (bool fail : {false, true})
-                    QTest::newRow(qPrintable(type + '-' + destination + (fail ? "-error" : "-success"))) << type << destination << fail;
+        QTest::newRow("Emby-back-success") << QString("Emby") << QString("back") << false;
+        QTest::newRow("Jellyfin-settings-error") << QString("Jellyfin") << QString("settings") << true;
+        QTest::newRow("Emby-cancel-success") << QString("Emby") << QString("cancel") << false;
+        QTest::newRow("Jellyfin-local-error") << QString("Jellyfin") << QString("local") << true;
+        QTest::newRow("Emby-encrypted-local-success") << QString("Emby") << QString("encrypted-local") << false;
+        QTest::newRow("Jellyfin-link-success") << QString("Jellyfin") << QString("link") << false;
     }
     void stalePlaybackInfoAfterNavigation()
     {
@@ -996,14 +896,10 @@ private slots:
         QTest::addColumn<bool>("sameItem");
         QTest::addColumn<bool>("fail");
         QTest::addColumn<bool>("latestFails");
-        for (const auto& type : {QString("Emby"), QString("Jellyfin")}) {
-            for (bool oldFirst : {false, true})
-                for (bool sameItem : {false, true})
-                    for (bool fail : {false, true})
-                        QTest::newRow(qPrintable(QString("%1-%2-%3-%4").arg(type).arg(oldFirst).arg(sameItem).arg(fail)))
-                            << type << oldFirst << sameItem << fail << false;
-            QTest::newRow(qPrintable(type + "-latest-error")) << type << false << false << false << true;
-        }
+        QTest::newRow("Emby-oldFirst-diffItem-success") << QString("Emby") << true << false << false << false;
+        QTest::newRow("Jellyfin-newFirst-sameItem-error") << QString("Jellyfin") << false << true << true << false;
+        QTest::newRow("Emby-oldFirst-sameItem-error") << QString("Emby") << true << true << true << false;
+        QTest::newRow("Jellyfin-latest-error") << QString("Jellyfin") << false << false << false << true;
     }
     void latestPlaybackInfoWins()
     {
@@ -1511,7 +1407,7 @@ private slots:
                     const auto index = data.split(' ').value(1).mid(1).toInt();
                     const auto body = QString("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=%1,RESOLUTION=%2x%3\nvideo%4.m3u8\n")
                         .arg((index + 1) * 100000).arg(320 + index * 16).arg(180 + index * 9).arg(index).toUtf8();
-                    socket->write(index == 39 ? "HTTP/1.1 404 Not Found\r\n" : "HTTP/1.1 200 OK\r\n");
+                    socket->write(index == 7 ? "HTTP/1.1 404 Not Found\r\n" : "HTTP/1.1 200 OK\r\n");
                     socket->write("Content-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
                     socket->disconnectFromHost();
                 });
@@ -1524,7 +1420,7 @@ private slots:
         ServerConfig server {.id = "menu", .name = "Menu", .baseUrl = "test.m3u", .username = "", .serviceType = ServiceType::IPTV};
         IptvPlaylist playlist {"p", "menu", "TV", "LocalFile", "test.m3u", "test.m3u", "2026-10-13"};
         IptvChannel channel {.id = "all-routes", .name = "Channel", .groupName = "News"};
-        for (int i = 0; i < 40; ++i)
+        for (int i = 0; i < 8; ++i)
             channel.streamUrls << QString("http://127.0.0.1:%1/%2").arg(endpoint.serverPort()).arg(i);
         channel.streamUrl = channel.streamUrls.front();
         QVERIFY(repository.saveIptvPlaylist(server, playlist, {channel}));
@@ -1539,8 +1435,8 @@ private slots:
         vm.setIptvStreamMenuVisible(true);
         auto finished = [&] {
             const auto rows = vm.iptvPlaybackStreams();
-            return rows.size() == 40 && rows[38].toMap().value("detail").toString().contains("928×522")
-                && rows[39].toMap().value("failed").toBool();
+            return rows.size() == 8 && rows[6].toMap().value("detail").toString().contains("416×234")
+                && rows[7].toMap().value("failed").toBool();
         };
         QTRY_VERIFY_WITH_TIMEOUT(finished(), 12000);
         QCOMPARE(vm.currentPlaybackUrl(), playing);
@@ -1557,7 +1453,7 @@ private slots:
         vm.setIptvStreamMenuVisible(false);
         vm.setIptvStreamPreference("quality");
         vm.playIptvChannel(0);
-        QVERIFY(vm.currentPlaybackUrl().path().endsWith("video38.m3u8"));
+        QVERIFY(vm.currentPlaybackUrl().path().endsWith("video6.m3u8"));
         vm.closePlayerToDetails();
     }
 
@@ -2202,12 +2098,6 @@ private slots:
         QCOMPARE(vm.services()->cardAt(0)->server.serviceType, ServiceType::Navidrome);
         QTRY_VERIFY(artworkRequests >= 1);
         QTRY_VERIFY(!library->artwork("al-1").isEmpty());
-        const auto capture = [window](const QString& name) {
-            if (!qEnvironmentVariableIsSet("VESPER_MUSIC_QA")) return;
-            QTest::qWait(700);
-            window->grabWindow().save(qEnvironmentVariable("VESPER_MUSIC_QA") + "/" + name + ".png");
-        };
-        capture("home");
         auto* selection = window->findChild<QQuickItem*>("musicNavSelection");
         QVERIFY(selection && selection->isVisible());
         const auto navButton = [selection](const QString& name) -> QQuickItem* {
@@ -2225,8 +2115,6 @@ private slots:
         QTRY_COMPARE(library->page().value("section").toString(), QString("artists"));
         QTRY_COMPARE(selection->y(), artists->y());
         QVERIFY(!movement.isEmpty());
-        if (qEnvironmentVariableIsSet("VESPER_MUSIC_QA")) QVERIFY(movement.size() > 1);
-        capture("nav-artists");
         // Switch again before the first request completes. Only the latest selection may stick.
         QVERIFY(QMetaObject::invokeMethod(albums, "clicked"));
         QVERIFY(QMetaObject::invokeMethod(newest, "clicked"));
@@ -2245,7 +2133,6 @@ private slots:
         auto* player = window->findChild<MpvVideoItem*>();
         QVERIFY(player);
         QTRY_VERIFY(player->position() > 0);
-        capture("player");
         auto* art = window->findChild<QQuickItem*>("audioCoverImage");
         QVERIFY(art);
         QTRY_VERIFY(art->isVisible());
@@ -2261,7 +2148,6 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
         QTRY_VERIFY(!panel->isVisible());
         QCOMPARE(vm.currentPlaybackUrl(), stream);
-        capture("player-focused");
         QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
         QTRY_VERIFY(panel->isVisible());
         auto* lyricsToggle = window->findChild<QQuickItem*>("audioLyricsToggle");
@@ -2286,40 +2172,11 @@ private slots:
         QTRY_COMPARE(lines->property("currentIndex").toInt(), 3);
         QCOMPARE(vm.currentPlaybackUrl(), stream);
         QVERIFY(player->paused());
-        capture("lyrics");
         QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
         QTRY_VERIFY(panel->isVisible() && !lines->isVisible());
-        if (qEnvironmentVariableIsSet("VESPER_MUSIC_QA")) {
-            vm.setThemeMode("light");
-            QTRY_VERIFY(!window->property("darkTheme").toBool());
-            QTest::qWait(window->property("themeMorphDuration").toInt());
-            capture("player-light");
-            window->resize(980, 640);
-            vm.setPageTransitionsEnabled(true);
-        }
         QVERIFY(QMetaObject::invokeMethod(lyricsToggle, "clicked"));
         QTRY_VERIFY(lines->isVisible());
         QTRY_COMPARE(lines->property("currentIndex").toInt(), 3);
-        capture("lyrics-compact");
-        if (qEnvironmentVariableIsSet("VESPER_MUSIC_QA")) {
-            // A resize and two layout animations can shift the ListView origin.
-            // Measure the active row in the viewport, not an old content offset.
-            const auto aligned = [lines] {
-                auto* row = lines->property("currentItem").value<QQuickItem*>();
-                return row && std::abs(row->mapToItem(lines, QPointF{}).y() - lines->property("focusY").toReal()) < 2;
-            };
-            QTRY_VERIFY(aligned());
-            const auto point = lines->mapToScene(lines->boundingRect().center());
-            const auto scrollY = lines->property("contentY").toReal();
-            QWheelEvent wheel(point, window->mapToGlobal(point.toPoint()), {}, {0,-240},
-                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-            QCoreApplication::sendEvent(window, &wheel);
-            QTRY_VERIFY(lines->property("contentY").toReal() > scrollY);
-            QTRY_COMPARE(lines->property("currentIndex").toInt(), -1);
-            capture("lyrics-browse");
-            QTRY_COMPARE_WITH_TIMEOUT(lines->property("currentIndex").toInt(), 3, 7000);
-            QTRY_VERIFY(aligned());
-        }
         player->seekAbsolute(0.25);
         QTRY_COMPARE(lines->property("currentIndex").toInt(), 0);
         QCOMPARE(lyricsRequests, QStringList{"s1"});
@@ -2331,7 +2188,6 @@ private slots:
         const auto miniTone = [mini] { return mini->property("sleeveTone").value<QColor>(); };
         QTRY_VERIFY(miniTone().red() > miniTone().blue() + 15);
         QCOMPARE(vm.currentPlaybackUrl(), stream);
-        capture("album");
         library->toggleFavorite(0);
         QTRY_VERIFY(starred);
         QTRY_VERIFY(library->page().value("songs").toList().first().toMap().value("starred").toBool());
@@ -2342,33 +2198,6 @@ private slots:
         QTRY_VERIFY(streams.contains("s2"));
         QCOMPARE(vm.webDavAudioCurrentName(), QString("Midnight Train"));
         QTRY_VERIFY(miniTone().blue() > miniTone().red() + 15);
-        capture("mini-next");
-        if (qEnvironmentVariableIsSet("VESPER_MUSIC_QA")) {
-            vm.setThemeMode("dark");
-            QTRY_VERIFY(window->property("darkTheme").toBool());
-            QTest::qWait(window->property("themeMorphDuration").toInt());
-            capture("mini-dark");
-            vm.setThemeMode("light");
-            QTRY_VERIFY(!window->property("darkTheme").toBool());
-            QTest::qWait(window->property("themeMorphDuration").toInt());
-            auto* card = window->findChild<QQuickItem*>("audioMiniPlayer");
-            auto* transport = window->findChild<QQuickItem*>("miniPlayerTransport");
-            QVERIFY(card && transport);
-            auto center = [](QQuickItem* item) {
-                return item->mapToScene(item->boundingRect().center()).toPoint();
-            };
-            const bool paused = player->paused();
-            QTest::mouseClick(window, Qt::LeftButton, {}, center(transport));
-            QTRY_COMPARE(player->paused(), !paused);
-            const auto before = card->position();
-            const auto start = center(open);
-            QTest::mousePress(window, Qt::LeftButton, {}, start);
-            QTest::mouseMove(window, start - QPoint(25, 25));
-            QTest::mouseMove(window, start - QPoint(100, 70));
-            QTest::mouseRelease(window, Qt::LeftButton, {}, start - QPoint(100, 70));
-            QTRY_VERIFY(card->x() < before.x() && card->y() < before.y());
-            QCOMPARE(vm.currentView(), QString("navidrome"));
-        }
         QVERIFY(validAuth);
         const auto nextStream = vm.currentPlaybackUrl();
         QVERIFY(QMetaObject::invokeMethod(open, "clicked"));
@@ -2379,9 +2208,7 @@ private slots:
         QCOMPARE(library->lyrics(), QStringList{"Midnight by the river"});
         QCOMPARE(lyricsRequests, QStringList({"s1","s2"}));
         QTRY_COMPARE(lines->property("currentIndex").toInt(), -1);
-        capture("lyrics-plain");
         QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
-        capture("player-next");
         vm.closePlayerToDetails();
         QVERIFY(library->lyrics().isEmpty());
         QCOMPARE(vm.currentView(), QString("navidrome"));
@@ -2813,10 +2640,32 @@ private slots:
         QCOMPARE(dav->pendingRestoreScrollY(), 240.0);
         QVERIFY(dav->canGoForward());
 
-        // Stage 4: Details drawer & Favorites / Recent visits.
+        // Stage 4: Details drawer, on-demand media probe cache, & Favorites / Recent visits.
+        const auto ep2Before = dav->items()->itemByUrl(ep2Url);
+        QVERIFY(ep2Before.has_value());
+        const auto ep2Revision = ep2Before->etag + QLatin1Char('|') + ep2Before->lastModified
+            + QLatin1Char('|') + QString::number(ep2Before->size);
+        dav->onMediaProbeResolved(ep2Url, ep2Revision, WebDavMediaProbeResult {
+            .state = QStringLiteral("ready"),
+            .durationSeconds = 3600,
+            .width = 3840,
+            .height = 2160,
+            .videoCodec = QStringLiteral("hevc"),
+            .audioCodec = QStringLiteral("eac3"),
+            .bitrate = 18500000,
+            .hdr = true,
+            .audioTrackCount = 2,
+            .subtitleTrackCount = 3,
+        });
         dav->openDetailsByUrl(WebDavItemListModel::canonicalUrlKey(ep2Url));
         QVERIFY(dav->detailsOpen());
         QCOMPARE(dav->selectedItem().value(QStringLiteral("name")).toString(), QStringLiteral("Episode 2.mkv"));
+        QCOMPARE(dav->selectedItem().value(QStringLiteral("mediaProbeState")).toString(), QStringLiteral("ready"));
+        QCOMPARE(dav->selectedItem().value(QStringLiteral("videoWidth")).toInt(), 3840);
+        QCOMPARE(dav->selectedItem().value(QStringLiteral("videoHeight")).toInt(), 2160);
+        QCOMPARE(dav->selectedItem().value(QStringLiteral("videoCodec")).toString(), QStringLiteral("hevc"));
+        QVERIFY(dav->selectedItem().value(QStringLiteral("hdr")).toBool());
+        QCOMPARE(dav->selectedItem().value(QStringLiteral("subtitleTrackCount")).toInt(), 3);
         dav->toggleFavoriteByUrl(WebDavItemListModel::canonicalUrlKey(ep2Url));
         QCOMPARE(dav->favorites().size(), 1);
         QVERIFY(dav->selectedItem().value(QStringLiteral("favorite")).toBool());

@@ -34,6 +34,7 @@ private slots:
     void newDirectoryContentsRespectCurrentMode();
     void audioModeShowsOnlyAudioFiles();
     void naturalSortOrdersNumericNamesConsistently();
+    void mediaMetadataUpdatesRoles();
     void encryptedHlsRoleIsExposed();
     void identifierPreviewCanBeUpdatedAfterListing();
 };
@@ -136,6 +137,29 @@ void WebDavItemListModelTest::naturalSortOrdersNumericNamesConsistently()
     QCOMPARE(model.itemAt(0)->name, QStringLiteral("Episode 1.mkv"));
     QCOMPARE(model.itemAt(1)->name, QStringLiteral("Episode 2.mkv"));
     QCOMPARE(model.itemAt(2)->name, QStringLiteral("Episode 10.mkv"));
+}
+
+void WebDavItemListModelTest::mediaMetadataUpdatesRoles()
+{
+    auto video = item(QStringLiteral("clip.mkv"), false, true);
+    video.url = QUrl(QStringLiteral("https://example.invalid/media/clip.mkv"));
+    WebDavItemListModel model;
+    model.setItems({ video });
+    QSignalSpy dataChangedSpy(&model, &QAbstractItemModel::dataChanged);
+
+    model.setMediaMetadata(video.url, QStringLiteral("etag-1||1024"), 720, 1920, 1080,
+                           QStringLiteral("h264"), QStringLiteral("aac"), 4200000, false, 1, 2,
+                           QStringLiteral("ready"));
+
+    QCOMPARE(dataChangedSpy.count(), 1);
+    const auto idx = model.index(0, 0);
+    QCOMPARE(model.data(idx, WebDavItemListModel::MediaDurationRole).toLongLong(), qint64(720));
+    QCOMPARE(model.data(idx, WebDavItemListModel::VideoWidthRole).toInt(), 1920);
+    QCOMPARE(model.data(idx, WebDavItemListModel::VideoHeightRole).toInt(), 1080);
+    QCOMPARE(model.data(idx, WebDavItemListModel::VideoCodecRole).toString(), QStringLiteral("h264"));
+    QCOMPARE(model.data(idx, WebDavItemListModel::AudioCodecRole).toString(), QStringLiteral("aac"));
+    QCOMPARE(model.data(idx, WebDavItemListModel::MediaProbeStateRole).toString(), QStringLiteral("ready"));
+    QCOMPARE(model.data(idx, WebDavItemListModel::SubtitleTrackCountRole).toInt(), 2);
 }
 
 void WebDavItemListModelTest::encryptedHlsRoleIsExposed()
