@@ -558,6 +558,17 @@ qt_generate_deploy_qml_app_script(
     ${VIBEPLAYER_DEPLOY_OPTIONS}
 )
 install(SCRIPT ${VIBEPLAYER_DEPLOY_SCRIPT})
+if(APPLE)
+    install(CODE "
+        execute_process(
+            COMMAND bash \"${CMAKE_CURRENT_SOURCE_DIR}/scripts/sign-macos-bundle.sh\" \"\${CMAKE_INSTALL_PREFIX}/Vesper.app\"
+            RESULT_VARIABLE _vesper_codesign_result
+        )
+        if(NOT _vesper_codesign_result EQUAL 0)
+            message(FATAL_ERROR \"Ad-hoc signing of Vesper.app failed with exit code \${_vesper_codesign_result}\")
+        endif()
+    ")
+endif()
 
 include(CTest)
 if(BUILD_TESTING)

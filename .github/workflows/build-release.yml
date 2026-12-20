@@ -418,8 +418,12 @@ jobs:
                 echo "Found non-bundled dependency in $file_path"
                 exit 1
               fi
+              if [[ -f "$file_path" && ! -L "$file_path" ]]; then
+                codesign --verify --strict "$file_path"
+              fi
             fi
           done < <(find "$app" \( -type f -o -type l \) -print0)
+          codesign --verify --deep --strict --verbose=2 "$app"
 
       - name: Validate Linux package
         if: runner.os == 'Linux'

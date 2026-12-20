@@ -208,7 +208,7 @@ compatibility shim, which aborts direct loads on Apple Silicon.
 Qt's deployment script checks the desktop, CLI and playback executables and
 searches `MPV_ROOT/lib` for libraries to copy into `Vesper.app/Contents/Frameworks`.
 Package validation rejects absolute links to Homebrew and the temporary Intel prefix.
-ZIP and DMG artifacts are currently unsigned. Apple Developer ID signing and notarization must be added before treating the DMG as a signed public distribution.
+ZIP and DMG artifacts use inside-out ad-hoc signing (`scripts/sign-macos-bundle.sh`) after `macdeployqt` so Apple Silicon (`arm64`) accepts all rewritten Mach-O frameworks, plugins and dylibs without `CODESIGNING / Invalid Page` termination. Apple Developer ID signing and notarization must still be added before treating the DMG as a notarized public distribution.
 
 Linux sets install RPATH to `$ORIGIN/../lib` so the installed executable can load libraries deployed beside it.
 
