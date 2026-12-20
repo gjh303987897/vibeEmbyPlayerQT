@@ -29,6 +29,22 @@ struct WebDavAudioMetaRecord {
     qint64 updatedAtEpochMs { 0 };
 };
 
+struct WebDavMediaMetaRecord {
+    QString canonicalUrl;
+    QString revision;
+    qint64 durationSeconds { 0 };
+    int width { 0 };
+    int height { 0 };
+    QString videoCodec;
+    QString audioCodec;
+    qint64 bitrate { 0 };
+    bool hdr { false };
+    int audioTrackCount { 0 };
+    int subtitleTrackCount { 0 };
+    QString state;
+    qint64 updatedAtEpochMs { 0 };
+};
+
 struct WebDavShortcutRecord {
     QString canonicalUrl;
     QString name;
@@ -73,6 +89,10 @@ public:
     void upsertAudioMeta(const QString& serviceId, const WebDavAudioMetaRecord& record);
     std::optional<WebDavAudioMetaRecord> audioMetaFor(const QString& serviceId,
                                                       const QString& canonicalUrl) const;
+    void upsertMediaMeta(const QString& serviceId, const WebDavMediaMetaRecord& record);
+    std::optional<WebDavMediaMetaRecord> mediaMetaFor(const QString& serviceId,
+                                                      const QString& canonicalUrl,
+                                                      const QString& revision) const;
 
     // Favorites & recent visits (Stage 4).
     bool isFavorite(const QString& serviceId, const QString& canonicalUrl, bool includePrivate) const;
@@ -94,6 +114,7 @@ private:
         QHash<QString, bool> sortAscending;
         QHash<QString, WebDavProgressRecord> progress;
         QHash<QString, WebDavAudioMetaRecord> audioMeta;
+        QHash<QString, WebDavMediaMetaRecord> mediaMeta;
         QHash<QString, WebDavShortcutRecord> favorites;
         std::vector<WebDavShortcutRecord> recentVisits;
     };

@@ -386,6 +386,40 @@ void WebDavViewModel::onM3u8sMetadataResolved(const QUrl& url,
     }
 }
 
+void WebDavViewModel::onMediaProbeResolved(const QUrl& url, const QString& revision,
+                                           const WebDavMediaProbeResult& result)
+{
+    const auto key = WebDavItemListModel::canonicalUrlKey(url);
+    if (key.isEmpty()) return;
+    WebDavMediaMetaRecord record;
+    record.canonicalUrl = key;
+    record.revision = revision;
+    record.durationSeconds = result.durationSeconds;
+    record.width = result.width;
+    record.height = result.height;
+    record.videoCodec = result.videoCodec;
+    record.audioCodec = result.audioCodec;
+    record.bitrate = result.bitrate;
+    record.hdr = result.hdr;
+    record.audioTrackCount = result.audioTrackCount;
+    record.subtitleTrackCount = result.subtitleTrackCount;
+    record.state = result.state;
+    m_store.upsertMediaMeta(m_server.id, record);
+    m_primaryModel.setMediaMetadata(url, revision, result.durationSeconds, result.width,
+                                    result.height, result.videoCodec, result.audioCodec,
+                                    result.bitrate, result.hdr, result.audioTrackCount,
+                                    result.subtitleTrackCount, result.state);
+    m_foldersModel.setMediaMetadata(url, revision, result.durationSeconds, result.width,
+                                    result.height, result.videoCodec, result.audioCodec,
+                                    result.bitrate, result.hdr, result.audioTrackCount,
+                                    result.subtitleTrackCount, result.state);
+    m_filesModel.setMediaMetadata(url, revision, result.durationSeconds, result.width,
+                                  result.height, result.videoCodec, result.audioCodec,
+                                  result.bitrate, result.hdr, result.audioTrackCount,
+                                  result.subtitleTrackCount, result.state);
+    if (m_detailsOpen && key == m_selectedCanonicalUrl) refreshSelectedItemDetails();
+}
+
 void WebDavViewModel::onQuotaLoaded(const WebDavQuota& quota)
 {
     if (m_quota.availableBytes == quota.availableBytes && m_quota.usedBytes == quota.usedBytes) {
@@ -848,6 +882,21 @@ void WebDavViewModel::enrichItemsWithCoversAndStore(std::vector<WebDavItem>& ite
                 item.knownDurationSeconds = progress->durationSeconds;
                 item.completed = progress->completed;
             }
+            const auto revision = item.etag + QLatin1Char('|') + item.lastModified + QLatin1Char('|')
+                + QString::number(item.size);
+            if (const auto media = m_store.mediaMetaFor(m_server.id, key, revision)) {
+                item.mediaRevision = revision;
+                item.mediaDurationSeconds = media->durationSeconds;
+                item.videoWidth = media->width;
+                item.videoHeight = media->height;
+                item.videoCodec = media->videoCodec;
+                item.audioCodec = media->audioCodec;
+                item.mediaBitrate = media->bitrate;
+                item.hdr = media->hdr;
+                item.audioTrackCount = media->audioTrackCount;
+                item.subtitleTrackCount = media->subtitleTrackCount;
+                item.mediaProbeState = media->state;
+            }
         } else if (item.audioPlayable) {
             const auto stem = baseNameWithoutExtension(item.name).toLower();
             if (stemToImage.contains(stem)) {
@@ -1070,6 +1119,44 @@ void WebDavViewModel::requestPreviewByUrl(const QString& canonicalUrl)
     }
 }
 
+void WebDavViewModel::requestMediaProbeByUrl(const QString& canonicalUrl)
+{
+    const QUrl url(canonicalUrl, QUrl::StrictMode);
+    const auto item = m_primaryModel.itemByUrl(url);
+    if (!item || !item->playable || !m_callbacks.requestMediaProbe) return;
+    const auto revision = item->etag + QLatin1Char('|') + item->lastModified + QLatin1Char('|')
+        + QString::number(item->size);
+    if (item->mediaRevision == revision &&
+        (item->mediaProbeState == QStringLiteral("ready") || item->mediaProbeState == QStringLiteral("failed") ||
+         item->mediaProbeState == QStringLiteral("unavailable"))) return;
+    if (const auto cached = m_store.mediaMetaFor(m_server.id,
+                                                  WebDavItemListModel::canonicalUrlKey(item->url), revision)) {
+        m_primaryModel.setMediaMetadata(url, revision, cached->durationSeconds, cached->width, cached->height,
+                                        cached->videoCodec, cached->audioCodec, cached->bitrate, cached->hdr,
+                                        cached->audioTrackCount, cached->subtitleTrackCount, cached->state);
+        m_foldersModel.setMediaMetadata(url, revision, cached->durationSeconds, cached->width, cached->height,
+                                        cached->videoCodec, cached->audioCodec, cached->bitrate, cached->hdr,
+                                        cached->audioTrackCount, cached->subtitleTrackCount, cached->state);
+        m_filesModel.setMediaMetadata(url, revision, cached->durationSeconds, cached->width, cached->height,
+                                      cached->videoCodec, cached->audioCodec, cached->bitrate, cached->hdr,
+                                      cached->audioTrackCount, cached->subtitleTrackCount, cached->state);
+        return;
+    }
+    m_primaryModel.setMediaMetadata(url, revision, item->mediaDurationSeconds, item->videoWidth,
+                                    item->videoHeight, item->videoCodec, item->audioCodec,
+                                    item->mediaBitrate, item->hdr, item->audioTrackCount,
+                                    item->subtitleTrackCount, QStringLiteral("pending"));
+    m_foldersModel.setMediaMetadata(url, revision, item->mediaDurationSeconds, item->videoWidth,
+                                    item->videoHeight, item->videoCodec, item->audioCodec,
+                                    item->mediaBitrate, item->hdr, item->audioTrackCount,
+                                    item->subtitleTrackCount, QStringLiteral("pending"));
+    m_filesModel.setMediaMetadata(url, revision, item->mediaDurationSeconds, item->videoWidth,
+                                  item->videoHeight, item->videoCodec, item->audioCodec,
+                                  item->mediaBitrate, item->hdr, item->audioTrackCount,
+                                  item->subtitleTrackCount, QStringLiteral("pending"));
+    m_callbacks.requestMediaProbe(*item, revision);
+}
+
 void WebDavViewModel::requestCoverForUrl(const QString& remoteCoverUrl)
 {
     if (remoteCoverUrl.isEmpty()) return;
@@ -1184,6 +1271,16 @@ QVariantMap WebDavViewModel::itemToDetailMap(const WebDavItem& item) const
         { QStringLiteral("audioTitle"), item.audioTitle },
         { QStringLiteral("audioArtist"), item.audioArtist },
         { QStringLiteral("audioAlbum"), item.audioAlbum },
+        { QStringLiteral("mediaDuration"), item.mediaDurationSeconds },
+        { QStringLiteral("videoWidth"), item.videoWidth },
+        { QStringLiteral("videoHeight"), item.videoHeight },
+        { QStringLiteral("videoCodec"), item.videoCodec },
+        { QStringLiteral("audioCodec"), item.audioCodec },
+        { QStringLiteral("mediaBitrate"), item.mediaBitrate },
+        { QStringLiteral("hdr"), item.hdr },
+        { QStringLiteral("audioTrackCount"), item.audioTrackCount },
+        { QStringLiteral("subtitleTrackCount"), item.subtitleTrackCount },
+        { QStringLiteral("mediaProbeState"), item.mediaProbeState },
         { QStringLiteral("favorite"), item.favorite },
     };
 }
@@ -1196,6 +1293,7 @@ void WebDavViewModel::openDetailsByUrl(const QString& canonicalUrl)
     if (item->encryptedHls && !item->m3u8sMetadataResolved && m_callbacks.requestPreview) {
         m_callbacks.requestPreview(*item);
     }
+    if (item->playable) requestMediaProbeByUrl(canonicalUrl);
     if (item->coverRemoteUrl.isValid() && item->coverLocalUrl.isEmpty()) {
         requestCoverForUrl(WebDavItemListModel::canonicalUrlKey(item->coverRemoteUrl));
     }

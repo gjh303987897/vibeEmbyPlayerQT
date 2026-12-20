@@ -15,6 +15,7 @@
 #include "services/webdav/EncryptedHlsPlaybackProxy.h"
 #include "services/webdav/TsslStore.h"
 #include "services/webdav/WebDavPlaybackProxy.h"
+#include "services/webdav/WebDavMediaProbe.h"
 #include "services/emby/EmbyClient.h"
 #include "services/backup/TsslBackupService.h"
 #include "services/ffmpeg/FfmpegCapability.h"
@@ -1289,6 +1290,7 @@ private:
     TsslBackupService m_tsslBackupService;
     WebDavDownloadPlanner m_webDavDownloadPlanner;
     WebDavPlaybackProxy m_webDavPlaybackProxy;
+    WebDavMediaProbe m_webDavMediaProbe;
     QTimer m_webDavRefreshTimer;
     QString m_webDavRefreshServiceId;
     QUrl m_webDavRefreshDirectory;

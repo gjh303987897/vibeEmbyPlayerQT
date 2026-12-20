@@ -184,6 +184,33 @@ Item {
         return yyyy + "-" + mm + "-" + dd + " " + hh + ":" + mi
     }
 
+    function mediaResolution(width, height) {
+        if (!width || !height) return ""
+        if (height >= 2160) return "4K"
+        if (height >= 1440) return "1440p"
+        if (height >= 1080) return "1080p"
+        if (height >= 720) return "720p"
+        return height + "p"
+    }
+
+    function mediaSummary(width, height, videoCodec, audioCodec, hdr) {
+        var parts = []
+        var resolution = mediaResolution(width, height)
+        if (resolution.length > 0) parts.push(resolution)
+        if (videoCodec && videoCodec.length > 0) parts.push(videoCodec.toUpperCase())
+        if (audioCodec && audioCodec.length > 0) parts.push(audioCodec.toUpperCase())
+        if (hdr) parts.push("HDR")
+        return parts.join(" · ")
+    }
+
+    function formatBitrate(bits) {
+        if (!bits || bits <= 0) return "—"
+        if (bits >= 1000000000) return (bits / 1000000000).toFixed(1) + " Gb/s"
+        if (bits >= 1000000) return (bits / 1000000).toFixed(1) + " Mb/s"
+        if (bits >= 1000) return Math.round(bits / 1000) + " kb/s"
+        return bits + " b/s"
+    }
+
     function activeScrollView() {
         if (dav.section === "audio") return musicTrackList
         if ((dav.section === "video" || dav.section === "all") && dav.viewLayout === "grid") return mediaGridView
@@ -819,6 +846,23 @@ Item {
         }
     }
 
+    // Keep the WebDAV surface visually distinct from the surrounding page
+    // while retaining the shared Vesper theme tokens.
+    Rectangle {
+        z: -2
+        anchors.fill: parent
+        color: webDavRoot.theme.bg
+    }
+    Rectangle {
+        z: -1
+        anchors.fill: parent
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: webDavRoot.withAlpha(webDavRoot.accentColor, webDavRoot.darkTheme ? 0.045 : 0.025) }
+            GradientStop { position: 0.42; color: "transparent" }
+            GradientStop { position: 1.0; color: webDavRoot.withAlpha(webDavRoot.theme.text, webDavRoot.darkTheme ? 0.018 : 0.012) }
+        }
+    }
+
     RowLayout {
         anchors.fill: parent
         spacing: 0
@@ -826,7 +870,7 @@ Item {
         // ==================== LEFT SIDEBAR ====================
         ColumnLayout {
             id: sidebarColumn
-            Layout.preferredWidth: webDavRoot.compactSidebar ? 58 : 196
+            Layout.preferredWidth: webDavRoot.compactSidebar ? 58 : 204
             Layout.maximumWidth: Layout.preferredWidth
             Layout.fillHeight: true
             Layout.rightMargin: webDavRoot.compactSidebar ? 8 : 16
@@ -857,6 +901,8 @@ Item {
                     radius: 11
                     y: Math.max(0, webDavRoot.activeNavIndex) * sidebarRail.step
                     color: webDavRoot.withAlpha(webDavRoot.accentColor, webDavRoot.darkTheme ? 0.20 : 0.11)
+                    border.width: 1
+                    border.color: webDavRoot.withAlpha(webDavRoot.accentColor, webDavRoot.darkTheme ? 0.28 : 0.20)
                     Behavior on y {
                         enabled: webDavRoot.animate
                         NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
@@ -1002,9 +1048,9 @@ Item {
             id: mainContentPane
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.leftMargin: 16
+            Layout.leftMargin: 20
             Layout.rightMargin: dav.detailsOpen && !webDavRoot.isTransfersSection ? 12 : 0
-            spacing: 10
+            spacing: 12
 
             // ---------- Row 1: Breadcrumb / Path Bar ----------
             RowLayout {
@@ -1978,6 +2024,8 @@ Item {
                                 && model.sourceFileName.length > 0
                             readonly property bool hasSubline: showIdChip || showStorageSubline
                                 || (model.playable && model.resumePosition > 0 && !model.completed)
+                                || (model.playable && webDavRoot.mediaSummary(model.videoWidth, model.videoHeight,
+                                    model.videoCodec, model.audioCodec, model.hdr).length > 0)
                             readonly property bool isCurrentAudio: model.audioPlayable
                                 && model.canonicalUrl === dav.currentPlayingAudioUrl
                             readonly property bool isPreparingPlayback: dav.playbackPreparing
@@ -2004,9 +2052,11 @@ Item {
 
                             Component.onCompleted: {
                                 if (model.encryptedHls) dav.requestPreviewByUrl(model.canonicalUrl)
+                                if (model.playable) dav.requestMediaProbeByUrl(model.canonicalUrl)
                             }
                             ListView.onReused: {
                                 if (model.encryptedHls) dav.requestPreviewByUrl(model.canonicalUrl)
+                                if (model.playable) dav.requestMediaProbeByUrl(model.canonicalUrl)
                             }
 
                             MouseArea {
@@ -2137,6 +2187,16 @@ Item {
                                             color: webDavRoot.accentColor
                                             font.pixelSize: 11
                                             font.weight: Font.Medium
+                                        }
+
+                                        Label {
+                                            visible: model.playable && webDavRoot.mediaSummary(model.videoWidth, model.videoHeight,
+                                                model.videoCodec, model.audioCodec, model.hdr).length > 0
+                                            text: webDavRoot.mediaSummary(model.videoWidth, model.videoHeight,
+                                                model.videoCodec, model.audioCodec, model.hdr)
+                                            color: webDavRoot.theme.subtle
+                                            font.pixelSize: 11
+                                            elide: Text.ElideRight
                                         }
 
                                         Label {
@@ -2553,7 +2613,7 @@ Item {
                             anchors.fill: parent
                             anchors.rightMargin: 12
                             anchors.bottomMargin: 12
-                            radius: 12
+                            radius: 15
                             antialiasing: true
                             color: cardHover.hovered ? webDavRoot.theme.elevatedHover : webDavRoot.theme.elevated
                             border.width: 0
@@ -2569,12 +2629,14 @@ Item {
 
                             Component.onCompleted: {
                                 if (model.encryptedHls) dav.requestPreviewByUrl(model.canonicalUrl)
+                                if (model.playable) dav.requestMediaProbeByUrl(model.canonicalUrl)
                                 if (model.coverRemoteUrl.length > 0 && model.coverLocalUrl.length === 0) {
                                     dav.requestCoverForUrl(model.coverRemoteUrl)
                                 }
                             }
                             GridView.onReused: {
                                 if (model.encryptedHls) dav.requestPreviewByUrl(model.canonicalUrl)
+                                if (model.playable) dav.requestMediaProbeByUrl(model.canonicalUrl)
                                 if (model.coverRemoteUrl.length > 0 && model.coverLocalUrl.length === 0) {
                                     dav.requestCoverForUrl(model.coverRemoteUrl)
                                 }
@@ -2614,7 +2676,7 @@ Item {
                                 DavRoundedCover {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
-                                    topRadius: 11
+                                    topRadius: 14
                                     bottomRadius: 0
                                     accent: gridCard.cardAccent
                                     imageUrl: model.coverLocalUrl || ""
@@ -2678,7 +2740,7 @@ Item {
 
                                     // Top-right duration badge (when known from history)
                                     Rectangle {
-                                        visible: model.knownDuration > 0
+                                        visible: (model.mediaDuration > 0 || model.knownDuration > 0)
                                         anchors.right: parent.right
                                         anchors.top: parent.top
                                         anchors.margins: 8
@@ -2689,7 +2751,7 @@ Item {
                                         Label {
                                             id: durLabel
                                             anchors.centerIn: parent
-                                            text: webDavRoot.formatTime(model.knownDuration)
+                                            text: webDavRoot.formatTime(model.mediaDuration > 0 ? model.mediaDuration : model.knownDuration)
                                             color: "#ffffff"
                                             font.pixelSize: 11
                                             font.weight: Font.Medium
@@ -2736,7 +2798,11 @@ Item {
 
                                         Label {
                                             Layout.fillWidth: true
-                                            text: (model.bytes >= 0 ? webDavRoot.formatBytes(model.bytes) : "—")
+                                            text: ((model.bytes >= 0 ? webDavRoot.formatBytes(model.bytes) : "—")
+                                                + (webDavRoot.mediaSummary(model.videoWidth, model.videoHeight,
+                                                    model.videoCodec, model.audioCodec, model.hdr).length > 0
+                                                    ? " · " + webDavRoot.mediaSummary(model.videoWidth, model.videoHeight,
+                                                        model.videoCodec, model.audioCodec, model.hdr) : ""))
                                                 + (model.encryptedHls && vm.webDavShowM3u8sIdentifier && model.identifierPreview.length > 0
                                                     ? " · " + model.identifierPreview : "")
                                             color: webDavRoot.theme.muted
@@ -2776,7 +2842,7 @@ Item {
                             // Crisp antialiased overlay border above the rounded cover
                             Rectangle {
                                 anchors.fill: parent
-                                radius: 12
+                                radius: 15
                                 antialiasing: true
                                 color: "transparent"
                                 border.width: gridCard.isPreparingPlayback ? 2 : 1
@@ -3941,6 +4007,29 @@ Item {
                                 : webDavRoot.formatTime(detailsDrawer.info.resumePosition || 0)
                                     + (detailsDrawer.info.knownDuration > 0
                                         ? " / " + webDavRoot.formatTime(detailsDrawer.info.knownDuration) : "")
+                        }
+                        DetailRow {
+                            visible: !!detailsDrawer.info.playable && detailsDrawer.info.mediaProbeState === "pending"
+                            label: webDavRoot.t("webdav.mediaInfo")
+                            value: webDavRoot.t("webdav.mediaInfoLoading")
+                        }
+                        DetailRow {
+                            visible: !!detailsDrawer.info.playable && (detailsDrawer.info.videoWidth > 0 || detailsDrawer.info.videoCodec || detailsDrawer.info.audioCodec)
+                            label: webDavRoot.t("webdav.mediaInfo")
+                            value: webDavRoot.mediaSummary(detailsDrawer.info.videoWidth, detailsDrawer.info.videoHeight,
+                                detailsDrawer.info.videoCodec, detailsDrawer.info.audioCodec, detailsDrawer.info.hdr)
+                                + (detailsDrawer.info.mediaDuration > 0 ? " · " + webDavRoot.formatTime(detailsDrawer.info.mediaDuration) : "")
+                        }
+                        DetailRow {
+                            visible: !!detailsDrawer.info.playable && detailsDrawer.info.mediaBitrate > 0
+                            label: webDavRoot.t("webdav.bitrate")
+                            value: webDavRoot.formatBitrate(detailsDrawer.info.mediaBitrate)
+                        }
+                        DetailRow {
+                            visible: !!detailsDrawer.info.playable && (detailsDrawer.info.audioTrackCount > 0 || detailsDrawer.info.subtitleTrackCount > 0)
+                            label: webDavRoot.t("webdav.tracks")
+                            value: detailsDrawer.info.audioTrackCount + " " + webDavRoot.t("webdav.audioTracks")
+                                + " · " + detailsDrawer.info.subtitleTrackCount + " " + webDavRoot.t("webdav.subtitleTracks")
                         }
 
                         // Encrypted M3U8S/M3U8SP section (strictly respects visibility switches!)

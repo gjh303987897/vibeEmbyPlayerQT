@@ -13,6 +13,7 @@
 #include <QStandardPaths>
 
 #include <algorithm>
+#include <limits>
 
 namespace {
 constexpr int maxRecentVisitsPerService = 30;
@@ -61,6 +62,44 @@ QJsonObject audioMetaToJson(const WebDavAudioMetaRecord& r)
         { QStringLiteral("durationSeconds"), r.durationSeconds },
         { QStringLiteral("updatedAtEpochMs"), r.updatedAtEpochMs },
     };
+}
+
+QJsonObject mediaMetaToJson(const WebDavMediaMetaRecord& r)
+{
+    return {
+        { QStringLiteral("url"), r.canonicalUrl },
+        { QStringLiteral("revision"), r.revision },
+        { QStringLiteral("durationSeconds"), r.durationSeconds },
+        { QStringLiteral("width"), r.width },
+        { QStringLiteral("height"), r.height },
+        { QStringLiteral("videoCodec"), r.videoCodec },
+        { QStringLiteral("audioCodec"), r.audioCodec },
+        { QStringLiteral("bitrate"), r.bitrate },
+        { QStringLiteral("hdr"), r.hdr },
+        { QStringLiteral("audioTrackCount"), r.audioTrackCount },
+        { QStringLiteral("subtitleTrackCount"), r.subtitleTrackCount },
+        { QStringLiteral("state"), r.state },
+        { QStringLiteral("updatedAtEpochMs"), r.updatedAtEpochMs },
+    };
+}
+
+WebDavMediaMetaRecord mediaMetaFromJson(const QJsonObject& obj)
+{
+    WebDavMediaMetaRecord r;
+    r.canonicalUrl = obj.value(QStringLiteral("url")).toString();
+    r.revision = obj.value(QStringLiteral("revision")).toString();
+    r.durationSeconds = obj.value(QStringLiteral("durationSeconds")).toVariant().toLongLong();
+    r.width = obj.value(QStringLiteral("width")).toInt();
+    r.height = obj.value(QStringLiteral("height")).toInt();
+    r.videoCodec = obj.value(QStringLiteral("videoCodec")).toString();
+    r.audioCodec = obj.value(QStringLiteral("audioCodec")).toString();
+    r.bitrate = obj.value(QStringLiteral("bitrate")).toVariant().toLongLong();
+    r.hdr = obj.value(QStringLiteral("hdr")).toBool();
+    r.audioTrackCount = obj.value(QStringLiteral("audioTrackCount")).toInt();
+    r.subtitleTrackCount = obj.value(QStringLiteral("subtitleTrackCount")).toInt();
+    r.state = obj.value(QStringLiteral("state")).toString();
+    r.updatedAtEpochMs = obj.value(QStringLiteral("updatedAtEpochMs")).toVariant().toLongLong();
+    return r;
 }
 
 WebDavAudioMetaRecord audioMetaFromJson(const QJsonObject& obj)
@@ -179,6 +218,10 @@ void WebDavLocalStore::load()
                 state.audioMeta.insert(r.canonicalUrl, std::move(r));
             }
         }
+        for (const auto& entry : obj.value(QStringLiteral("mediaMeta")).toArray()) {
+            auto r = mediaMetaFromJson(entry.toObject());
+            if (!r.canonicalUrl.isEmpty()) state.mediaMeta.insert(r.canonicalUrl, std::move(r));
+        }
         for (const auto& entry : obj.value(QStringLiteral("favorites")).toArray()) {
             auto r = shortcutFromJson(entry.toObject());
             if (!r.canonicalUrl.isEmpty()) {
@@ -237,6 +280,10 @@ void WebDavLocalStore::save() const
             audioArr.append(audioMetaToJson(r));
         }
         obj.insert(QStringLiteral("audioMeta"), audioArr);
+
+        QJsonArray mediaArr;
+        for (const auto& r : state.mediaMeta) mediaArr.append(mediaMetaToJson(r));
+        obj.insert(QStringLiteral("mediaMeta"), mediaArr);
 
         QJsonArray favArr;
         for (const auto& r : state.favorites) {
@@ -425,6 +472,36 @@ std::optional<WebDavAudioMetaRecord> WebDavLocalStore::audioMetaFor(const QStrin
     const auto rec = it->audioMeta.constFind(canonicalUrl);
     if (rec == it->audioMeta.constEnd()) return std::nullopt;
     return *rec;
+}
+
+void WebDavLocalStore::upsertMediaMeta(const QString& serviceId, const WebDavMediaMetaRecord& record)
+{
+    load();
+    if (serviceId.isEmpty() || record.canonicalUrl.isEmpty()) return;
+    auto updated = record;
+    if (updated.updatedAtEpochMs <= 0) updated.updatedAtEpochMs = QDateTime::currentMSecsSinceEpoch();
+    m_services[serviceId].mediaMeta.insert(updated.canonicalUrl, std::move(updated));
+    auto& media = m_services[serviceId].mediaMeta;
+    if (media.size() > 1000) {
+        QString oldestKey;
+        qint64 oldest = std::numeric_limits<qint64>::max();
+        for (auto it = media.constBegin(); it != media.constEnd(); ++it) {
+            if (it->updatedAtEpochMs < oldest) { oldest = it->updatedAtEpochMs; oldestKey = it.key(); }
+        }
+        if (!oldestKey.isEmpty()) media.remove(oldestKey);
+    }
+    save();
+}
+
+std::optional<WebDavMediaMetaRecord> WebDavLocalStore::mediaMetaFor(const QString& serviceId,
+                                                                    const QString& canonicalUrl,
+                                                                    const QString& revision) const
+{
+    const auto it = m_services.constFind(serviceId);
+    if (it == m_services.constEnd()) return std::nullopt;
+    const auto record = it->mediaMeta.constFind(canonicalUrl);
+    if (record == it->mediaMeta.constEnd() || record->revision != revision) return std::nullopt;
+    return *record;
 }
 
 bool WebDavLocalStore::isFavorite(const QString& serviceId, const QString& canonicalUrl, bool includePrivate) const

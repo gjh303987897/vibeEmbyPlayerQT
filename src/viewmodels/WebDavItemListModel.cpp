@@ -162,6 +162,26 @@ QVariant WebDavItemListModel::data(const QModelIndex& index, int role) const
         return item.audioArtist;
     case AudioAlbumRole:
         return item.audioAlbum;
+    case MediaDurationRole:
+        return item.mediaDurationSeconds;
+    case VideoWidthRole:
+        return item.videoWidth;
+    case VideoHeightRole:
+        return item.videoHeight;
+    case VideoCodecRole:
+        return item.videoCodec;
+    case AudioCodecRole:
+        return item.audioCodec;
+    case MediaBitrateRole:
+        return item.mediaBitrate;
+    case HdrRole:
+        return item.hdr;
+    case AudioTrackCountRole:
+        return item.audioTrackCount;
+    case SubtitleTrackCountRole:
+        return item.subtitleTrackCount;
+    case MediaProbeStateRole:
+        return item.mediaProbeState;
     case FavoriteRole:
         return item.favorite;
     default:
@@ -197,6 +217,16 @@ QHash<int, QByteArray> WebDavItemListModel::roleNames() const
         { AudioTitleRole, "audioTitle" },
         { AudioArtistRole, "audioArtist" },
         { AudioAlbumRole, "audioAlbum" },
+        { MediaDurationRole, "mediaDuration" },
+        { VideoWidthRole, "videoWidth" },
+        { VideoHeightRole, "videoHeight" },
+        { VideoCodecRole, "videoCodec" },
+        { AudioCodecRole, "audioCodec" },
+        { MediaBitrateRole, "mediaBitrate" },
+        { HdrRole, "hdr" },
+        { AudioTrackCountRole, "audioTrackCount" },
+        { SubtitleTrackCountRole, "subtitleTrackCount" },
+        { MediaProbeStateRole, "mediaProbeState" },
         { FavoriteRole, "favorite" },
     };
 }
@@ -598,6 +628,49 @@ void WebDavItemListModel::setAudioMetadata(const QUrl& url,
         emit dataChanged(changedIndex, changedIndex,
                          { AudioTitleRole, AudioArtistRole, AudioAlbumRole, KnownDurationRole });
     }
+}
+
+void WebDavItemListModel::setMediaMetadata(const QUrl& url, const QString& revision,
+                                           qint64 durationSeconds, int width, int height,
+                                           const QString& videoCodec, const QString& audioCodec,
+                                           qint64 bitrate, bool hdr, int audioTrackCount,
+                                           int subtitleTrackCount, const QString& state)
+{
+    const auto key = canonicalUrlKey(url);
+    const int original = m_allUrlRows.value(key, -1);
+    if (original >= 0) {
+        auto& item = m_allItems[static_cast<size_t>(original)];
+        item.mediaRevision = revision;
+        item.mediaDurationSeconds = durationSeconds;
+        item.videoWidth = width;
+        item.videoHeight = height;
+        item.videoCodec = videoCodec;
+        item.audioCodec = audioCodec;
+        item.mediaBitrate = bitrate;
+        item.hdr = hdr;
+        item.audioTrackCount = audioTrackCount;
+        item.subtitleTrackCount = subtitleTrackCount;
+        item.mediaProbeState = state;
+    }
+    const int row = m_visibleUrlRows.value(key, -1);
+    if (row < 0) return;
+    auto& item = m_items[static_cast<size_t>(row)];
+    item.mediaRevision = revision;
+    item.mediaDurationSeconds = durationSeconds;
+    item.videoWidth = width;
+    item.videoHeight = height;
+    item.videoCodec = videoCodec;
+    item.audioCodec = audioCodec;
+    item.mediaBitrate = bitrate;
+    item.hdr = hdr;
+    item.audioTrackCount = audioTrackCount;
+    item.subtitleTrackCount = subtitleTrackCount;
+    item.mediaProbeState = state;
+    const auto changedIndex = index(row, 0);
+    emit dataChanged(changedIndex, changedIndex,
+                     { MediaDurationRole, VideoWidthRole, VideoHeightRole, VideoCodecRole,
+                       AudioCodecRole, MediaBitrateRole, HdrRole, AudioTrackCountRole,
+                       SubtitleTrackCountRole, MediaProbeStateRole });
 }
 
 std::optional<WebDavItem> WebDavItemListModel::itemAt(int row) const

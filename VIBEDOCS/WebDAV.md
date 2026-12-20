@@ -27,6 +27,23 @@ WebDAV also recognizes the single-file `.m3u8sp` TAR container. It remains one p
 See `bugFix/2026-07-13-16.05.00.md` for the bandwidth/GPU analysis this
 replaced (per-file full reads, 16 MiB index prefixes, unbounded concurrency).
 
+## 视频媒体信息探测
+
+WebDAV 视频支持按需读取基础媒体规格。视频卡片进入可见区域时，详情抽屉打开时会
+优先触发探测。任务通过 `WebDavMediaProbe` 访问现有的本地 `WebDavPlaybackProxy`，
+再调用可用的 `ffprobe`，因此 WebDAV 用户名和密码不会传给子进程，也不会进入 QML
+或播放 URL。每次只运行一个探测任务，队列最多保留 12 个可见窗口请求，切换目录或
+离开服务会取消队列和当前进程，单个任务超时为 8 秒。
+
+结果包括时长、分辨率、视频编码、音频编码、码率、HDR 标记以及音频和字幕轨数量。
+`WebDavLocalStore` 按服务、规范化 URL 和 `ETag|Last-Modified|size` 版本保存结果，
+文件发生变化后不会继续使用旧信息。ffprobe 不可用、远程服务器拒绝读取或探测超时
+时，页面保留原有占位卡片并记录失败状态，不阻塞目录加载和视频播放。
+
+WebDAV 页面使用轻量的 Vesper Apple 风格表面层，侧栏选中项、视频卡片、详情抽屉和
+音乐区域共享圆角、半透明强调色和低对比边框。视觉层只使用现有主题 token，QML
+不承担媒体探测、缓存或网络请求。
+
 ## 模块边界
 
 WebDAV 下载相关功能拆成五层：

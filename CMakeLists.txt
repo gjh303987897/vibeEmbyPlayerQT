@@ -245,6 +245,8 @@ qt_add_executable(vibePlayerQT
     src/services/webdav/TransferManager.h
     src/services/webdav/WebDavClient.cpp
     src/services/webdav/WebDavClient.h
+    src/services/webdav/WebDavMediaProbe.cpp
+    src/services/webdav/WebDavMediaProbe.h
     src/services/webdav/WebDavCoverCache.cpp
     src/services/webdav/WebDavCoverCache.h
     src/services/webdav/WebDavLocalStore.cpp

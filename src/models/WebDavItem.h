@@ -39,5 +39,18 @@ struct WebDavItem {
     QString audioTitle;
     QString audioArtist;
     QString audioAlbum;
+    // Media information is filled lazily by WebDavMediaProbe. Zero/empty
+    // values mean that the item has not been measured yet.
+    qint64 mediaDurationSeconds { 0 };
+    int videoWidth { 0 };
+    int videoHeight { 0 };
+    QString videoCodec;
+    QString audioCodec;
+    qint64 mediaBitrate { 0 };
+    bool hdr { false };
+    int audioTrackCount { 0 };
+    int subtitleTrackCount { 0 };
+    QString mediaProbeState;
+    QString mediaRevision;
     bool favorite { false };
 };

@@ -47,6 +47,16 @@ public:
         AudioTitleRole,
         AudioArtistRole,
         AudioAlbumRole,
+        MediaDurationRole,
+        VideoWidthRole,
+        VideoHeightRole,
+        VideoCodecRole,
+        AudioCodecRole,
+        MediaBitrateRole,
+        HdrRole,
+        AudioTrackCountRole,
+        SubtitleTrackCountRole,
+        MediaProbeStateRole,
         FavoriteRole,
     };
 
@@ -84,6 +94,10 @@ public:
     void setFavorite(const QUrl& url, bool favorite);
     void setPlaybackProgress(const QUrl& url, qint64 positionSeconds, qint64 durationSeconds, bool completed);
     void setAudioMetadata(const QUrl& url, const QString& title, const QString& artist, const QString& album, qint64 durationSeconds);
+    void setMediaMetadata(const QUrl& url, const QString& revision, qint64 durationSeconds,
+                          int width, int height, const QString& videoCodec,
+                          const QString& audioCodec, qint64 bitrate, bool hdr,
+                          int audioTrackCount, int subtitleTrackCount, const QString& state);
 
     std::optional<WebDavItem> itemAt(int row) const;
     std::optional<WebDavItem> itemByUrl(const QUrl& url) const;

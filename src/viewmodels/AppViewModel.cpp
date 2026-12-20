@@ -875,6 +875,12 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("webdav.path"), QStringLiteral("Path") },
         { QStringLiteral("webdav.storageFileName"), QStringLiteral("Storage filename") },
         { QStringLiteral("webdav.progress"), QStringLiteral("Progress") },
+        { QStringLiteral("webdav.mediaInfo"), QStringLiteral("Media") },
+        { QStringLiteral("webdav.mediaInfoLoading"), QStringLiteral("Reading media information…") },
+        { QStringLiteral("webdav.bitrate"), QStringLiteral("Bitrate") },
+        { QStringLiteral("webdav.tracks"), QStringLiteral("Tracks") },
+        { QStringLiteral("webdav.audioTracks"), QStringLiteral("audio") },
+        { QStringLiteral("webdav.subtitleTracks"), QStringLiteral("subtitles") },
         { QStringLiteral("webdav.completed"), QStringLiteral("Completed") },
         { QStringLiteral("webdav.searchEmpty"), QStringLiteral("No files match \"%1\"") },
         { QStringLiteral("webdav.clearSearch"), QStringLiteral("Clear search") },
@@ -2229,6 +2235,12 @@ const QHash<QString, QString>& webDavChineseTexts()
         { QStringLiteral("webdav.path"), QStringLiteral("路径") },
         { QStringLiteral("webdav.storageFileName"), QStringLiteral("存储文件名") },
         { QStringLiteral("webdav.progress"), QStringLiteral("播放进度") },
+        { QStringLiteral("webdav.mediaInfo"), QStringLiteral("媒体信息") },
+        { QStringLiteral("webdav.mediaInfoLoading"), QStringLiteral("正在读取媒体信息…") },
+        { QStringLiteral("webdav.bitrate"), QStringLiteral("码率") },
+        { QStringLiteral("webdav.tracks"), QStringLiteral("轨道") },
+        { QStringLiteral("webdav.audioTracks"), QStringLiteral("音频") },
+        { QStringLiteral("webdav.subtitleTracks"), QStringLiteral("字幕") },
         { QStringLiteral("webdav.completed"), QStringLiteral("已看完") },
         { QStringLiteral("webdav.searchEmpty"), QStringLiteral("未找到匹配“%1”的文件") },
         { QStringLiteral("webdav.clearSearch"), QStringLiteral("清除搜索") },
@@ -2432,6 +2444,7 @@ AppViewModel::AppViewModel(QObject* parent, QString databasePath)
     , m_embyClient(m_embyNetworkClient, this)
     , m_jellyfinClient(m_jellyfinNetworkClient, this)
     , m_webDavDownloadPlanner(m_webDavClient)
+    , m_webDavMediaProbe(m_webDavPlaybackProxy, this)
     , m_encryptedHlsPlaybackProxy(m_tsslStore, this)
     , m_m3u8sPackager(m_tsslStore, this)
     , m_encryptedHlsRestore(m_tsslStore, m_fileDialogs, m_repository,
@@ -2465,6 +2478,19 @@ AppViewModel::AppViewModel(QObject* parent, QString databasePath)
         },
         .requestPreview = [this](const WebDavItem& item) {
             requestWebDavPreviewItem(item);
+        },
+        .requestMediaProbe = [this](const WebDavItem& item, const QString& revision) {
+            if (!m_currentWebDavCard) return;
+            const auto server = m_currentWebDavCard->server;
+            m_webDavMediaProbe.probe(server, m_webDavPassword, item.url,
+                                     WebDavItemListModel::canonicalUrlKey(item.url), revision,
+                                     [this, serverId = server.id](const QString& canonicalUrl,
+                                                                  const QString& resolvedRevision,
+                                                                  const WebDavMediaProbeResult& result) {
+                if (!m_currentWebDavCard || m_currentWebDavCard->server.id != serverId ||
+                    m_currentView != QStringLiteral("webdav")) return;
+                m_webDav.onMediaProbeResolved(QUrl(canonicalUrl, QUrl::StrictMode), resolvedRevision, result);
+            });
         },
         .startAudioQueue = [this](std::vector<WebDavItem> tracks, int startIndex) {
             startWebDavAudioQueue(std::move(tracks), startIndex);
@@ -12062,6 +12088,7 @@ void AppViewModel::loadWebDavService(const ServiceCard& card, const QString& pas
 
 void AppViewModel::clearWebDavState()
 {
+    m_webDavMediaProbe.cancel();
     m_encryptedHlsPlaybackProxy.cancelPreviews();
     cancelWebDavUploadPreparation();
     resetWebDavFolderCreationState();
@@ -12094,6 +12121,7 @@ void AppViewModel::loadWebDavDirectory(const QUrl& url, bool isRefresh)
     const auto server = m_currentWebDavCard->server;
     const auto password = m_webDavPassword;
     const auto serverId = server.id;
+    m_webDavMediaProbe.cancel();
     const auto requestGeneration = ++m_webDavDirectoryRequestGeneration;
     m_webDav.onDirectoryRequestStarted(directoryUrl, isRefresh, isRefresh ? 0 : m_webDav.navigationDirection());
     setLoading(true);

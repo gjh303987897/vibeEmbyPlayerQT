@@ -4,6 +4,7 @@
 #include "models/WebDavItem.h"
 #include "services/webdav/WebDavCoverCache.h"
 #include "services/webdav/WebDavLocalStore.h"
+#include "services/webdav/WebDavMediaProbe.h"
 #include "viewmodels/WebDavAudioQueueModel.h"
 #include "viewmodels/WebDavItemListModel.h"
 
@@ -70,6 +71,7 @@ public:
         std::function<void(const WebDavItem& item)> downloadItem;
         std::function<void(const WebDavItem& item)> exportTssl;
         std::function<void(const WebDavItem& item)> requestPreview;
+        std::function<void(const WebDavItem& item, const QString& revision)> requestMediaProbe;
         std::function<void(std::vector<WebDavItem> tracks, int startIndex)> startAudioQueue;
         std::function<void(const QUrl& remoteUrl, const QString& title, qint64 resumeSeconds, bool encryptedHls)> playContinueWatching;
         std::function<void()> cancelPlaybackPrepare;
@@ -92,6 +94,8 @@ public:
     void onDirectoryLoaded(const QUrl& directoryUrl, std::vector<WebDavItem> items);
     void onDirectoryLoadFailed(const QString& errorMessage);
     void onM3u8sMetadataResolved(const QUrl& url, const QString& identifierPreview, const QString& sourceFileName);
+    void onMediaProbeResolved(const QUrl& url, const QString& revision,
+                              const WebDavMediaProbeResult& result);
     void onQuotaLoaded(const WebDavQuota& quota);
     void setCurrentPlayingAudioUrl(const QUrl& url);
     void setPlaybackPreparing(bool preparing, const QUrl& url = {}, const QString& title = {});
@@ -184,6 +188,7 @@ public:
     Q_INVOKABLE void downloadItemByUrl(const QString& canonicalUrl);
     Q_INVOKABLE void exportTsslByUrl(const QString& canonicalUrl);
     Q_INVOKABLE void requestPreviewByUrl(const QString& canonicalUrl);
+    Q_INVOKABLE void requestMediaProbeByUrl(const QString& canonicalUrl);
     Q_INVOKABLE void requestCoverForUrl(const QString& remoteCoverUrl);
     Q_INVOKABLE QStringList folderCoverCollage(const QString& folderCanonicalUrl) const;
 
