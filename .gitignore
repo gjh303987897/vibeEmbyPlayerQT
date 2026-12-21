@@ -6,6 +6,7 @@ cmake-build-*/
 CMakeUserPresets.json
 
 # IDE and editor files
+.direnv/
 .vs/
 .vscode/
 .idea/

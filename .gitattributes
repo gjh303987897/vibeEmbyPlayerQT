@@ -4,6 +4,7 @@
 /AGENTS.md export-ignore
 /.gitattributes export-ignore
 /.gitignore export-ignore
+/.envrc export-ignore
 /.github export-ignore
 /.github/** export-ignore
 /VIBEDOCS export-ignore
