@@ -7,6 +7,11 @@
 #include <QTimer>
 #include <QWindow>
 
+#ifdef Q_OS_MACOS
+#include "app/WindowAppearanceControllerMac.h"
+#include <QQmlProperty>
+#endif
+
 #ifdef Q_OS_WIN
 #include <dwmapi.h>
 #include <windows.h>
@@ -45,10 +50,26 @@ void WindowAppearanceController::attachWindow(QObject* window)
         return;
     }
 
+#if defined(Q_OS_MACOS)
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    const auto macExpandedFlags = Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint;
+    if ((m_window->flags() & macExpandedFlags) != macExpandedFlags) {
+        m_window->setFlags(m_window->flags() | macExpandedFlags);
+    }
+    QQmlProperty::write(m_window.data(), QStringLiteral("topPadding"), 0.0);
+#endif
+#endif
+
     connect(m_window, &QWindow::visibleChanged, this, [this](bool) {
         scheduleApply();
     });
     connect(m_window, &QWindow::visibilityChanged, this, [this](QWindow::Visibility) {
+        scheduleApply();
+    });
+    connect(m_window, &QWindow::windowStateChanged, this, [this](Qt::WindowState) {
+        scheduleApply();
+    });
+    connect(m_window, &QWindow::screenChanged, this, [this](QScreen*) {
         scheduleApply();
     });
 
@@ -71,6 +92,13 @@ bool WindowAppearanceController::startSystemMove()
     return m_window && m_window->startSystemMove();
 }
 
+void WindowAppearanceController::moveWindowBy(QPoint offset)
+{
+    if (m_window && m_window->visibility() == QWindow::Windowed && !offset.isNull()) {
+        m_window->setPosition(m_window->position() + offset);
+    }
+}
+
 QRect WindowAppearanceController::availableGeometry(QWindow* window) const
 {
     return window && window->screen() ? window->screen()->availableGeometry() : QRect();
@@ -84,6 +112,42 @@ bool WindowAppearanceController::startSystemResize(int edges)
     return m_window->startSystemResize(Qt::Edges(edges));
 }
 
+void WindowAppearanceController::performTitleBarDoubleClick()
+{
+    if (!m_window) {
+        return;
+    }
+#ifdef Q_OS_MACOS
+    performMacTitleBarDoubleClick(m_window.data());
+#else
+    if (m_window->visibility() == QWindow::Maximized) {
+        m_window->showNormal();
+    } else if (m_window->visibility() != QWindow::FullScreen) {
+        m_window->showMaximized();
+    }
+#endif
+}
+
+int WindowAppearanceController::titleBarLeftInset() const
+{
+    return m_titleBarLeftInset;
+}
+
+int WindowAppearanceController::unifiedTitleBarHeight() const
+{
+    return m_unifiedTitleBarHeight;
+}
+
+void WindowAppearanceController::updateTitleBarMetrics(int leftInset, int titleBarHeight)
+{
+    if (m_titleBarLeftInset == leftInset && m_unifiedTitleBarHeight == titleBarHeight) {
+        return;
+    }
+    m_titleBarLeftInset = leftInset;
+    m_unifiedTitleBarHeight = titleBarHeight;
+    emit titleBarMetricsChanged();
+}
+
 void WindowAppearanceController::apply()
 {
     if (!m_window) {
@@ -91,11 +155,16 @@ void WindowAppearanceController::apply()
     }
 
     const auto darkMode = m_effectiveTheme != QStringLiteral("light");
-    m_window->setColor(darkMode ? QColor(15, 18, 23) : QColor(245, 247, 251));
+    m_window->setColor(darkMode ? QColor(10, 10, 12) : QColor(242, 242, 247));
     if (auto* contentItem = m_window->contentItem()) {
         contentItem->update();
     }
     m_window->update();
+
+#ifdef Q_OS_MACOS
+    const auto metrics = applyMacWindowAppearance(m_window.data(), darkMode);
+    updateTitleBarMetrics(metrics.leftInset, metrics.titleBarHeight);
+#endif
 
 #ifdef Q_OS_WIN
     const auto hwnd = reinterpret_cast<HWND>(m_window->winId());
@@ -136,4 +205,8 @@ void WindowAppearanceController::scheduleApply()
 
     QTimer::singleShot(0, this, &WindowAppearanceController::apply);
     QTimer::singleShot(120, this, &WindowAppearanceController::apply);
+#ifdef Q_OS_MACOS
+    // Re-sample traffic-light metrics after macOS native fullscreen transitions settle.
+    QTimer::singleShot(450, this, &WindowAppearanceController::apply);
+#endif
 }

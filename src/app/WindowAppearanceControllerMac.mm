@@ -1,0 +1,115 @@
+#include "app/WindowAppearanceControllerMac.h"
+
+#include <QGuiApplication>
+#include <QQuickWindow>
+
+#include <cmath>
+
+#import <AppKit/AppKit.h>
+
+namespace {
+NSString* const unifiedToolbarId = @"VesperMainToolbar";
+
+bool isCocoaPlatform()
+{
+    return QGuiApplication::platformName() == QLatin1String("cocoa");
+}
+
+NSWindow* nativeMacWindow(QQuickWindow* window)
+{
+    if (!window || !isCocoaPlatform()) {
+        return nil;
+    }
+
+    const auto viewId = window->winId();
+    if (!viewId) {
+        return nil;
+    }
+
+    auto* view = reinterpret_cast<NSView*>(viewId);
+    return view ? [view window] : nil;
+}
+}
+
+bool hasMacUnifiedToolbar(QQuickWindow* window)
+{
+    return [nativeMacWindow(window).toolbar.identifier isEqualToString:unifiedToolbarId];
+}
+
+MacTitleBarMetrics applyMacWindowAppearance(QQuickWindow* window, bool darkMode)
+{
+    MacTitleBarMetrics metrics {};
+    @autoreleasepool {
+        NSWindow* nsWindow = nativeMacWindow(window);
+        if (!nsWindow) {
+            return metrics;
+        }
+
+        NSAppearanceName appearanceName = darkMode ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua;
+        NSAppearance* targetAppearance = [NSAppearance appearanceNamed:appearanceName];
+        if (targetAppearance && nsWindow.appearance != targetAppearance) {
+            nsWindow.appearance = targetAppearance;
+        }
+
+        nsWindow.backgroundColor = darkMode
+            ? [NSColor colorWithSRGBRed:10.0 / 255.0 green:10.0 / 255.0 blue:12.0 / 255.0 alpha:1.0]
+            : [NSColor colorWithSRGBRed:242.0 / 255.0 green:242.0 / 255.0 blue:247.0 / 255.0 alpha:1.0];
+
+        if (window->visibility() == QWindow::FullScreen || (nsWindow.styleMask & NSWindowStyleMaskFullScreen)) {
+            if (hasMacUnifiedToolbar(window)) {
+                nsWindow.toolbar = nil;
+            }
+            return metrics;
+        }
+
+        const auto targetMask = nsWindow.styleMask | NSWindowStyleMaskFullSizeContentView;
+        if (nsWindow.styleMask != targetMask) {
+            nsWindow.styleMask = targetMask;
+        }
+
+        nsWindow.titlebarAppearsTransparent = YES;
+        nsWindow.titleVisibility = NSWindowTitleHidden;
+        nsWindow.movableByWindowBackground = NO;
+        if (@available(macOS 11.0, *)) {
+            if (!nsWindow.toolbar) {
+                nsWindow.toolbarStyle = NSWindowToolbarStyleUnified;
+                nsWindow.toolbar = [[[NSToolbar alloc] initWithIdentifier:unifiedToolbarId] autorelease];
+            }
+            if (nsWindow.titlebarSeparatorStyle != NSTitlebarSeparatorStyleNone) {
+                nsWindow.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+            }
+        }
+
+        NSButton* zoomButton = [nsWindow standardWindowButton:NSWindowZoomButton];
+        if (zoomButton && !zoomButton.hidden) {
+            const NSRect buttonInWindow = [zoomButton convertRect:zoomButton.bounds toView:nil];
+            metrics.leftInset = static_cast<int>(std::ceil(NSMaxX(buttonInWindow))) + 14;
+        } else {
+            metrics.leftInset = 80;
+        }
+
+        const CGFloat topInset = nsWindow.frame.size.height - NSMaxY(nsWindow.contentLayoutRect);
+        metrics.titleBarHeight = topInset > 0.0 ? static_cast<int>(std::round(topInset)) : 28;
+    }
+    return metrics;
+}
+
+void performMacTitleBarDoubleClick(QQuickWindow* window)
+{
+    @autoreleasepool {
+        NSWindow* nsWindow = nativeMacWindow(window);
+        if (!nsWindow || (nsWindow.styleMask & NSWindowStyleMaskFullScreen) != 0) {
+            return;
+        }
+
+        NSString* action = [[NSUserDefaults standardUserDefaults] stringForKey:@"AppleActionOnDoubleClick"];
+        if ([action isEqualToString:@"None"]) {
+            return;
+        }
+        if ([action isEqualToString:@"Minimize"]) {
+            [nsWindow performMiniaturize:nil];
+            return;
+        }
+        [nsWindow performZoom:nil];
+    }
+}

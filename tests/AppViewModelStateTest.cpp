@@ -2,6 +2,9 @@
 #include "app/TrayController.h"
 #include "app/ThemeSnapshotController.h"
 #include "app/WindowAppearanceController.h"
+#ifdef Q_OS_MACOS
+#include "app/WindowAppearanceControllerMac.h"
+#endif
 #include "player/MpvVideoItem.h"
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -360,6 +363,80 @@ private slots:
         QQuickStyle::setStyle("Fusion");
     }
     void cleanupTestCase() { QSettings::setDefaultFormat(m_originalFormat); }
+#ifdef Q_OS_MACOS
+    void macUnifiedTitleBar()
+    {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        AppViewModel vm(nullptr, temporary.filePath("session.db"));
+        vm.setAutomaticUpdateCheck(false);
+        TrayController tray;
+        WindowAppearanceController appearance;
+        ThemeSnapshotController snapshot;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("appViewModel", &vm);
+        engine.rootContext()->setContextProperty("trayController", &tray);
+        engine.rootContext()->setContextProperty("windowAppearanceController", &appearance);
+        engine.rootContext()->setContextProperty("themeSnapshotController", &snapshot);
+        engine.loadFromModule(QStringLiteral("VibePlayerTest"), QStringLiteral("Main"));
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        const auto item = [window](const QString& name) {
+            return QQmlExpression(qmlContext(window), window, name).evaluate().value<QQuickItem*>();
+        };
+        auto* header = item("windowHeader");
+        auto* title = item("pageTitleRow");
+        auto* actions = item("serviceActionGroup");
+        auto* page = item("mainPageRoot");
+        QVERIFY(header && title && actions && page);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        if (QGuiApplication::platformName() == "cocoa") {
+            QTRY_VERIFY(appearance.titleBarLeftInset() > 0);
+        }
+        QCOMPARE(header->mapToScene({}).y(), 0);
+        QVERIFY(header->height() >= 52 && header->height() <= 56);
+        QCOMPARE(page->mapToScene({}).y(), header->height());
+        const auto center = [](QQuickItem* target) {
+            return target->mapToScene(target->boundingRect().center());
+        };
+        QVERIFY(title->mapToScene({}).x() >= appearance.titleBarLeftInset());
+        QVERIFY(qAbs(center(title).y() - center(header).y()) <= 1);
+        QCOMPARE(center(actions), center(header));
+        const QPoint offset(24, 0);
+        for (const auto& start : {QPoint(window->width() - 100, 10), center(title).toPoint()}) {
+            const auto position = window->position();
+            QTest::mousePress(window, Qt::LeftButton, {}, start);
+            QTest::mouseMove(window, start + offset);
+            QTest::mouseRelease(window, Qt::LeftButton, {}, start);
+            QTRY_COMPARE(window->position(), position + offset);
+        }
+        auto* more = item("serviceMoreButton");
+        QVERIFY(more);
+        if (QGuiApplication::platformName() == "cocoa") {
+            const bool hadToolbar = hasMacUnifiedToolbar(window);
+            window->showFullScreen();
+            QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
+            QTRY_COMPARE(appearance.titleBarLeftInset(), 0);
+            QTRY_VERIFY(!hasMacUnifiedToolbar(window));
+            QVERIFY(title->isVisible() && actions->isVisible() && more->isEnabled());
+            QCOMPARE(center(actions), center(header));
+            QCOMPARE(page->mapToScene({}).y(), header->height());
+            QTest::mouseClick(window, Qt::LeftButton, {}, center(more).toPoint());
+            QTRY_VERIFY(more->property("selected").toBool());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!more->property("selected").toBool());
+            window->showNormal();
+            QTRY_COMPARE(window->visibility(), QWindow::Windowed);
+            QTRY_VERIFY(appearance.titleBarLeftInset() > 0);
+            QCOMPARE(hasMacUnifiedToolbar(window), hadToolbar);
+            QVERIFY(title->mapToScene({}).x() >= appearance.titleBarLeftInset());
+        }
+        const auto position = window->position();
+        QTest::mouseClick(window, Qt::LeftButton, {}, center(more).toPoint());
+        QTRY_VERIFY(more->property("selected").toBool());
+        QCOMPARE(window->position(), position);
+    }
+#endif
     void interfaceFontAppliesAndPersists()
     {
         QTemporaryDir temporary;

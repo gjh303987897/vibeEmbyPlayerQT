@@ -5,6 +5,9 @@ project(Vesper
     DESCRIPTION "Cross-platform Qt Quick media center"
     LANGUAGES CXX
 )
+if(APPLE)
+    enable_language(OBJCXX)
+endif()
 
 include(cmake/SemVer.cmake)
 if(WIN32)
@@ -414,11 +417,28 @@ if(APPLE)
     set_source_files_properties(icon/vesper/app_icon.icns PROPERTIES
         MACOSX_PACKAGE_LOCATION Resources
     )
-    target_sources(vibePlayerQT PRIVATE icon/vesper/app_icon.icns)
+    target_sources(vibePlayerQT PRIVATE
+        icon/vesper/app_icon.icns
+        src/app/WindowAppearanceControllerMac.h
+        src/app/WindowAppearanceControllerMac.mm
+    )
     set_target_properties(vibePlayerQT PROPERTIES
         MACOSX_BUNDLE_BUNDLE_NAME Vesper
         MACOSX_BUNDLE_ICON_FILE app_icon.icns
     )
+    if(DEFINED ENV{VESPER_NIX_QT_ROOT})
+        set(vesper_qt_conf "${CMAKE_CURRENT_BINARY_DIR}/vesper-nix-qt.conf")
+        file(CONFIGURE OUTPUT "${vesper_qt_conf}"
+            CONTENT "[Paths]\nPlugins = $ENV{VESPER_NIX_QT_ROOT}/plugins\nQmlImports = $ENV{VESPER_NIX_QT_ROOT}/qml\n"
+        )
+        set_property(TARGET vibePlayerQT APPEND PROPERTY LINK_DEPENDS "${vesper_qt_conf}")
+        add_custom_command(TARGET vibePlayerQT POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${vesper_qt_conf}"
+                "$<TARGET_BUNDLE_CONTENT_DIR:vibePlayerQT>/Resources/qt.conf"
+            COMMAND /usr/bin/codesign --force --sign - "$<TARGET_BUNDLE_DIR:vibePlayerQT>"
+            VERBATIM
+        )
+    endif()
 endif()
 
 target_include_directories(vibePlayerQT PRIVATE
@@ -447,6 +467,8 @@ target_link_libraries(vibePlayerQT PRIVATE
 
 if(WIN32)
     target_link_libraries(vibePlayerQT PRIVATE dwmapi Advapi32)
+elseif(APPLE)
+    target_link_libraries(vibePlayerQT PRIVATE "-framework AppKit")
 endif()
 
 if(WIN32)
@@ -612,6 +634,11 @@ if(BUILD_TESTING)
     vibe_add_interface_fonts(app_viewmodel_state_test)
     if(WIN32)
         target_link_libraries(app_viewmodel_state_test PRIVATE dwmapi)
+    elseif(APPLE)
+        target_sources(app_viewmodel_state_test PRIVATE
+            src/app/WindowAppearanceControllerMac.h
+            src/app/WindowAppearanceControllerMac.mm)
+        target_link_libraries(app_viewmodel_state_test PRIVATE "-framework AppKit")
     endif()
     add_test(NAME app_viewmodel_state COMMAND app_viewmodel_state_test -o "${CMAKE_CURRENT_BINARY_DIR}/app-viewmodel-state-results.txt,txt")
     # The full suite includes delayed PlaybackInfo cases and software-rendered UI tests.

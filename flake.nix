@@ -63,6 +63,7 @@
             QT_PLUGIN_PATH = "${qtEnv}/lib/qt-6/plugins";
             QML_IMPORT_PATH = "${qtEnv}/lib/qt-6/qml";
             QML2_IMPORT_PATH = "${qtEnv}/lib/qt-6/qml";
+            VESPER_NIX_QT_ROOT = "${qtEnv}/lib/qt-6";
 
             shellHook =
               lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''

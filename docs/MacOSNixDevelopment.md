@@ -65,6 +65,17 @@ bash scripts/test-with-system-credentials.sh --test-dir build-nix --output-on-fa
 
 ---
 
+### 从 Finder 启动开发版
+
+在项目的 `nix develop` 环境中完成配置和构建后，可以直接双击 `build-nix/Vesper.app`。Finder 不继承开发 shell 的 `QML_IMPORT_PATH` 和 `QT_PLUGIN_PATH`。macOS 构建使用 flake 提供的 `VESPER_NIX_QT_ROOT`，在链接后将 QML 和插件路径写入 `Contents/Resources/qt.conf`，再对应用包做本机临时签名。
+
+开发版依赖本机 Nix store 中的 Qt 环境。更新 flake 或清理 Nix store 后，如果出现 `qtquickcontrols2plugin not found`，在仓库根目录重新配置并构建。
+
+```bash
+nix develop -c cmake -S . -B build-nix
+nix develop -c cmake --build build-nix --target vibePlayerQT
+```
+
 ## 3. `nix-darwin` 系统维护命令
 
 修改 `~/.config/nix-darwin/flake.nix` 后应用变更：

@@ -29,6 +29,10 @@ ApplicationWindow {
     property int dragFromRow: -1
     property bool playerImmersive: false
     readonly property bool usesCustomTitleBar: Qt.platform.os === "windows"
+    readonly property bool usesMacUnifiedTitleBar: Qt.platform.os === "osx"
+    readonly property int macTrafficLightsInset: root.usesMacUnifiedTitleBar && root.visibility !== Window.FullScreen
+        ? (windowAppearanceController.titleBarLeftInset > 0 ? windowAppearanceController.titleBarLeftInset : 80)
+        : 0
     property string downloadWarningTitle: ""
     property string downloadWarningMessage: ""
     // vmDarkTheme flips the instant the user toggles; darkTheme is the *visual*
@@ -2935,6 +2939,24 @@ ApplicationWindow {
         onRejected: root.pendingScheduledDeleteRow = -1
     }
 
+    component MacTitleBarDragArea: MouseArea {
+        enabled: root.usesMacUnifiedTitleBar && root.visibility !== Window.FullScreen
+        acceptedButtons: Qt.LeftButton
+        property point pressPosition
+        property bool systemMoving: false
+        onPressed: mouse => {
+            pressPosition = Qt.point(mouse.x, mouse.y)
+            systemMoving = windowAppearanceController.startSystemMove()
+        }
+        onPositionChanged: mouse => {
+            if (pressed && !systemMoving) {
+                windowAppearanceController.moveWindowBy(Qt.point(mouse.x - pressPosition.x,
+                                                                mouse.y - pressPosition.y))
+            }
+        }
+        onDoubleClicked: windowAppearanceController.performTitleBarDoubleClick()
+    }
+
     Item {
         id: windowHeader
         anchors.left: parent.left
@@ -2945,7 +2967,8 @@ ApplicationWindow {
             && appViewModel.currentView !== "player"
             && appViewModel.currentView !== "details"
             && !root.immersiveMediaHome
-        readonly property int toolbarHeight: 64
+        readonly property int toolbarHeight: root.usesMacUnifiedTitleBar
+            ? Math.min(56, Math.max(52, windowAppearanceController.unifiedTitleBarHeight)) : 64
         height: applicationToolbarVisible ? toolbarHeight : 0
 
         // The three header groups (page actions, section chip, caption buttons) share one capsule
@@ -2963,6 +2986,11 @@ ApplicationWindow {
             y: 0
             width: parent.width
             height: windowHeader.height
+            padding: 0
+            topPadding: 0
+            bottomPadding: 0
+            leftPadding: 0
+            rightPadding: 0
             visible: windowHeader.applicationToolbarVisible
             enabled: visible
             // Same color as the page below (`theme.bg`, which is also the window color) and no
@@ -2971,6 +2999,10 @@ ApplicationWindow {
             background: Rectangle {
                 color: theme.bg
                 border.width: 0
+            }
+
+            MacTitleBarDragArea {
+                anchors.fill: parent
             }
 
             DragHandler {
@@ -2986,9 +3018,11 @@ ApplicationWindow {
             }
 
             RowLayout {
-                x: 16
+                readonly property real leftInset: root.macTrafficLightsInset > 0
+                    ? Math.max(108, root.macTrafficLightsInset) : 16
+                x: leftInset
                 y: 0
-                width: applicationToolbar.width - 16
+                width: applicationToolbar.width - leftInset
                     - (root.usesCustomTitleBar ? 140 : 16)
                 height: applicationToolbar.height
                 spacing: 8
@@ -3051,11 +3085,7 @@ ApplicationWindow {
                     enabled: root.usesCustomTitleBar
                     exclusiveSignals: TapHandler.DoubleTap
                     onDoubleTapped: {
-                        if (root.visibility === Window.Maximized) {
-                            root.showNormal()
-                        } else {
-                            root.showMaximized()
-                        }
+                        windowAppearanceController.performTitleBarDoubleClick()
                     }
                 }
 
@@ -3116,6 +3146,7 @@ ApplicationWindow {
 
                 MutedText {
                     Layout.fillWidth: true
+                    visible: !root.usesMacUnifiedTitleBar || appViewModel.currentView !== "services"
                     text: appViewModel.currentView === "settings" ? t("settings.subtitle")
                         : appViewModel.currentView === "history" ? (appViewModel.privacyMode ? t("history.subtitlePrivacy") : t("history.subtitle"))
                         : appViewModel.currentView === "globalHistory" ? t("globalHistory.subtitle")
@@ -3190,8 +3221,8 @@ ApplicationWindow {
             // (6,0). The contentItem spans the toolbar, so centering on it is centering on the window.
             anchors.centerIn: parent
             width: serviceActionRow.implicitWidth + windowHeader.platePadding * 2
-            height: 38 + windowHeader.platePadding * 2
-            radius: windowHeader.plateRadius
+            height: serviceActionRow.implicitHeight + windowHeader.platePadding * 2
+            radius: root.usesMacUnifiedTitleBar ? height / 2 : windowHeader.plateRadius
             color: windowHeader.plateFill
             border.width: 1
             border.color: windowHeader.plateBorder
@@ -4428,6 +4459,9 @@ ApplicationWindow {
             anchors.fill: parent
             anchors.margins: root.playerImmersive || appViewModel.currentView === "details"
                 || appViewModel.currentView === "player" || root.immersiveMediaHome ? 0 : 26
+            anchors.topMargin: root.playerImmersive || appViewModel.currentView === "details"
+                || appViewModel.currentView === "player" || root.immersiveMediaHome ? 0
+                : (root.usesMacUnifiedTitleBar ? 12 : 26)
             spacing: root.playerImmersive || appViewModel.currentView === "details"
                 || appViewModel.currentView === "player" || root.immersiveMediaHome ? 0 : 16
 
@@ -5286,7 +5320,7 @@ ApplicationWindow {
                                     anchors.left: parent.left
                                     anchors.right: parent.right
                                     anchors.top: parent.top
-                                    anchors.leftMargin: theme.mediaGutter
+                                    anchors.leftMargin: Math.max(theme.mediaGutter, root.macTrafficLightsInset)
                                     anchors.rightMargin: theme.mediaGutter
                                     height: 82
                                     spacing: 16
@@ -5347,10 +5381,14 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true
 
+                                        MacTitleBarDragArea {
+                                            anchors.fill: parent
+                                        }
+
                                         DragHandler {
                                             target: null
                                             acceptedButtons: Qt.LeftButton
-                                            enabled: root.usesCustomTitleBar
+                                            enabled: root.usesCustomTitleBar && root.visibility !== Window.FullScreen
                                             onActiveChanged: {
                                                 if (active && root.visibility !== Window.FullScreen) {
                                                     windowAppearanceController.startSystemMove()
@@ -5360,14 +5398,10 @@ ApplicationWindow {
 
                                         TapHandler {
                                             acceptedButtons: Qt.LeftButton
-                                            enabled: root.usesCustomTitleBar
+                                            enabled: root.usesCustomTitleBar && root.visibility !== Window.FullScreen
                                             exclusiveSignals: TapHandler.DoubleTap
                                             onDoubleTapped: {
-                                                if (root.visibility === Window.Maximized) {
-                                                    root.showNormal()
-                                                } else {
-                                                    root.showMaximized()
-                                                }
+                                                windowAppearanceController.performTitleBarDoubleClick()
                                             }
                                         }
                                     }
@@ -6155,8 +6189,8 @@ ApplicationWindow {
         // the documented contract); the home view keeps its historical hover hint through this opt-in.
         property bool tooltipVisible: false
 
-        implicitWidth: 38
-        implicitHeight: 38
+        implicitWidth: root.usesMacUnifiedTitleBar ? 34 : 38
+        implicitHeight: root.usesMacUnifiedTitleBar ? 34 : 38
         padding: (implicitHeight - glyphSize) / 2
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
@@ -12570,13 +12604,19 @@ ApplicationWindow {
             }
         }
 
+        MacTitleBarDragArea {
+            width: parent.width
+            height: windowHeader.toolbarHeight
+            z: 10
+        }
+
         // Emby home-style translucent toolbar pills (shared HeroToolbarButton
         // from the home hero toolbar): back on the left, search + more on the
         // right (see VIBEDOCS/MediaHomeUi.md).
         RowLayout {
             anchors.left: parent.left
             anchors.top: parent.top
-            anchors.leftMargin: theme.mediaGutter
+            anchors.leftMargin: Math.max(theme.mediaGutter, root.macTrafficLightsInset)
             anchors.topMargin: 18
             spacing: 8
             z: 20
@@ -13338,6 +13378,9 @@ ApplicationWindow {
                 anchors.right: parent.right
                 height: windowHeader.toolbarHeight
                 z: 3
+                MacTitleBarDragArea {
+                    anchors.fill: parent
+                }
                 DragHandler {
                     target: null
                     acceptedButtons: Qt.LeftButton
@@ -13350,7 +13393,7 @@ ApplicationWindow {
                 IconButton {
                     id: webDavAudioBackButton
                     anchors.left: parent.left
-                    anchors.leftMargin: 22
+                    anchors.leftMargin: Math.max(22, root.macTrafficLightsInset)
                     anchors.verticalCenter: parent.verticalCenter
                     implicitWidth: 42
                     implicitHeight: 40

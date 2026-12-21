@@ -10,6 +10,8 @@ class QQuickWindow;
 
 class WindowAppearanceController final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(int titleBarLeftInset READ titleBarLeftInset NOTIFY titleBarMetricsChanged)
+    Q_PROPERTY(int unifiedTitleBarHeight READ unifiedTitleBarHeight NOTIFY titleBarMetricsChanged)
 
 public:
     explicit WindowAppearanceController(QObject* parent = nullptr);
@@ -17,13 +19,24 @@ public:
     Q_INVOKABLE void attachWindow(QObject* window);
     Q_INVOKABLE void applyTheme(const QString& effectiveTheme);
     Q_INVOKABLE bool startSystemMove();
+    Q_INVOKABLE void moveWindowBy(QPoint offset);
     Q_INVOKABLE bool startSystemResize(int edges);
+    Q_INVOKABLE void performTitleBarDoubleClick();
     Q_INVOKABLE QRect availableGeometry(QWindow* window) const;
+
+    int titleBarLeftInset() const;
+    int unifiedTitleBarHeight() const;
+
+signals:
+    void titleBarMetricsChanged();
 
 private:
     void apply();
     void scheduleApply();
+    void updateTitleBarMetrics(int leftInset, int titleBarHeight);
 
     QPointer<QQuickWindow> m_window;
     QString m_effectiveTheme { QStringLiteral("dark") };
+    int m_titleBarLeftInset { 0 };
+    int m_unifiedTitleBarHeight { 0 };
 };
