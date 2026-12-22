@@ -7105,14 +7105,40 @@ ApplicationWindow {
         readonly property var library: appViewModel.navidrome
         readonly property string status: library.lyricsState
         readonly property bool timed: status === "timed"
-        readonly property int activeLine: visible && timed ? library.lyricIndex(position) : -1
+        // Clicking a timed lyric line seeks to its exact boundary; audio packet
+        // boundaries (e.g. WAV/FLAC/MP3 frames while paused) can settle a few
+        // milliseconds before the boundary. Hold the clicked line within that
+        // packet-rounding window until playback crosses it or seeks elsewhere.
+        property int soughtLine: -1
+        property real soughtTime: -1
+        readonly property bool holdSoughtLine: soughtLine >= 0 && soughtTime >= 0
+            && position >= soughtTime - 0.3 && position < soughtTime
+        readonly property int activeLine: !visible || !timed ? -1
+            : holdSoughtLine ? soughtLine : library.lyricIndex(position)
         readonly property bool animate: appViewModel.pageTransitionsEnabled
         readonly property bool browsing: resumeFollow.running || lines.dragging || lines.flicking
+        onPositionChanged: {
+            if (soughtLine >= 0 && !holdSoughtLine && Math.abs(position - soughtTime) > 0.001) {
+                soughtLine = -1
+                soughtTime = -1
+            }
+        }
         onVisibleChanged: {
             library.setLyricsVisible(visible)
             if (!visible) resumeFollow.stop()
         }
-        onStatusChanged: if (status !== "timed") resumeFollow.stop()
+        onStatusChanged: {
+            if (status !== "timed") resumeFollow.stop()
+            soughtLine = -1
+            soughtTime = -1
+        }
+        Connections {
+            target: sheet.library
+            function onLyricsChanged() {
+                sheet.soughtLine = -1
+                sheet.soughtTime = -1
+            }
+        }
         Timer {
             id: resumeFollow
             interval: 4500
@@ -7168,7 +7194,10 @@ ApplicationWindow {
                 onClicked: {
                     if (!interactive) return
                     resumeFollow.stop()
-                    sheet.seekRequested(sheet.library.lyricTime(index))
+                    var target = sheet.library.lyricTime(index)
+                    sheet.soughtLine = index
+                    sheet.soughtTime = target
+                    sheet.seekRequested(target)
                 }
                 background: Rectangle {
                     radius: 16
