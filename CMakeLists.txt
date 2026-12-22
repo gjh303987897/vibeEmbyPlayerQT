@@ -434,6 +434,8 @@ if(APPLE)
         MACOSX_BUNDLE_BUNDLE_NAME Vesper
         MACOSX_BUNDLE_ICON_FILE app_icon.icns
     )
+    set_property(TARGET vibePlayerQT APPEND PROPERTY LINK_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/icon/vesper/app_icon.icns")
     if(DEFINED ENV{VESPER_NIX_QT_ROOT})
         set(vesper_qt_conf "${CMAKE_CURRENT_BINARY_DIR}/vesper-nix-qt.conf")
         file(CONFIGURE OUTPUT "${vesper_qt_conf}"
@@ -447,6 +449,10 @@ if(APPLE)
             VERBATIM
         )
     endif()
+    add_custom_command(TARGET vibePlayerQT POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E touch_nocreate "$<TARGET_BUNDLE_DIR:vibePlayerQT>"
+        VERBATIM
+    )
 endif()
 
 target_include_directories(vibePlayerQT PRIVATE

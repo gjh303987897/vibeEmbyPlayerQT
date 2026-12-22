@@ -35,6 +35,19 @@ Current behavior:
 - Windows and Linux use the [Vesper PNG](../icon/vesper/vesper.png). Startup applies the icon before QML loading and after the root native window exists so Windows receives a concrete taskbar `HICON`.
 - Finder and the macOS Dock use the [bundle icon](../icon/vesper/app_icon.icns) declared in `CFBundleIconFile`. The desktop app leaves this icon under AppKit control at startup. Setting the full-bleed PNG as the Qt application icon would remove the Dock margins.
 
+## macOS Dock refresh
+
+On macOS, replacing the ICNS inside an existing app can leave the Dock
+showing an earlier icon even when AppKit reports the new artwork. The
+desktop build updates the bundle directory timestamp after linking and
+any local signing. The ICNS is a link dependency so an icon-only update
+also runs these steps with Ninja.
+
+To verify an update, relaunch the app from the same path and compare its
+visible Dock tile with Terminal at rest. A running instance can retain
+its original tile until it quits. Hiding the window to the tray keeps
+that instance running.
+
 ## macOS menu bar
 
 `TrayController` uses the [V and evening star](../icon/vesper/menu-bar.svg)
