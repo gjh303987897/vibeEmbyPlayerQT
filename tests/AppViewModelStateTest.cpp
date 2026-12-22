@@ -20,6 +20,7 @@ static QAction* macTrayAction(QMenu* menu, const QString& text)
 #endif
 #include "player/MpvVideoItem.h"
 #ifdef Q_OS_WIN
+#include <QMenu>
 #include <qt_windows.h>
 #endif
 #include "services/backup/TsslBackupArchive.h"
@@ -377,6 +378,57 @@ private slots:
         QQuickStyle::setStyle("Fusion");
     }
     void cleanupTestCase() { QSettings::setDefaultFormat(m_originalFormat); }
+#ifdef Q_OS_WIN
+    void windowsTrayMenu()
+    {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        AppViewModel vm(nullptr, temporary.filePath("session.db"));
+        vm.setAutomaticUpdateCheck(false);
+        vm.setLanguageMode("zh_CN");
+        vm.setThemeMode("light");
+        TrayController tray;
+        tray.setMinimizeToTray(false);
+        tray.setIcon(QIcon(":/app/icons/vesper/vesper.png"));
+        QQuickWindow window;
+        tray.attachWindow(&window);
+        tray.attachWindowsMenu(vm);
+        auto* icon = tray.findChild<QSystemTrayIcon*>();
+        QVERIFY(icon);
+        auto* menu = icon->contextMenu();
+        QVERIFY(menu);
+        const auto actions = menu->actions();
+        QCOMPARE(actions.size(), 3);
+        QCOMPARE(actions.first()->text(), QString("显示 Vesper"));
+        QVERIFY(actions[1]->isSeparator());
+        QCOMPARE(actions.last()->text(), QString("退出 Vesper"));
+        QVERIFY(!actions.first()->icon().isNull());
+        QVERIFY(!actions.last()->icon().isNull());
+        menu->popup(QPoint(30, 30));
+        menu->setActiveAction(actions.first());
+        QVERIFY(menu->actionGeometry(actions.first()).height() >= 32);
+        QCOMPARE(menu->actionGeometry(actions.first()).height(), menu->actionGeometry(actions.last()).height());
+        const auto light = menu->palette().color(QPalette::Window);
+        QTest::keyClick(menu, Qt::Key_Down);
+        QCOMPARE(menu->activeAction(), actions.last());
+        QTest::keyClick(menu, Qt::Key_Escape);
+        QVERIFY(!menu->isVisible());
+        QVERIFY(!window.isVisible());
+
+        vm.setLanguageMode("en_US");
+        vm.setThemeMode("dark");
+        QCOMPARE(actions.first()->text(), QString("Show Vesper"));
+        QCOMPARE(actions.last()->text(), QString("Quit Vesper"));
+        menu->popup(QPoint(30, 30));
+        QVERIFY(menu->palette().color(QPalette::Window).lightness() < light.lightness());
+        window.setWindowState(Qt::WindowMinimized);
+        menu->setActiveAction(actions.first());
+        QTest::keyClick(menu, Qt::Key_Return);
+        QVERIFY(!menu->isVisible());
+        QVERIFY(window.isVisible());
+        QVERIFY(!window.windowStates().testFlag(Qt::WindowMinimized));
+    }
+#endif
 #ifdef Q_OS_MACOS
     void macTrayMenu()
     {

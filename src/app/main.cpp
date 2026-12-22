@@ -66,6 +66,9 @@ int main(int argc, char* argv[])
     ThemeSnapshotController themeSnapshot;
     applyApplicationIcon(trayController);
     trayController.setMinimizeToTray(appViewModel.minimizeToTray());
+#ifdef Q_OS_WIN
+    trayController.attachWindowsMenu(appViewModel);
+#endif
 
     QObject::connect(&appViewModel, &AppViewModel::minimizeToTrayChanged, &trayController, [&]() {
         trayController.setMinimizeToTray(appViewModel.minimizeToTray());

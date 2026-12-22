@@ -35,6 +35,23 @@ Current behavior:
 - Windows and Linux use the [Vesper PNG](../icon/vesper/vesper.png). Startup applies the icon before QML loading and after the root native window exists so Windows receives a concrete taskbar `HICON`.
 - Finder and the macOS Dock use the [bundle icon](../icon/vesper/app_icon.icns) declared in `CFBundleIconFile`. The desktop app leaves this icon under AppKit control at startup. Setting the full-bleed PNG as the Qt application icon would remove the Dock margins.
 
+## Windows tray menu
+
+`TrayController::attachWindowsMenu` initializes the tray's `QMenu` after the
+Vesper icon is set and before the QML window loads. The two commands use the
+application's translations and effective theme. The menu uses a rounded
+surface with a soft shadow, the Vesper icon for Show and a power icon that
+turns red when Quit is highlighted. Styling is local to the tray menu.
+
+Show and direct tray activation clear the minimized flag before raising the
+window. Quit exits the application even when closing the main window would
+hide it to the tray.
+
+The Windows `windowsTrayMenu` case in `app_viewmodel_state` checks the labels,
+icons, row sizing, theme switch, keyboard navigation, dismissal and restore.
+For a visual check, right-click the Vesper icon with the main window hidden,
+check both themes and verify that hovering Quit leaves the window hidden.
+
 ## macOS Dock refresh
 
 On macOS, replacing the ICNS inside an existing app can leave the Dock

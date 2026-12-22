@@ -25,6 +25,8 @@ public:
     void setIcon(const QIcon& icon);
 #ifdef Q_OS_MACOS
     void attachMacMenu(AppViewModel& viewModel, MpvVideoItem* player);
+#elif defined(Q_OS_WIN)
+    void attachWindowsMenu(AppViewModel& viewModel);
 #endif
 
     Q_INVOKABLE void attachWindow(QObject* window);
