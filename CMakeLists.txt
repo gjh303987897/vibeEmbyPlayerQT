@@ -396,6 +396,9 @@ set(VIBEPLAYER_APP_ICON_FILES
         icon/glyphs/webdav-upload.svg
         icon/glyphs/webdav-video.svg
 )
+if(APPLE)
+    list(APPEND VIBEPLAYER_APP_ICON_FILES icon/vesper/menu-bar.svg)
+endif()
 qt_add_resources(vibePlayerQT "app_icons"
     PREFIX "/app/icons"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/icon"
@@ -423,6 +426,7 @@ if(APPLE)
         icon/vesper/app_icon.icns
         src/app/MacMediaControls.h
         src/app/MacMediaControls.mm
+        src/app/TrayControllerMac.mm
         src/app/WindowAppearanceControllerMac.h
         src/app/WindowAppearanceControllerMac.mm
     )
@@ -641,6 +645,7 @@ if(BUILD_TESTING)
     elseif(APPLE)
         target_sources(app_viewmodel_state_test PRIVATE
             src/app/MacMediaControls.mm
+            src/app/TrayControllerMac.mm
             tests/MacMediaControlsProbe.mm
             src/app/WindowAppearanceControllerMac.h
             src/app/WindowAppearanceControllerMac.mm)

@@ -87,9 +87,11 @@ int main(int argc, char* argv[])
     engine.loadFromModule(QStringLiteral("VibePlayer"), QStringLiteral("Main"));
 #ifdef Q_OS_MACOS
     if (auto* root = engine.rootObjects().value(0)) {
-        if (auto* player = root->findChild<MpvVideoItem*>()) {
+        auto* player = root->findChild<MpvVideoItem*>();
+        if (player) {
             attachMacMediaControls(*player, appViewModel);
         }
+        trayController.attachMacMenu(appViewModel, player);
     }
 #endif
     applyApplicationIcon(trayController);

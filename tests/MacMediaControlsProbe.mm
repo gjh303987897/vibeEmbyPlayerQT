@@ -1,6 +1,19 @@
+#include <QMenu>
 #include <QVariantMap>
 
+#import <AppKit/AppKit.h>
 #import <MediaPlayer/MediaPlayer.h>
+
+QStringList macVisibleMenuItems(QMenu* menu)
+{
+    QStringList entries;
+    for (NSMenuItem* item in menu->toNSMenu().itemArray) {
+        if (item.hidden) continue;
+        if (item.isSeparatorItem) entries.append("-");
+        else if (item.image) entries.append(QString::fromNSString(item.title));
+    }
+    return entries;
+}
 
 QVariantMap macNowPlayingSnapshot()
 {

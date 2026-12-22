@@ -4,7 +4,8 @@ The amber V folds around the evening star on a midnight-blue tile.
 
 | File | Use | Sizes in pixels |
 | --- | --- | --- |
-| [vesper.png](vesper.png) | Qt, tray, Linux launchers | 1024 |
+| [vesper.png](vesper.png) | Qt, Windows and Linux trays, Linux launchers | 1024 |
+| [menu-bar.svg](menu-bar.svg) | macOS menu bar template | 22 × 22 viewBox |
 | [app_icon.ico](app_icon.ico) | Windows executables, NSIS and WiX | 16, 24, 32, 48, 64, 128, 256 |
 | [app_icon.icns](app_icon.icns) | macOS bundle | 32, 64, 128, 256, 512, 1024 |
 

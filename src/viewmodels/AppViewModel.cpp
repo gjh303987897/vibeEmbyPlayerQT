@@ -627,6 +627,11 @@ const QHash<QString, QString>& englishTexts()
 {
     static const QHash<QString, QString> texts {
         { QStringLiteral("app.title"), QStringLiteral("Vesper") },
+        { QStringLiteral("tray.show"), QStringLiteral("Show Vesper") },
+        { QStringLiteral("tray.hide"), QStringLiteral("Hide Vesper") },
+        { QStringLiteral("tray.quit"), QStringLiteral("Quit Vesper") },
+        { QStringLiteral("tray.backward"), QStringLiteral("Back 15 Seconds") },
+        { QStringLiteral("tray.forward"), QStringLiteral("Forward 15 Seconds") },
         { QStringLiteral("window.minimize"), QStringLiteral("Minimize") },
         { QStringLiteral("window.maximize"), QStringLiteral("Maximize") },
         { QStringLiteral("window.restore"), QStringLiteral("Restore") },
@@ -1543,6 +1548,11 @@ const QHash<QString, QString>& chineseTexts()
         { QStringLiteral("dialog.overviewTitle"), QStringLiteral("简介") },
         { QStringLiteral("details.showOverview"), QStringLiteral("显示简介") },
         { QStringLiteral("app.title"), QStringLiteral("Vesper") },
+        { QStringLiteral("tray.show"), QStringLiteral("显示 Vesper") },
+        { QStringLiteral("tray.hide"), QStringLiteral("隐藏 Vesper") },
+        { QStringLiteral("tray.quit"), QStringLiteral("退出 Vesper") },
+        { QStringLiteral("tray.backward"), QStringLiteral("后退 15 秒") },
+        { QStringLiteral("tray.forward"), QStringLiteral("快进 15 秒") },
         { QStringLiteral("window.minimize"), QStringLiteral("最小化") },
         { QStringLiteral("window.maximize"), QStringLiteral("最大化") },
         { QStringLiteral("window.restore"), QStringLiteral("还原") },

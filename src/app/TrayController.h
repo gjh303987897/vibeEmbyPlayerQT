@@ -4,7 +4,8 @@
 #include <QPointer>
 #include <QSystemTrayIcon>
 
-class QAction;
+class AppViewModel;
+class MpvVideoItem;
 class QIcon;
 class QMenu;
 class QQuickWindow;
@@ -22,6 +23,9 @@ public:
     void setMinimizeToTray(bool value);
     bool trayAvailable() const;
     void setIcon(const QIcon& icon);
+#ifdef Q_OS_MACOS
+    void attachMacMenu(AppViewModel& viewModel, MpvVideoItem* player);
+#endif
 
     Q_INVOKABLE void attachWindow(QObject* window);
     Q_INVOKABLE void hideToTray();
@@ -39,6 +43,4 @@ private:
     QPointer<QQuickWindow> m_window;
     QSystemTrayIcon m_trayIcon;
     QMenu* m_menu { nullptr };
-    QAction* m_restoreAction { nullptr };
-    QAction* m_quitAction { nullptr };
 };

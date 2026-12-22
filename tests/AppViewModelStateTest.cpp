@@ -5,7 +5,18 @@
 #ifdef Q_OS_MACOS
 #include "app/MacMediaControls.h"
 #include "app/WindowAppearanceControllerMac.h"
+#include <QMenu>
 QVariantMap macNowPlayingSnapshot();
+QStringList macVisibleMenuItems(QMenu* menu);
+
+static QAction* macTrayAction(QMenu* menu, const QString& text)
+{
+    menu->aboutToShow();
+    for (auto* action : menu->actions()) {
+        if (action->isVisible() && action->text() == text) return action;
+    }
+    return nullptr;
+}
 #endif
 #include "player/MpvVideoItem.h"
 #ifdef Q_OS_WIN
@@ -366,6 +377,51 @@ private slots:
     }
     void cleanupTestCase() { QSettings::setDefaultFormat(m_originalFormat); }
 #ifdef Q_OS_MACOS
+    void macTrayMenu()
+    {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        AppViewModel vm(nullptr, temporary.filePath("session.db"));
+        vm.setAutomaticUpdateCheck(false);
+        vm.setLanguageMode("zh_CN");
+        TrayController tray;
+        QQuickWindow window;
+        tray.attachWindow(&window);
+        tray.attachMacMenu(vm, nullptr);
+        tray.setIcon(QIcon(":/app/icons/vesper/vesper.png"));
+        auto* icon = tray.findChild<QSystemTrayIcon*>();
+        QVERIFY(icon && icon->icon().isMask());
+        QVERIFY(!icon->icon().pixmap(36, 36).isNull());
+        auto* menu = icon->contextMenu();
+        QVERIFY(menu);
+        QVERIFY(macTrayAction(menu, "显示 Vesper"));
+        QVERIFY(macTrayAction(menu, "退出 Vesper"));
+        QVERIFY(macTrayAction(menu, "设置…"));
+        QVERIFY(!macTrayAction(menu, "暂停"));
+        if (QT_VERSION >= QT_VERSION_CHECK(6, 7, 0) && QGuiApplication::platformName() == "cocoa") {
+            for (auto* item : menu->actions()) {
+                if (!item->isSeparator()) QVERIFY2(!item->icon().isNull(), qPrintable(item->text()));
+            }
+            QCOMPARE(macVisibleMenuItems(menu), QStringList({"显示 Vesper", "-", "本地播放", "链接播放",
+                                                           "-", "设置…", "退出 Vesper"}));
+        }
+        vm.setLanguageMode("en_US");
+        QVERIFY(macTrayAction(menu, "Show Vesper"));
+        QVERIFY(macTrayAction(menu, "Quit Vesper"));
+        auto* local = macTrayAction(menu, "Local Playback");
+        QVERIFY(local);
+        local->trigger();
+        QVERIFY(window.isVisible());
+        QCOMPARE(vm.currentView(), QString("local"));
+        auto* link = macTrayAction(menu, "Link Playback");
+        QVERIFY(link);
+        link->trigger();
+        QCOMPARE(vm.currentView(), QString("link"));
+        vm.openLocalPlaybackForVerification(QUrl::fromLocalFile(temporary.filePath("demo.mp4")));
+        QVERIFY(!macTrayAction(menu, "Settings…"));
+        local->trigger();
+        QCOMPARE(vm.currentView(), QString("player"));
+    }
     void macVideoMediaControls()
     {
         if (QGuiApplication::platformName() != "cocoa") QSKIP("Requires a native Cocoa video host");
@@ -409,6 +465,10 @@ private slots:
         MpvVideoItem player(window.contentItem());
         player.setSize(window.size());
         attachMacMediaControls(player, vm);
+        TrayController tray;
+        tray.attachWindow(&window);
+        tray.attachMacMenu(vm, &player);
+        auto* menu = tray.findChild<QSystemTrayIcon*>()->contextMenu();
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         for (const auto& url : {QUrl::fromLocalFile(video.fileName()), direct, proxied}) {
@@ -424,17 +484,25 @@ private slots:
                 QTRY_VERIFY(player.audioTracks()->trackAt(1) && player.audioTracks()->trackAt(1)->selected);
                 player.loadExternalSubtitle(QUrl::fromLocalFile(subtitle.fileName()));
                 QTRY_COMPARE(player.subtitleTracks()->count(), 1);
-                handleMacMediaCommand(player, vm, MacMediaCommand::Pause);
+                QVERIFY(macTrayAction(menu, "Local Playback Verification"));
+                QVERIFY(!macTrayAction(menu, vm.trText("local.title")));
+                auto* pause = macTrayAction(menu, vm.trText("action.pause"));
+                QVERIFY(pause);
+                pause->trigger();
                 QTRY_VERIFY(macNowPlayingSnapshot().value("paused").toBool());
+                QVERIFY(macTrayAction(menu, vm.trText("action.play")));
                 handleMacMediaCommand(player, vm, MacMediaCommand::Seek, 12);
                 QTRY_VERIFY(qAbs(macNowPlayingSnapshot().value("position").toDouble() - 12) < 0.5);
-                handleMacMediaCommand(player, vm, MacMediaCommand::SkipForward);
+                auto* forward = macTrayAction(menu, vm.trText("tray.forward"));
+                QVERIFY(forward);
+                forward->trigger();
                 QTRY_VERIFY(qAbs(player.position() - 27) < 0.5);
                 handleMacMediaCommand(player, vm, MacMediaCommand::SkipBackward);
                 QTRY_VERIFY(qAbs(player.position() - 12) < 0.5);
                 handleMacMediaCommand(player, vm, MacMediaCommand::Play);
                 QTRY_VERIFY(player.position() > 12.1);
                 player.setLiveStream(true);
+                QVERIFY(!macTrayAction(menu, vm.trText("tray.forward")));
                 QVERIFY(!macNowPlayingSnapshot().value("canSeek").toBool());
                 QVERIFY(!macNowPlayingSnapshot().value("skip").toBool());
                 player.setLiveStream(false);
@@ -442,10 +510,13 @@ private slots:
                 QVERIFY(vm.changePrivacyPin({}, "1234", "1234"));
                 QVERIFY(vm.unlockPrivacyMode("1234"));
                 QCOMPARE(macNowPlayingSnapshot().value("title").toString(), QString("Vesper"));
+                QVERIFY(!macTrayAction(menu, "Local Playback Verification"));
+                QVERIFY(macTrayAction(menu, "Vesper"));
                 vm.exitPrivacyMode();
             }
             player.setSource({});
             QVERIFY(macNowPlayingSnapshot().isEmpty());
+            QVERIFY(!macTrayAction(menu, vm.trText("action.pause")));
         }
     }
 
@@ -2289,6 +2360,8 @@ private slots:
         auto* musicPlayer = window->findChild<MpvVideoItem*>();
         QVERIFY(musicPlayer);
         attachMacMediaControls(*musicPlayer, vm);
+        tray.attachMacMenu(vm, musicPlayer);
+        auto* trayMenu = tray.findChild<QSystemTrayIcon*>()->contextMenu();
 #endif
         QVERIFY(QMetaObject::invokeMethod(play, "clicked"));
         QTRY_COMPARE(vm.currentView(), QString("player"));
@@ -2368,7 +2441,11 @@ private slots:
         QTRY_COMPARE(search, QString("C++ & 100%"));
         QTRY_COMPARE(library->page().value("section").toString(), QString("search"));
 #ifdef Q_OS_MACOS
-        handleMacMediaCommand(*player, vm, MacMediaCommand::Next);
+        auto* previousTrack = macTrayAction(trayMenu, vm.trText("action.previous"));
+        QVERIFY(previousTrack && !previousTrack->isEnabled());
+        auto* nextTrack = macTrayAction(trayMenu, vm.trText("action.next"));
+        QVERIFY(nextTrack && nextTrack->isEnabled());
+        nextTrack->trigger();
 #else
         vm.skipWebDavAudioTrack(1);
 #endif
@@ -2376,6 +2453,8 @@ private slots:
         QCOMPARE(vm.webDavAudioCurrentName(), QString("Midnight Train"));
 #ifdef Q_OS_MACOS
         QTRY_COMPARE(macNowPlayingSnapshot().value("title").toString(), QString("Midnight Train"));
+        QVERIFY(macTrayAction(trayMenu, "Midnight Train"));
+        QVERIFY(previousTrack->isEnabled() && !nextTrack->isEnabled());
         QVERIFY(macNowPlayingSnapshot().value("previous").toBool());
         QVERIFY(!macNowPlayingSnapshot().value("next").toBool());
 #endif

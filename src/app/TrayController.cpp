@@ -12,11 +12,15 @@ TrayController::TrayController(QObject* parent)
     , m_trayIcon(this)
 {
     m_menu = new QMenu();
-    m_restoreAction = m_menu->addAction(tr("Show %1").arg(QApplication::applicationDisplayName()));
-    m_quitAction = m_menu->addAction(QStringLiteral("Quit"));
-
-    connect(m_restoreAction, &QAction::triggered, this, &TrayController::restoreWindow);
-    connect(m_quitAction, &QAction::triggered, this, &TrayController::quitApplication);
+#ifdef Q_OS_MACOS
+    QIcon icon(QStringLiteral(":/app/icons/vesper/menu-bar.svg"));
+    if (!icon.pixmap(22, 22).isNull()) {
+        icon.setIsMask(true);
+        m_trayIcon.setIcon(icon);
+    }
+#else
+    m_menu->addAction(tr("Show %1").arg(QApplication::applicationDisplayName()), this, &TrayController::restoreWindow);
+    m_menu->addAction(QStringLiteral("Quit"), this, &TrayController::quitApplication);
     connect(&m_trayIcon, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
         if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) {
             restoreWindow();
@@ -24,6 +28,7 @@ TrayController::TrayController(QObject* parent)
     });
 
     m_trayIcon.setIcon(QApplication::style()->standardIcon(QStyle::SP_MediaPlay));
+#endif
     m_trayIcon.setToolTip(QApplication::applicationDisplayName());
     m_trayIcon.setContextMenu(m_menu);
     updateTrayVisibility();
@@ -46,6 +51,9 @@ bool TrayController::trayAvailable() const
 
 void TrayController::setIcon(const QIcon& icon)
 {
+#ifdef Q_OS_MACOS
+    if (m_trayIcon.icon().isMask()) return;
+#endif
     if (!icon.isNull()) {
         m_trayIcon.setIcon(icon);
     }
@@ -81,6 +89,11 @@ void TrayController::restoreWindow()
         return;
     }
 
+#ifdef Q_OS_MACOS
+    if (m_window->windowStates().testFlag(Qt::WindowMinimized)) {
+        m_window->setWindowStates(m_window->windowStates() & ~Qt::WindowMinimized);
+    }
+#endif
     m_window->show();
     m_window->raise();
     m_window->requestActivate();

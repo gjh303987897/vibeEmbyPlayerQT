@@ -29,10 +29,36 @@ Current behavior:
 
 - Show tray icon when minimize-to-tray is enabled and the platform supports a tray.
 - Hide main window via QML action or close event.
-- Restore main window from tray activation or tray menu.
+- Restore the main window from the tray menu. Windows and Linux also support direct tray activation.
 - Quit from tray menu.
 - If the platform does not report tray availability, window close is allowed to quit normally instead of hiding an unreachable window.
-- Window and tray surfaces use the [Vesper icon](../icon/vesper/vesper.png) in both themes. Startup applies the icon before QML loading and after the root native window exists so Windows receives a concrete taskbar `HICON`.
+- Windows, Linux and the macOS Dock use the [Vesper icon](../icon/vesper/vesper.png). Startup applies the icon before QML loading and after the root native window exists so Windows receives a concrete taskbar `HICON`.
+
+## macOS menu bar
+
+`TrayController` uses the [V and evening star](../icon/vesper/menu-bar.svg)
+as a template icon. AppKit supplies the tint for the current menu bar and
+selection. If Qt cannot load the SVG, startup supplies the application icon.
+
+`TrayControllerMac.mm` attaches the native menu after the QML window loads.
+Opening the menu keeps the window in the background. The first action hides
+the active window or brings a hidden, minimized or inactive window forward.
+Menu labels follow the application's language. Qt 6.7 and newer can load
+system symbols by name. The labels work without symbols on older Qt builds.
+
+- When idle on the services, local, link or settings page, the menu offers
+  local playback, link playback and settings. Navigation is checked again
+  on selection because those actions clear the current playback.
+- During playback the menu reads the title and available commands from
+  [macOS media controls](MacMediaControls.md). It offers play or pause,
+  queue navigation or 15-second skips as available. Privacy mode shows
+  only Vesper as the title. Media commands keep the window in the background.
+- Quit remains available in every state.
+
+Run `nix develop -c ./build-nix/app_viewmodel_state_test macTrayMenu macVideoMediaControls`
+in a macOS desktop session to check the template flag, native menu entries,
+translations, navigation guards and video controls. The Navidrome playback
+test covers track selection with the audio player minimized.
 
 ## Vesper identity
 
@@ -57,7 +83,6 @@ Current setting:
 ## Platform Notes
 
 - Windows tray behavior should be verified directly.
-- macOS may present the icon in the menu bar area and still has Dock behavior to validate.
 - Linux tray support varies by desktop environment and should be validated on at least one GNOME/KDE-style setup.
 
 ## Windows graphics startup diagnostics
