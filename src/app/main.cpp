@@ -35,13 +35,15 @@ void applyApplicationIcon(TrayController& trayController)
         return;
     }
 
-    QApplication::setWindowIcon(icon);
     trayController.setIcon(icon);
+#ifndef Q_OS_MACOS
+    QApplication::setWindowIcon(icon);
     for (auto* window : QGuiApplication::topLevelWindows()) {
         if (window) {
             window->setIcon(icon);
         }
     }
+#endif
 }
 }
 

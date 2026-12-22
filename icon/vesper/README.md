@@ -7,9 +7,15 @@ The amber V folds around the evening star on a midnight-blue tile.
 | [vesper.png](vesper.png) | Qt, Windows and Linux trays, Linux launchers | 1024 |
 | [menu-bar.svg](menu-bar.svg) | macOS menu bar template | 22 × 22 viewBox |
 | [app_icon.ico](app_icon.ico) | Windows executables, NSIS and WiX | 16, 24, 32, 48, 64, 128, 256 |
-| [app_icon.icns](app_icon.icns) | macOS bundle | 32, 64, 128, 256, 512, 1024 |
+| [app_icon.icns](app_icon.icns) | macOS Finder and Dock | 16, 32, 64, 128, 256, 512, 1024 |
 
-The original artwork was created with the built-in image generation tool with transparency enabled. The exports use Lanczos resampling and preserve the alpha channel.
+The original artwork was created with the built-in image generation tool with transparency enabled.
+
+Run `swift scripts/build-macos-icon.swift` from the repository root on macOS
+to rebuild the checked-in ICNS after changing the PNG. The script uses AppKit
+and `iconutil` to create standard and Retina representations. The 1024 px
+canvas has a 100 px transparent inset on each side, matching the measured
+Dock footprint of Terminal. Smaller representations use whole-pixel insets.
 
 <details>
 <summary>Generation prompt</summary>

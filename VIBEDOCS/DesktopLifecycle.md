@@ -32,7 +32,8 @@ Current behavior:
 - Restore the main window from the tray menu. Windows and Linux also support direct tray activation.
 - Quit from tray menu.
 - If the platform does not report tray availability, window close is allowed to quit normally instead of hiding an unreachable window.
-- Windows, Linux and the macOS Dock use the [Vesper icon](../icon/vesper/vesper.png). Startup applies the icon before QML loading and after the root native window exists so Windows receives a concrete taskbar `HICON`.
+- Windows and Linux use the [Vesper PNG](../icon/vesper/vesper.png). Startup applies the icon before QML loading and after the root native window exists so Windows receives a concrete taskbar `HICON`.
+- Finder and the macOS Dock use the [bundle icon](../icon/vesper/app_icon.icns) declared in `CFBundleIconFile`. The desktop app leaves this icon under AppKit control at startup. Setting the full-bleed PNG as the Qt application icon would remove the Dock margins.
 
 ## macOS menu bar
 
