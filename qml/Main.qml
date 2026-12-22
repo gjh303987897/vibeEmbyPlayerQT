@@ -7117,7 +7117,12 @@ ApplicationWindow {
         readonly property int activeLine: !visible || !timed ? -1
             : holdSoughtLine ? soughtLine : library.lyricIndex(position)
         readonly property bool animate: appViewModel.pageTransitionsEnabled
-        readonly property bool browsing: resumeFollow.running || lines.dragging || lines.flicking
+        property bool browsing: false
+        function followNow() {
+            lines.cancelFlick()
+            resumeFollow.stop()
+            browsing = false
+        }
         onPositionChanged: {
             if (soughtLine < 0) return
             if (holdSoughtLine) {
@@ -7130,10 +7135,10 @@ ApplicationWindow {
         }
         onVisibleChanged: {
             library.setLyricsVisible(visible)
-            if (!visible) resumeFollow.stop()
+            if (!visible) followNow()
         }
         onStatusChanged: {
-            if (status !== "timed") resumeFollow.stop()
+            if (status !== "timed" && browsing) followNow()
             soughtLine = -1
             soughtTime = -1
             soughtReached = false
@@ -7149,6 +7154,7 @@ ApplicationWindow {
         Timer {
             id: resumeFollow
             interval: 4500
+            onTriggered: sheet.browsing = false
         }
 
         ListView {
@@ -7159,25 +7165,31 @@ ApplicationWindow {
             model: sheet.visible ? sheet.library.lyrics : null
             boundsBehavior: Flickable.StopAtBounds
             keyNavigationEnabled: false
-            readonly property int followIndex: sheet.browsing || !sheet.timed ? -1 : Math.max(0, sheet.activeLine)
+            readonly property int followIndex: highlightRangeMode === ListView.ApplyRange ? Math.max(0, sheet.activeLine) : -1
             // ListView selects row zero on model reset, including when reopening
             // a song halfway through. Reapply the playback target after layout.
             function followPlayback() {
                 currentIndex = count > 0 ? followIndex : -1
             }
-            onFollowIndexChanged: followPlayback()
+            onFollowIndexChanged: Qt.callLater(followPlayback)
             onModelChanged: Qt.callLater(followPlayback)
             readonly property real focusY: Math.round(height * 0.26)
             preferredHighlightBegin: focusY
             preferredHighlightEnd: focusY + 1
-            highlightRangeMode: sheet.timed ? ListView.ApplyRange : ListView.NoHighlightRange
+            // ApplyRange can snap the viewport back on wheel release even with
+            // currentIndex cleared. Restore the range before selecting a line.
+            highlightRangeMode: sheet.timed && !sheet.browsing ? ListView.ApplyRange : ListView.NoHighlightRange
             highlightMoveVelocity: -1
             highlightMoveDuration: sheet.animate ? 440 : 0
             highlightResizeDuration: 0
             header: Item { width: 1; height: sheet.timed ? lines.focusY : 12 }
             footer: Item { width: 1; height: sheet.timed ? lines.height - lines.focusY : 12 }
-            onMovementStarted: if (sheet.timed) resumeFollow.restart()
-            onMovementEnded: if (resumeFollow.running) resumeFollow.restart()
+            onMovementStarted: {
+                if (!sheet.timed) return
+                resumeFollow.stop()
+                sheet.browsing = true
+            }
+            onMovementEnded: if (sheet.browsing) resumeFollow.restart()
             delegate: Button {
                 id: lyric
                 required property int index
@@ -7200,7 +7212,7 @@ ApplicationWindow {
                 opacity: sheet.timed && !sheet.browsing ? edgeFade : 1
                 onClicked: {
                     if (!interactive) return
-                    resumeFollow.stop()
+                    sheet.followNow()
                     var target = sheet.library.lyricTime(index)
                     sheet.soughtLine = index
                     sheet.soughtTime = target
@@ -7239,15 +7251,13 @@ ApplicationWindow {
             }
         }
         ModernButton {
+            objectName: "audioLyricsFollow"
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 6
             text: t("music.follow")
             visible: sheet.browsing && sheet.timed
-            onClicked: {
-                lines.cancelFlick()
-                resumeFollow.stop()
-            }
+            onClicked: sheet.followNow()
         }
         Column {
             anchors.centerIn: parent

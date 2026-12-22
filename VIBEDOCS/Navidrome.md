@@ -45,6 +45,7 @@
 在 Navidrome 播放页右上角点按对话气泡图标，歌词与播放队列共用封面右侧的空间。再点一次可收起。切换面板、浏览资料库和返回播放器都沿用原来的播放流。
 
 - 有时间轴时，当前句随进度高亮。点击歌词会跳到该句，暂停时点击仍保持暂停。手动滚动可以预览，停止滚动约 4.5 秒后恢复跟随，也可以点“回到当前歌词”。
+- 手动浏览时，`AudioLyrics` 暂停 [ListView 的高亮范围定位](https://doc.qt.io/qt-6/qml-qtquick-listview.html#highlightRangeMode-prop)，保留按播放时间计算的当前句。滚轮、拖动和惯性滚动结束后才开始计时。恢复时先启用 `ApplyRange`，再在下一轮事件循环定位到最新的当前句，避免松手时回弹。
 - 只有普通文本时可以手动滚动，不提供跳转。没有歌词时显示空状态，请求失败时可以重试。歌词由当前 Navidrome 服务提供，客户端不会把歌名发给其他服务。
 - `NavidromeViewModel` 按需加载，最多保留当前曲目的结果。切歌、停止播放和退出服务会使旧请求失效。歌词与资料库浏览使用独立请求序号，返回上一页不影响同步。歌词响应上限为 2 MiB，解析在工作线程完成。
 - `src/services/navidrome/NavidromeLyrics` 独立于界面和播放器。传入 OpenSubsonic 响应体中的 `subsonic-response` 对象，优先选取第一份带有效时间的主歌词，否则回退到纯文本。每份最多 4096 行，单行最多 2048 个 UTF-16 码元。按 `start - offset` 计算毫秒位置，同一时间的双语行合并显示。缺失或倒序的时间不用于定位。
@@ -54,7 +55,7 @@
 
 `AppViewModelStateTest::navidromeLibraryAndPlayback` 使用独立数据库、本地 HTTP 服务和静音 WAV，覆盖鉴权参数、反向代理路径、卡片保存、列表和详情、封面回退、播放、切歌、收藏、特殊字符搜索、艺术家分页以及错误密码。测试不需要真实账号。
 
-`navidromeLyricsTiming` 检查正负偏移、同一时间的多行歌词、中文逐词区间、异常时间、纯文本与空响应。上面的播放测试同时覆盖按需请求、随进度更新、暂停跳转、重新展开、快速切换分区及缩小后切歌取色。设置 `VESPER_MUSIC_QA` 为已存在的目录时，还会保存界面截图，模拟歌词滚动与恢复跟随，并检查迷你播放器的暂停和拖动操作。
+`navidromeLyricsTiming` 检查正负偏移、同一时间的多行歌词、中文逐词区间、异常时间、纯文本与空响应。上面的播放测试同时覆盖按需请求、随进度更新、暂停跳转、重新展开、快速切换分区及缩小后切歌取色。测试向歌词列表发送双向滚轮事件，在滚动停止后检查位置，并验证手动返回、定时跟随和浏览中点击歌词。
 
 - [Navidrome 官方兼容性说明](https://www.navidrome.org/docs/developers/subsonic-api/)
 - [OpenSubsonic 鉴权与协议](https://opensubsonic.github.io/docs/api-reference/)

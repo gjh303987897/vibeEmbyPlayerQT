@@ -41,6 +41,7 @@ static QAction* macTrayAction(QMenu* menu, const QString& text)
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QWheelEvent>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QSqlDatabase>
@@ -2409,6 +2410,46 @@ private slots:
         QTRY_VERIFY(player->paused());
         player->seekAbsolute(1.5);
         QTRY_COMPARE(lines->property("currentIndex").toInt(), 1);
+        auto* follow = window->findChild<QQuickItem*>("audioLyricsFollow");
+        QVERIFY(follow);
+        const auto aligned = [lines] {
+            auto* row = lines->property("currentItem").value<QQuickItem*>();
+            return row && std::abs(row->mapToItem(lines, QPointF{}).y() - lines->property("focusY").toReal()) < 2;
+        };
+        QTRY_VERIFY(aligned());
+        const auto scrollY = [lines] { return lines->property("contentY").toReal(); };
+        // Give each event a distinct timestamp, as a real mouse would.
+        quint64 timestamp = 1000;
+        const auto wheel = [&](int delta) {
+            const auto pos = lines->mapToScene(lines->boundingRect().center());
+            QWheelEvent event(pos, window->mapToGlobal(pos.toPoint()), {}, QPoint(0, delta),
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            event.setTimestamp(timestamp += 400);
+            QCoreApplication::sendEvent(window, &event);
+            QVERIFY(event.isAccepted());
+            QTRY_VERIFY(follow->isVisible());
+            QTRY_VERIFY(!lines->property("moving").toBool());
+            QCOMPARE(lines->property("currentIndex").toInt(), -1);
+        };
+        // A transient offset during the flick is insufficient: ApplyRange used
+        // to snap back at the end of every wheel step, in both directions.
+        const auto initialY = scrollY();
+        wheel(-240);
+        const auto downY = scrollY();
+        QVERIFY(downY > initialY);
+        wheel(120);
+        QVERIFY(scrollY() < downY);
+        QVERIFY(QMetaObject::invokeMethod(follow, "clicked"));
+        QTRY_COMPARE(lines->property("currentIndex").toInt(), 1);
+        QTRY_VERIFY(aligned());
+        vm.setPageTransitionsEnabled(true);
+        wheel(-240);
+        QVERIFY(scrollY() > initialY);
+        QTRY_COMPARE_WITH_TIMEOUT(lines->property("currentIndex").toInt(), 1, 7000);
+        QTRY_VERIFY(aligned());
+        QVERIFY(player->paused());
+        vm.setPageTransitionsEnabled(false);
+        wheel(-120);
         QQmlExpression lineReady(qmlContext(lines), lines, "itemAtIndex(3) !== null");
         QTRY_VERIFY(lineReady.evaluate().toBool());
         QQmlExpression clickLine(qmlContext(lines), lines, "itemAtIndex(3).clicked()");
