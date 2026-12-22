@@ -4,6 +4,10 @@
 #include "utils/AppLogger.h"
 #include "utils/ErrorPresentation.h"
 #include "viewmodels/AppViewModel.h"
+#ifdef Q_OS_MACOS
+#include "app/MacMediaControls.h"
+#include "player/MpvVideoItem.h"
+#endif
 
 #include <QApplication>
 #include <QGuiApplication>
@@ -81,6 +85,13 @@ int main(int argc, char* argv[])
     }, Qt::QueuedConnection);
 
     engine.loadFromModule(QStringLiteral("VibePlayer"), QStringLiteral("Main"));
+#ifdef Q_OS_MACOS
+    if (auto* root = engine.rootObjects().value(0)) {
+        if (auto* player = root->findChild<MpvVideoItem*>()) {
+            attachMacMediaControls(*player, appViewModel);
+        }
+    }
+#endif
     applyApplicationIcon(trayController);
     QTimer::singleShot(0, &app, [&trayController]() {
         applyApplicationIcon(trayController);

@@ -7,6 +7,7 @@ project(Vesper
 )
 if(APPLE)
     enable_language(OBJCXX)
+    set(CMAKE_OBJCXX_STANDARD 23)
 endif()
 
 include(cmake/SemVer.cmake)
@@ -414,11 +415,14 @@ if(WIN32)
 endif()
 
 if(APPLE)
+    set_source_files_properties(src/app/MacMediaControls.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(icon/vesper/app_icon.icns PROPERTIES
         MACOSX_PACKAGE_LOCATION Resources
     )
     target_sources(vibePlayerQT PRIVATE
         icon/vesper/app_icon.icns
+        src/app/MacMediaControls.h
+        src/app/MacMediaControls.mm
         src/app/WindowAppearanceControllerMac.h
         src/app/WindowAppearanceControllerMac.mm
     )
@@ -468,7 +472,7 @@ target_link_libraries(vibePlayerQT PRIVATE
 if(WIN32)
     target_link_libraries(vibePlayerQT PRIVATE dwmapi Advapi32)
 elseif(APPLE)
-    target_link_libraries(vibePlayerQT PRIVATE "-framework AppKit")
+    target_link_libraries(vibePlayerQT PRIVATE "-framework AppKit" "-framework MediaPlayer")
 endif()
 
 if(WIN32)
@@ -636,9 +640,11 @@ if(BUILD_TESTING)
         target_link_libraries(app_viewmodel_state_test PRIVATE dwmapi)
     elseif(APPLE)
         target_sources(app_viewmodel_state_test PRIVATE
+            src/app/MacMediaControls.mm
+            tests/MacMediaControlsProbe.mm
             src/app/WindowAppearanceControllerMac.h
             src/app/WindowAppearanceControllerMac.mm)
-        target_link_libraries(app_viewmodel_state_test PRIVATE "-framework AppKit")
+        target_link_libraries(app_viewmodel_state_test PRIVATE "-framework AppKit" "-framework MediaPlayer")
     endif()
     add_test(NAME app_viewmodel_state COMMAND app_viewmodel_state_test -o "${CMAKE_CURRENT_BINARY_DIR}/app-viewmodel-state-results.txt,txt")
     # The full suite includes delayed PlaybackInfo cases and software-rendered UI tests.

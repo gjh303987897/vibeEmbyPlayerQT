@@ -26,6 +26,7 @@ aqtinstall.log
 *.sqlite3-*
 resources/
 tests/*
+!tests/MacMediaControlsProbe.mm
 !tests/CliTest.cpp
 !tests/CliIntegrationTest.cpp
 !tests/FileDialogControllerTest.cpp

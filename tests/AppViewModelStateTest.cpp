@@ -3,7 +3,9 @@
 #include "app/ThemeSnapshotController.h"
 #include "app/WindowAppearanceController.h"
 #ifdef Q_OS_MACOS
+#include "app/MacMediaControls.h"
 #include "app/WindowAppearanceControllerMac.h"
+QVariantMap macNowPlayingSnapshot();
 #endif
 #include "player/MpvVideoItem.h"
 #ifdef Q_OS_WIN
@@ -364,6 +366,89 @@ private slots:
     }
     void cleanupTestCase() { QSettings::setDefaultFormat(m_originalFormat); }
 #ifdef Q_OS_MACOS
+    void macVideoMediaControls()
+    {
+        if (QGuiApplication::platformName() != "cocoa") QSKIP("Requires a native Cocoa video host");
+        const auto ffmpeg = QStandardPaths::findExecutable("ffmpeg");
+        if (ffmpeg.isEmpty()) QSKIP("Requires FFmpeg for the video fixture");
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        QFile video(temporary.filePath("test.mp4"));
+        QCOMPARE(QProcess::execute(ffmpeg, {"-v", "error", "-f", "lavfi", "-i", "color=size=320x180:rate=10:d=30",
+            "-f", "lavfi", "-i", "anullsrc=d=30", "-map", "0:v", "-map", "1:a", "-map", "1:a",
+            "-c:v", "mpeg4", "-c:a", "aac", "-movflags", "+faststart", video.fileName()}), 0);
+        QVERIFY(video.open(QIODevice::ReadOnly));
+        const auto body = video.readAll();
+        QFile subtitle(temporary.filePath("external.srt"));
+        QVERIFY(subtitle.open(QIODevice::WriteOnly));
+        subtitle.write("1\n00:00:00,000 --> 00:00:28,000\nVesper\n");
+        subtitle.close();
+        QTcpServer origin;
+        QVERIFY(origin.listen(QHostAddress::LocalHost));
+        connect(&origin, &QTcpServer::newConnection, &origin, [&] {
+            auto* socket = origin.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+                if (!socket->peek(65536).contains("\r\n\r\n")) return;
+                socket->readAll();
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nConnection: close\r\nContent-Length: "
+                              + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+                socket->disconnectFromHost();
+            });
+        });
+        const QUrl direct(QString("http://127.0.0.1:%1/test.mp4").arg(origin.serverPort()));
+        WebDavPlaybackProxy proxy;
+        ServerConfig server;
+        server.serviceType = ServiceType::WebDAV;
+        server.baseUrl = direct.adjusted(QUrl::RemoveFilename).toString();
+        const auto proxied = proxy.streamUrlFor(server, {}, direct);
+        QVERIFY(!proxied.isEmpty() && proxied != direct);
+        AppViewModel vm(nullptr, temporary.filePath("session.db"));
+        vm.setAutomaticUpdateCheck(false);
+        QQuickWindow window;
+        window.resize(320, 180);
+        MpvVideoItem player(window.contentItem());
+        player.setSize(window.size());
+        attachMacMediaControls(player, vm);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        for (const auto& url : {QUrl::fromLocalFile(video.fileName()), direct, proxied}) {
+            vm.openLocalPlaybackForVerification(url);
+            player.setSource(url);
+            QTRY_VERIFY(player.position() > 0.1);
+            QTRY_VERIFY(macNowPlayingSnapshot().value("video").toBool());
+            QVERIFY(macNowPlayingSnapshot().value("skip").toBool());
+            QVERIFY(!macNowPlayingSnapshot().value("asset").toBool());
+            if (url.isLocalFile()) {
+                QTRY_COMPARE(player.audioTracks()->count(), 2);
+                player.selectAudioTrack(1);
+                QTRY_VERIFY(player.audioTracks()->trackAt(1) && player.audioTracks()->trackAt(1)->selected);
+                player.loadExternalSubtitle(QUrl::fromLocalFile(subtitle.fileName()));
+                QTRY_COMPARE(player.subtitleTracks()->count(), 1);
+                handleMacMediaCommand(player, vm, MacMediaCommand::Pause);
+                QTRY_VERIFY(macNowPlayingSnapshot().value("paused").toBool());
+                handleMacMediaCommand(player, vm, MacMediaCommand::Seek, 12);
+                QTRY_VERIFY(qAbs(macNowPlayingSnapshot().value("position").toDouble() - 12) < 0.5);
+                handleMacMediaCommand(player, vm, MacMediaCommand::SkipForward);
+                QTRY_VERIFY(qAbs(player.position() - 27) < 0.5);
+                handleMacMediaCommand(player, vm, MacMediaCommand::SkipBackward);
+                QTRY_VERIFY(qAbs(player.position() - 12) < 0.5);
+                handleMacMediaCommand(player, vm, MacMediaCommand::Play);
+                QTRY_VERIFY(player.position() > 12.1);
+                player.setLiveStream(true);
+                QVERIFY(!macNowPlayingSnapshot().value("canSeek").toBool());
+                QVERIFY(!macNowPlayingSnapshot().value("skip").toBool());
+                player.setLiveStream(false);
+                QVERIFY(macNowPlayingSnapshot().value("canSeek").toBool());
+                QVERIFY(vm.changePrivacyPin({}, "1234", "1234"));
+                QVERIFY(vm.unlockPrivacyMode("1234"));
+                QCOMPARE(macNowPlayingSnapshot().value("title").toString(), QString("Vesper"));
+                vm.exitPrivacyMode();
+            }
+            player.setSource({});
+            QVERIFY(macNowPlayingSnapshot().isEmpty());
+        }
+    }
+
     void macUnifiedTitleBar()
     {
         QTemporaryDir temporary;
@@ -2200,6 +2285,11 @@ private slots:
         vm.setPageTransitionsEnabled(false);
         auto* play = window->findChild<QQuickItem*>("navidromeHeroPlay");
         QVERIFY(play && play->isVisible());
+#ifdef Q_OS_MACOS
+        auto* musicPlayer = window->findChild<MpvVideoItem*>();
+        QVERIFY(musicPlayer);
+        attachMacMediaControls(*musicPlayer, vm);
+#endif
         QVERIFY(QMetaObject::invokeMethod(play, "clicked"));
         QTRY_COMPARE(vm.currentView(), QString("player"));
         QCOMPARE(vm.webDavAudioQueueCount(), 2);
@@ -2214,6 +2304,12 @@ private slots:
         QVERIFY(art);
         QTRY_VERIFY(art->isVisible());
         QCOMPARE(art->property("imageUrl").toString(), library->artwork("al-1"));
+#ifdef Q_OS_MACOS
+        QTRY_COMPARE(macNowPlayingSnapshot().value("title").toString(), QString("After Hours"));
+        QTRY_VERIFY(macNowPlayingSnapshot().value("cover").toBool());
+        QVERIFY(macNowPlayingSnapshot().value("next").toBool());
+        QVERIFY(!macNowPlayingSnapshot().value("previous").toBool());
+#endif
         auto* backdrop = window->findChild<QQuickItem*>("audioBackdrop");
         auto* toggle = window->findChild<QQuickItem*>("audioQueueToggle");
         auto* panel = window->findChild<QQuickItem*>("audioQueuePanel");
@@ -2271,9 +2367,18 @@ private slots:
         library->search("C++ & 100%");
         QTRY_COMPARE(search, QString("C++ & 100%"));
         QTRY_COMPARE(library->page().value("section").toString(), QString("search"));
+#ifdef Q_OS_MACOS
+        handleMacMediaCommand(*player, vm, MacMediaCommand::Next);
+#else
         vm.skipWebDavAudioTrack(1);
+#endif
         QTRY_VERIFY(streams.contains("s2"));
         QCOMPARE(vm.webDavAudioCurrentName(), QString("Midnight Train"));
+#ifdef Q_OS_MACOS
+        QTRY_COMPARE(macNowPlayingSnapshot().value("title").toString(), QString("Midnight Train"));
+        QVERIFY(macNowPlayingSnapshot().value("previous").toBool());
+        QVERIFY(!macNowPlayingSnapshot().value("next").toBool());
+#endif
         QTRY_VERIFY(miniTone().blue() > miniTone().red() + 15);
         QVERIFY(validAuth);
         const auto nextStream = vm.currentPlaybackUrl();
@@ -2286,8 +2391,15 @@ private slots:
         QCOMPARE(lyricsRequests, QStringList({"s1","s2"}));
         QTRY_COMPARE(lines->property("currentIndex").toInt(), -1);
         QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+#ifdef Q_OS_MACOS
+        handleMacMediaCommand(*player, vm, MacMediaCommand::Previous);
+        QTRY_COMPARE(macNowPlayingSnapshot().value("title").toString(), QString("After Hours"));
+#endif
         vm.closePlayerToDetails();
         QVERIFY(library->lyrics().isEmpty());
+#ifdef Q_OS_MACOS
+        QTRY_VERIFY(macNowPlayingSnapshot().isEmpty());
+#endif
         QCOMPARE(vm.currentView(), QString("navidrome"));
         vm.backToHome();
         QTRY_COMPARE(library->page().value("section").toString(), QString("album"));
@@ -2361,10 +2473,13 @@ private slots:
         vm.editServiceCard(0);
         vm.loginSelectedService("fake-password");
         QTRY_VERIFY(vm.currentView() == "webdav" && !vm.loading());
-        vm.setWebDavDisplayMode("audio");
-        QTRY_COMPARE(vm.currentView(), QString("player"));
         auto* player = window->findChild<MpvVideoItem*>();
         QVERIFY(player);
+#ifdef Q_OS_MACOS
+        attachMacMediaControls(*player, vm);
+#endif
+        vm.setWebDavDisplayMode("audio");
+        QTRY_COMPARE(vm.currentView(), QString("player"));
         auto* lyricsToggle = window->findChild<QQuickItem*>("audioLyricsToggle");
         QVERIFY(lyricsToggle && !lyricsToggle->isVisible());
         QTRY_COMPARE(player->audioTitle(), QString("Song"));
@@ -2393,6 +2508,23 @@ private slots:
         QTRY_VERIFY(showsRedCover("audioCoverImage"));
         vm.minimizeWebDavAudioPlayer();
         QTRY_VERIFY(showsRedCover("miniPlayerCoverImage"));
+#ifdef Q_OS_MACOS
+        QTRY_VERIFY(macNowPlayingSnapshot().value("cover").toBool());
+        const auto metadata = macNowPlayingSnapshot();
+        QCOMPARE(metadata.value("title").toString(), QString("Song"));
+        QCOMPARE(metadata.value("artist").toString(), QString("Artist"));
+        QCOMPARE(metadata.value("album").toString(), QString("Album"));
+        QVERIFY(metadata.value("duration").toDouble() > 29);
+        QVERIFY(metadata.value("canSeek").toBool());
+        QVERIFY(!metadata.value("asset").toBool());
+        handleMacMediaCommand(*player, vm, MacMediaCommand::Toggle);
+        QTRY_VERIFY(macNowPlayingSnapshot().value("paused").toBool());
+        QCOMPARE(macNowPlayingSnapshot().value("rate").toDouble(), 0.0);
+        handleMacMediaCommand(*player, vm, MacMediaCommand::Seek, 8);
+        QTRY_VERIFY(qAbs(macNowPlayingSnapshot().value("position").toDouble() - 8) < 0.5);
+        handleMacMediaCommand(*player, vm, MacMediaCommand::Play);
+        QTRY_COMPARE(macNowPlayingSnapshot().value("rate").toDouble(), 1.0);
+#endif
         vm.restoreWebDavAudioPlayer();
         QTRY_VERIFY(showsRedCover("audioCoverImage"));
         QCOMPARE(player->audioCoverUrl(), cover);

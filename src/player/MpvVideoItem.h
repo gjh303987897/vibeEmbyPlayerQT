@@ -152,6 +152,7 @@ signals:
     void tracksChanged();
     void nativeWindowUpdated();
     void playbackRestarted();
+    void playbackStopped();
     void playbackEnded(double positionSeconds, bool reachedEnd, bool failed);
     void playbackNetworkBytes(qint64 bytesReceived);
 

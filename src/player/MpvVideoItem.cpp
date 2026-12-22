@@ -547,6 +547,7 @@ void MpvVideoItem::togglePause()
 
 void MpvVideoItem::stop()
 {
+    emit playbackStopped();
     m_pendingPlay = false;
     m_pictureInPictureWindow.clear();
     hideNativeWindow();

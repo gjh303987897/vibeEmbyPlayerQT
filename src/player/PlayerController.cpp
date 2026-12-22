@@ -23,6 +23,13 @@
 #include <optional>
 #include <vector>
 
+#ifdef Q_OS_MACOS
+#include <QEventLoop>
+#include <QThread>
+#include <chrono>
+#include <future>
+#endif
+
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -48,6 +55,7 @@ constexpr uint64_t propertyDemuxerCacheDuration = 11;
 constexpr uint64_t propertyMetadata = 12;
 constexpr uint64_t propertyDemuxerCacheTime = 13;
 constexpr uint64_t externalSubtitleCommandReply = 1001;
+constexpr uint64_t liveOptionReply = 1002;
 constexpr auto staleBufferingRateMs = 3000;
 
 QString safeMpvLogText(const QString& text)
@@ -614,7 +622,12 @@ void PlayerController::setLiveStream(bool enabled)
     for (const auto& [name, value] : std::initializer_list<std::pair<const char*, const char*>> {
              {"video-sync", enabled ? "audio" : "display-resample"},
              {"interpolation", enabled ? "no" : "yes"}}) {
+#ifdef Q_OS_MACOS
+        const char* option = value;
+        const auto result = mpv_set_property_async(m_mpv, liveOptionReply, name, MPV_FORMAT_STRING, &option);
+#else
         const auto result = mpv_set_property_string(m_mpv, name, value);
+#endif
         if (result < 0) AppLogger::warning(QStringLiteral("player"),
             QStringLiteral("Unable to set live playback option %1: %2")
                 .arg(QString::fromLatin1(name), QString::fromUtf8(mpv_error_string(result))));
@@ -820,6 +833,9 @@ void PlayerController::playUrl(const QString& url,
     m_position = 0.0;
     m_duration = 0.0;
     m_loading = true;
+#ifdef Q_OS_MACOS
+    m_waitingForVideoOutput = !m_headless;
+#endif
     m_buffering = false;
     m_bufferingWithoutInput.invalidate();
     m_seeking = false;
@@ -875,6 +891,7 @@ void PlayerController::playUrl(const QString& url,
         if (!requested) requestError = QString::fromUtf8(mpv_error_string(status));
     }
     if (!requested) {
+        m_waitingForVideoOutput = false;
         m_networkStatsActive = false;
         m_loading = false;
         emit playbackStateChanged();
@@ -884,7 +901,7 @@ void PlayerController::playUrl(const QString& url,
         // loadfile replaces the playlist synchronously, while file events arrive later.
         // An old END_FILE must not fail the new IPTV route during a manual switch.
         int64_t requestedEntry = -1;
-        m_requestedPlaylistEntryId = mpv_get_property(m_mpv, "playlist/0/id", MPV_FORMAT_INT64, &requestedEntry) >= 0
+        m_requestedPlaylistEntryId = m_liveStream && mpv_get_property(m_mpv, "playlist/0/id", MPV_FORMAT_INT64, &requestedEntry) >= 0
             ? requestedEntry : -1;
         m_networkStatsActive = true;
         m_networkSampleElapsed.restart();
@@ -926,7 +943,15 @@ void PlayerController::stop()
     }
     const char* args[] = { "stop", nullptr };
     m_stopRequested = true;
-    command(args);
+#ifdef Q_OS_MACOS
+    if (!m_headless) {
+        const auto status = mpv_command_async(m_mpv, 0, args);
+        if (status < 0) emit errorOccurred(QString::fromUtf8(mpv_error_string(status)));
+    } else
+#endif
+    {
+        command(args);
+    }
     m_networkStatsActive = false;
     m_activePlaylistEntryId = -1;
     m_requestedPlaylistEntryId = -1;
@@ -943,14 +968,25 @@ void PlayerController::shutdown()
     m_activePlaylistEntryId = -1;
     m_requestedPlaylistEntryId = -1;
     auto* handle = std::exchange(m_mpv, nullptr);
+#ifdef Q_OS_MACOS
+    if (!m_headless && QCoreApplication::instance() && QThread::currentThread() == QCoreApplication::instance()->thread()) {
+        auto teardown = std::async(std::launch::async, mpv_terminate_destroy, handle);
+        while (teardown.wait_for(std::chrono::milliseconds(5)) != std::future_status::ready) {
+            QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+        }
+        teardown.get();
+    } else {
+        mpv_terminate_destroy(handle);
+    }
+#elif defined(Q_OS_WIN)
     mpv_command_string(handle, "stop");
-#ifdef Q_OS_WIN
     // The Windows audio backend can call CoUninitialize on the thread that
     // destroys the handle. Isolate it from Qt's UI apartment and join before
     // the caller releases the native video host.
     std::thread teardown(mpv_terminate_destroy, handle);
     teardown.join();
 #else
+    mpv_command_string(handle, "stop");
     mpv_terminate_destroy(handle);
 #endif
     m_stopRequested = false;
@@ -1124,6 +1160,9 @@ void PlayerController::processEvents()
             if (property) {
                 handlePropertyChange(property->name, property->format, property->data);
             }
+        } else if (event->event_id == MPV_EVENT_SET_PROPERTY_REPLY && event->reply_userdata == liveOptionReply) {
+            if (event->error < 0) AppLogger::warning(QStringLiteral("player"),
+                QStringLiteral("Unable to apply live playback mode: %1").arg(QString::fromUtf8(mpv_error_string(event->error))));
         } else if (event->event_id == MPV_EVENT_COMMAND_REPLY && m_audioCoverRequest != 0 &&
                    event->reply_userdata == m_audioCoverRequest) {
             m_audioCoverRequest = 0;
@@ -1202,6 +1241,7 @@ void PlayerController::processEvents()
             }
             if (!replacementInProgress) {
                 m_networkStatsActive = false;
+                m_waitingForVideoOutput = false;
                 m_activePlaylistEntryId = -1;
                 resetVideoOutputSelection();
             }
@@ -1230,8 +1270,11 @@ void PlayerController::processEvents()
             if (event->event_id == MPV_EVENT_FILE_LOADED) {
                 m_preferredSubtitleFileLoaded = true;
             }
+            if (event->event_id == MPV_EVENT_PLAYBACK_RESTART) {
+                m_waitingForVideoOutput = false;
+            }
             updateTracks();
-            if (event->event_id == MPV_EVENT_FILE_LOADED) {
+            if (event->event_id == MPV_EVENT_FILE_LOADED && !m_waitingForVideoOutput) {
                 updateAudioMetadata();
             }
             if (event->event_id == MPV_EVENT_VIDEO_RECONFIG ||
@@ -1256,7 +1299,7 @@ void PlayerController::processEvents()
 
 void PlayerController::samplePlaybackMetrics()
 {
-    if (!m_mpv || !m_networkStatsActive) {
+    if (!m_mpv || !m_networkStatsActive || m_waitingForVideoOutput) {
         return;
     }
     if (!m_networkSampleElapsed.isValid()) {
@@ -1558,7 +1601,7 @@ void PlayerController::handlePropertyChange(const char* name, int format, void* 
 
 void PlayerController::updateTracks()
 {
-    if (!m_mpv) {
+    if (!m_mpv || m_waitingForVideoOutput) {
         return;
     }
 
@@ -1991,6 +2034,7 @@ void PlayerController::updatePlaybackMetrics(double frameRate, qint64 networkSpe
 
 void PlayerController::resetPlaybackState()
 {
+    m_waitingForVideoOutput = false;
     resetVideoOutputSelection();
     const auto stateChanged = !m_paused || m_loading || m_buffering || m_seeking || m_position != 0.0 || m_duration != 0.0 || m_bufferingProgress != 0;
     m_paused = true;

@@ -45,6 +45,7 @@
 - `DesktopLifecycle.md`：桌面端窗口生命周期、系统托盘和最小化到托盘行为。
 - `SettingsAppearance.md`：设置页、i18n、明暗主题和服务卡片拖拽排序设计。
 - `PlayerRuntime.md`：libmpv runtime、Window Embedding、QML 播放页和播放 URL 流程。
+- [MacMediaControls.md](MacMediaControls.md) 记录 macOS 系统播放卡片、媒体键、音频封面和原生播放测试。
 - `LocalPlayback.md`：轻量本地目录浏览、后台枚举、路径边界与播放来源隔离。
 - `LinkPlayback.md`：HTTP/HTTPS 直接媒体与 HLS 链接校验、按日期保存的播放历史、单条删除、流量统计及安全边界。
 - `GlobalPlaybackHistory.md`：六类播放来源的统一历史、SQLite 数据模型、进度更新、隐私隔离与重播路由。

@@ -76,6 +76,13 @@ the FFmpeg embedded in that libmpv build).
 
 ## Window Embedding
 
+On macOS, libmpv's native video output can synchronously wait for the main
+thread during creation, reconfiguration and destruction. The controller defers
+track queries and metrics until playback restarts, sends live mode changes and
+video stop requests asynchronously, and services pending window events while
+a worker destroys the handle. The native host stays alive until teardown finishes.
+See [MacMediaControls.md](MacMediaControls.md) for the desktop Now Playing session.
+
 The Windows host is validated with `IsWindow` and reparented with `SetParent` when
 the Qt Quick window changes. A reparenting failure tears down the host and reports
 an error. On other platforms, native-window destruction clears its ID and stops

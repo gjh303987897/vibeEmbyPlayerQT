@@ -214,6 +214,7 @@ private:
     bool m_headlessAudioOutput { false };
     bool m_paused { false };
     bool m_loading { false };
+    bool m_waitingForVideoOutput { false };
     bool m_buffering { false };
     bool m_seeking { false };
     int m_bufferingProgress { 0 };
