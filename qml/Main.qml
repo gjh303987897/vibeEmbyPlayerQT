@@ -7111,6 +7111,7 @@ ApplicationWindow {
         // packet-rounding window until playback crosses it or seeks elsewhere.
         property int soughtLine: -1
         property real soughtTime: -1
+        property bool soughtReached: false
         readonly property bool holdSoughtLine: soughtLine >= 0 && soughtTime >= 0
             && position >= soughtTime - 0.3 && position < soughtTime
         readonly property int activeLine: !visible || !timed ? -1
@@ -7118,9 +7119,13 @@ ApplicationWindow {
         readonly property bool animate: appViewModel.pageTransitionsEnabled
         readonly property bool browsing: resumeFollow.running || lines.dragging || lines.flicking
         onPositionChanged: {
-            if (soughtLine >= 0 && !holdSoughtLine && Math.abs(position - soughtTime) > 0.001) {
+            if (soughtLine < 0) return
+            if (holdSoughtLine) {
+                soughtReached = true
+            } else if (position >= soughtTime + 0.05 || (soughtReached && position < soughtTime - 0.3)) {
                 soughtLine = -1
                 soughtTime = -1
+                soughtReached = false
             }
         }
         onVisibleChanged: {
@@ -7131,12 +7136,14 @@ ApplicationWindow {
             if (status !== "timed") resumeFollow.stop()
             soughtLine = -1
             soughtTime = -1
+            soughtReached = false
         }
         Connections {
             target: sheet.library
             function onLyricsChanged() {
                 sheet.soughtLine = -1
                 sheet.soughtTime = -1
+                sheet.soughtReached = false
             }
         }
         Timer {
@@ -7197,6 +7204,7 @@ ApplicationWindow {
                     var target = sheet.library.lyricTime(index)
                     sheet.soughtLine = index
                     sheet.soughtTime = target
+                    sheet.soughtReached = false
                     sheet.seekRequested(target)
                 }
                 background: Rectangle {
@@ -12849,9 +12857,9 @@ ApplicationWindow {
         }
 
         function beginProgressSeek(position) {
+            progressSeekPosition = Math.max(0, Math.min(mpvVideo.duration, position))
             progressSeekActive = true
             progressSeekDragging = true
-            progressSeekPosition = Math.max(0, Math.min(mpvVideo.duration, position))
             revealControls()
         }
 

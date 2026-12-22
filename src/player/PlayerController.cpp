@@ -489,7 +489,6 @@ bool PlayerController::initializeInternal(qintptr windowId, bool headless, bool 
     }
     if (m_headless) {
         mpv_set_option_string(m_mpv, "vo", "null");
-        mpv_set_option_string(m_mpv, "hr-seek", "yes");
 #ifdef Q_OS_MACOS
         // macOS runners provide CoreAudio; forcing ao=null there alters paused seek
         // rounding in Homebrew libmpv, whereas audio-fallback-to-null still protects
