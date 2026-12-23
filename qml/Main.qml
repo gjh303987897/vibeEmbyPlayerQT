@@ -6951,8 +6951,6 @@ ApplicationWindow {
                 iconKind: "order"
                 selected: appViewModel.webDavAudioRepeatMode === "off"
                 Accessible.name: t("webdav.repeatOff")
-                ToolTip.visible: hovered
-                ToolTip.text: t("webdav.repeatOff")
                 onClicked: appViewModel.webDavAudioRepeatMode = "off"
             }
 
@@ -6962,8 +6960,6 @@ ApplicationWindow {
                 iconKind: "repeatOne"
                 selected: appViewModel.webDavAudioRepeatMode === "one"
                 Accessible.name: t("webdav.repeatOne")
-                ToolTip.visible: hovered
-                ToolTip.text: t("webdav.repeatOne")
                 onClicked: appViewModel.webDavAudioRepeatMode = "one"
             }
 
@@ -6973,8 +6969,6 @@ ApplicationWindow {
                 iconKind: "repeatAll"
                 selected: appViewModel.webDavAudioRepeatMode === "all"
                 Accessible.name: t("webdav.repeatAll")
-                ToolTip.visible: hovered
-                ToolTip.text: t("webdav.repeatAll")
                 onClicked: appViewModel.webDavAudioRepeatMode = "all"
             }
         }
@@ -7083,8 +7077,6 @@ ApplicationWindow {
         Accessible.name: t("music." + panel)
         Accessible.checkable: true
         Accessible.checked: selected
-        ToolTip.visible: hovered
-        ToolTip.text: Accessible.name
         onClicked: surface.sidePanel = selected ? "" : panel
         contentItem: MusicNavIcon {
             kind: panelButton.glyph
@@ -7898,8 +7890,6 @@ ApplicationWindow {
                 padding: 0
                 hoverEnabled: true
                 Accessible.name: t("webdav.openAudioPlayer") + " · " + miniTitle.text
-                ToolTip.visible: hovered
-                ToolTip.text: t("webdav.openAudioPlayer")
                 onClicked: appViewModel.restoreWebDavAudioPlayer()
                 background: Rectangle {
                     color: "transparent"
@@ -8000,8 +7990,6 @@ ApplicationWindow {
                 iconKind: miniPlayer.playerPage.audioPaused ? "play" : "pause"
                 Accessible.name: loading ? t("player.loading")
                     : iconKind === "play" ? t("action.resume") : t("action.pause")
-                ToolTip.visible: hovered
-                ToolTip.text: Accessible.name
                 onClicked: if (!loading) miniPlayer.playerPage.toggleAudioPause()
                 background: Rectangle {
                     radius: width / 2
@@ -8017,8 +8005,6 @@ ApplicationWindow {
                 padding: 6
                 hoverEnabled: true
                 Accessible.name: t("action.exitPlayback")
-                ToolTip.visible: hovered
-                ToolTip.text: Accessible.name
                 onClicked: miniPlayer.playerPage.stopAudioPlayback()
                 contentItem: AudioControlIcon {
                     kind: "close"
@@ -13447,8 +13433,6 @@ ApplicationWindow {
                     text: "\u2190"
                     font.pixelSize: 20
                     Accessible.name: t("action.back")
-                    ToolTip.visible: hovered
-                    ToolTip.text: Accessible.name
                     background: Rectangle {
                         radius: 12
                         color: webDavAudioBackButton.hovered ? theme.elevated : audioPlayerSurface.glass
@@ -13660,8 +13644,6 @@ ApplicationWindow {
                                     && (appViewModel.webDavAudioRepeatMode === "all"
                                         || appViewModel.webDavAudioCurrentIndex > 0)
                                 Accessible.name: t("action.previous")
-                                ToolTip.visible: hovered
-                                ToolTip.text: Accessible.name
                                 onClicked: appViewModel.skipWebDavAudioTrack(-1)
                             }
                             AudioTransportButton {
@@ -13671,8 +13653,6 @@ ApplicationWindow {
                                 primaryAction: true
                                 Accessible.name: loading ? t("player.loading")
                                     : playerPage.audioPaused ? t("action.resume") : t("action.pause")
-                                ToolTip.visible: hovered
-                                ToolTip.text: Accessible.name
                                 onClicked: playerPage.toggleAudioPause()
                             }
                             AudioTransportButton {
@@ -13682,8 +13662,6 @@ ApplicationWindow {
                                     && (appViewModel.webDavAudioRepeatMode === "all"
                                         || appViewModel.webDavAudioCurrentIndex + 1 < appViewModel.webDavAudioQueueCount)
                                 Accessible.name: t("action.next")
-                                ToolTip.visible: hovered
-                                ToolTip.text: Accessible.name
                                 onClicked: appViewModel.skipWebDavAudioTrack(1)
                             }
                         }
@@ -13706,7 +13684,7 @@ ApplicationWindow {
                                 to: 100
                                 value: mpvVideo.volume
                                 onMoved: mpvVideo.setVolume(value)
-                                ToolTip.visible: pressed || hovered
+                                ToolTip.visible: pressed
                                 ToolTip.text: Math.round(value) + "%"
                             }
                             AudioControlIcon {
