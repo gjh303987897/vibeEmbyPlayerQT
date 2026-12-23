@@ -653,6 +653,7 @@ ApplicationWindow {
         target: appViewModel
 
         function onCurrentViewChanged() {
+            audioMotion.syncView()
             if (appViewModel.currentView !== "player" && root.playerImmersive) {
                 root.exitPlayerFullscreen()
             }
@@ -693,10 +694,15 @@ ApplicationWindow {
 
         function onPageTransitionsEnabledChanged() {
             if (!appViewModel.pageTransitionsEnabled) {
+                audioMotion.syncView()
                 pageStack.resetTransition()
                 serviceTransitionOverlay.cancelTransition()
                 appViewModel.serviceCardTransitionCanceled()
             }
+        }
+
+        function onWebDavAudioPlaybackChanged() {
+            if (!appViewModel.webDavAudioPlaybackActive) audioMotion.syncView()
         }
 
         function onDownloadSpaceWarningRequested(title, message) {
@@ -2964,7 +2970,7 @@ ApplicationWindow {
         anchors.top: parent.top
         z: 9000
         readonly property bool applicationToolbarVisible: !root.playerImmersive
-            && appViewModel.currentView !== "player"
+            && audioMotion.view !== "player"
             && appViewModel.currentView !== "details"
             && !root.immersiveMediaHome
         readonly property int toolbarHeight: root.usesMacUnifiedTitleBar
@@ -3156,7 +3162,7 @@ ApplicationWindow {
                         : appViewModel.currentView === "local" ? (appViewModel.localMediaDirectoryOpen ? appViewModel.localMediaCurrentPath : t("local.subtitle"))
                         : appViewModel.currentView === "link" ? t("link.subtitle")
                         : appViewModel.currentView === "iptv" ? appViewModel.currentUser
-                        : appViewModel.currentView === "navidrome" ? "Navidrome  ·  " + appViewModel.currentUser
+                        : audioMotion.view === "navidrome" ? "Navidrome  ·  " + appViewModel.currentUser
                         : appViewModel.loggedIn ? appViewModel.currentUser
                         : t("nav.chooseSource")
                     elide: Text.ElideRight
@@ -4449,6 +4455,70 @@ ApplicationWindow {
         }
     }
 
+    // Keep the library still behind both directions of the audio transition.
+    // Only the music surface moves above the stack; the mpv item stays in place.
+    Item {
+        id: audioMotion
+        objectName: "audioPlayerTransition"
+        anchors.fill: parent
+        z: 9000.5
+        visible: travel.running
+        readonly property bool moving: travel.running
+        property real expansion: 1
+        readonly property string view: appViewModel.currentView === "player"
+                && appViewModel.webDavAudioPlaybackActive && expansion < 1
+            ? (appViewModel.navidrome.active ? "navidrome" : "webdav") : appViewModel.currentView
+        // The card reaches the window edges before the player chrome fades in.
+        // In reverse, this leaves the library header covered until the title clears.
+        function phase(start, end) {
+            return Math.max(0, Math.min(1, (expansion - start) / (end - start)))
+        }
+        readonly property real controls: phase(0.78, 1)
+        readonly property real backdrop: phase(0.68, 0.97)
+        readonly property real card: phase(0, 0.78)
+        readonly property real sleeve: phase(0.06, 0.94)
+
+        function syncView() {
+            const active = appViewModel.webDavAudioPlaybackActive
+            const destination = active && appViewModel.currentView !== "player" ? 0 : 1
+            travel.stop()
+            if (!active || !appViewModel.pageTransitionsEnabled || !root.visible
+                    || expansion === destination) {
+                expansion = destination
+                return
+            }
+            travel.to = destination
+            travel.duration = Math.round((destination ? 420 : 360) * Math.abs(destination - expansion))
+            travel.start()
+        }
+
+        NumberAnimation {
+            id: travel
+            target: audioMotion
+            property: "expansion"
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: [0.32, 0, 0.18, 1, 1, 1]
+            onFinished: if (to === 1) playerPageInstance.forceActiveFocus()
+        }
+
+        Rectangle {
+            readonly property real remaining: 1 - audioMotion.card
+            x: webDavAudioMiniPlayer.x * remaining
+            y: (mainPageRoot.y + webDavAudioMiniPlayer.y) * remaining
+            width: parent.width + (webDavAudioMiniPlayer.width - parent.width) * remaining
+            height: parent.height + (webDavAudioMiniPlayer.height - parent.height) * remaining
+            radius: webDavAudioMiniPlayer.corner * remaining
+            gradient: webDavAudioMiniPlayer.surfaceGradient
+            opacity: audioMotion.phase(0, 0.14)
+        }
+        MouseArea {
+            z: 10
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onWheel: wheel => wheel.accepted = true
+        }
+    }
+
     Rectangle {
         id: mainPageRoot
         anchors.fill: parent
@@ -4458,12 +4528,12 @@ ApplicationWindow {
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: root.playerImmersive || appViewModel.currentView === "details"
-                || appViewModel.currentView === "player" || root.immersiveMediaHome ? 0 : 26
+                || audioMotion.view === "player" || root.immersiveMediaHome ? 0 : 26
             anchors.topMargin: root.playerImmersive || appViewModel.currentView === "details"
-                || appViewModel.currentView === "player" || root.immersiveMediaHome ? 0
+                || audioMotion.view === "player" || root.immersiveMediaHome ? 0
                 : (root.usesMacUnifiedTitleBar ? 12 : 26)
             spacing: root.playerImmersive || appViewModel.currentView === "details"
-                || appViewModel.currentView === "player" || root.immersiveMediaHome ? 0 : 16
+                || audioMotion.view === "player" || root.immersiveMediaHome ? 0 : 16
 
             StackLayout {
                 id: pageStack
@@ -4487,9 +4557,9 @@ ApplicationWindow {
                     : appViewModel.currentView === "library" ? 2
                     : appViewModel.currentView === "search" ? 3
                     : appViewModel.currentView === "details" ? 4
-                    : appViewModel.currentView === "player" ? playerViewIndex
+                    : audioMotion.view === "player" ? playerViewIndex
                     : appViewModel.currentView === "iptv" ? 6
-                    : appViewModel.currentView === "webdav" ? 7
+                    : audioMotion.view === "webdav" ? 7
                     : appViewModel.currentView === "transfers" ? 8
                     : appViewModel.currentView === "history" ? 9
                     : appViewModel.currentView === "scheduledTasks" ? 10
@@ -4498,7 +4568,7 @@ ApplicationWindow {
                     : appViewModel.currentView === "globalHistory" ? 13
                     : appViewModel.currentView === "m3u8sManager" ? 14
                     : appViewModel.currentView === "encryptedHlsRestore" ? 16
-                    : appViewModel.currentView === "navidrome" ? 17
+                    : audioMotion.view === "navidrome" ? 17
                     : 15
 
                 transform: [
@@ -4551,7 +4621,8 @@ ApplicationWindow {
                         return
                     }
 
-                    if (!appViewModel.pageTransitionsEnabled) {
+                    if (!appViewModel.pageTransitionsEnabled
+                            || (fromIndex === playerViewIndex && appViewModel.webDavAudioPlaybackActive)) {
                         pageStack.resetTransition()
                         return
                     }
@@ -5973,7 +6044,7 @@ ApplicationWindow {
             id: playbackPalette
             visible: appViewModel.webDavAudioPlaybackActive
             transitionMs: 680
-            artwork: !visible ? null : webDavAudioMiniPlayer.visible
+            artwork: !visible ? null : webDavAudioMiniPlayer.visible && !audioMotion.moving
                 ? webDavAudioMiniPlayer.coverSample : playerPageInstance.coverSample
         }
 
@@ -5984,7 +6055,8 @@ ApplicationWindow {
         WebDavAudioMiniPlayer {
             id: webDavAudioMiniPlayer
             playerPage: playerPageInstance
-            visible: appViewModel.webDavAudioPlaybackActive && appViewModel.currentView !== "player"
+            visible: appViewModel.webDavAudioPlaybackActive && audioMotion.view !== "player"
+            opacity: audioMotion.moving ? 1 - audioMotion.phase(0, 0.14) : 1
             z: 200
         }
     }
@@ -7779,6 +7851,7 @@ ApplicationWindow {
         objectName: "audioMiniPlayer"
         required property Item playerPage
         readonly property alias coverSample: miniPlayerCoverImage
+        readonly property alias surfaceGradient: miniSurface.gradient
         readonly property Item paletteSource: playerPage.audioPalette
         readonly property color accent: Qt.tint(theme.text,
             root.withAlpha(paletteSource.leftTint, darkTheme ? 0.36 : 0.51))
@@ -7847,7 +7920,7 @@ ApplicationWindow {
             clampPosition()
         }
 
-        onVisibleChanged: Qt.callLater(ensurePlacement)
+        onVisibleChanged: ensurePlacement()
         onWidthChanged: Qt.callLater(ensurePlacement)
         onHeightChanged: Qt.callLater(ensurePlacement)
         Component.onCompleted: Qt.callLater(ensurePlacement)
@@ -7902,6 +7975,7 @@ ApplicationWindow {
                         Layout.preferredWidth: 66
                         Layout.preferredHeight: 66
                         radius: 13
+                        opacity: audioMotion.moving ? 0 : 1
                         color: root.withAlpha(theme.text, 0.08)
                         scale: miniOpen.down ? 0.96 : miniOpen.hovered ? 1.035 : 1
                         Behavior on scale {
@@ -13382,9 +13456,10 @@ ApplicationWindow {
 
         Rectangle {
             id: audioPlayerSurface
+            parent: audioMotion.moving ? audioMotion : playerPage
             anchors.fill: parent
             visible: appViewModel.webDavAudioPlaybackActive
-            color: theme.bg
+            color: root.withAlpha(theme.bg, audioMotion.backdrop)
             z: 2
             property string sidePanel: "queue"
             readonly property bool queueOpen: sidePanel === "queue"
@@ -13399,6 +13474,7 @@ ApplicationWindow {
                 id: audioBackdrop
                 objectName: "audioBackdrop"
                 anchors.fill: parent
+                opacity: audioMotion.backdrop
                 leftTint: playerPage.audioPalette.leftTint
                 centerTint: playerPage.audioPalette.centerTint
                 rightTint: playerPage.audioPalette.rightTint
@@ -13406,6 +13482,7 @@ ApplicationWindow {
 
             Item {
                 id: webDavAudioTopBar
+                opacity: audioMotion.controls
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
@@ -13518,14 +13595,34 @@ ApplicationWindow {
 
                     Item {
                         id: audioCoverFrame
+                        objectName: "audioCoverFrame"
                         width: Math.max(1, audioNowPlaying.artworkSize)
                         height: width
                         anchors.horizontalCenter: parent.horizontalCenter
-                        readonly property real corner: Math.round(Math.min(24, width * 0.055))
-                        scale: playerPage.audioPaused && !playerPage.audioPlaybackLoading ? 0.955 : 1
-                        Behavior on scale {
+                        readonly property real corner: Math.max(Math.round(Math.min(24, width * 0.055)),
+                            audioMotion.moving ? 13 / scale : 0)
+                        property real restingScale: playerPage.audioPaused && !playerPage.audioPlaybackLoading ? 0.955 : 1
+                        Behavior on restingScale {
                             enabled: appViewModel.pageTransitionsEnabled
                             NumberAnimation { duration: 350; easing.type: Easing.OutCubic }
+                        }
+                        // Transform the original cover, keeping the mask texture at
+                        // its final resolution and following a user-positioned card.
+                        readonly property real travelLeft: audioMotion.moving ? 1 - audioMotion.sleeve : 0
+                        scale: travelLeft > 0
+                            ? restingScale + (webDavAudioMiniPlayer.coverSample.width / width - restingScale) * travelLeft
+                            : restingScale
+                        transform: Translate {
+                            readonly property point offset: {
+                                const remaining = audioCoverFrame.travelLeft
+                                if (remaining <= 0) return Qt.point(0, 0)
+                                const mini = webDavAudioMiniPlayer.coverSample
+                                const center = mini.mapToItem(audioNowPlaying, mini.width / 2, mini.height / 2)
+                                return Qt.point((center.x - audioCoverFrame.x - audioCoverFrame.width / 2) * remaining,
+                                                (center.y - audioCoverFrame.y - audioCoverFrame.height / 2) * remaining)
+                            }
+                            x: offset.x
+                            y: offset.y
                         }
 
                         // A soft shadow below the sleeve without a full-window blur layer.
@@ -13573,10 +13670,42 @@ ApplicationWindow {
                             color: "transparent"
                             border.color: root.withAlpha(theme.text, 0.10)
                         }
+
+                        // Carry the compact caption beside the moving sleeve. Keep
+                        // type readable as the sleeve scales up to the full artwork.
+                        Column {
+                            visible: audioMotion.moving && opacity > 0
+                            opacity: audioMotion.phase(0, 0.14) * (1 - audioMotion.phase(0.46, 0.73))
+                            transformOrigin: Item.Left
+                            scale: (1 + 0.35 * audioMotion.expansion) / audioCoverFrame.scale
+                            x: parent.width + 14 * scale
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(244, webDavAudioMiniPlayer.width - 206)
+                            spacing: 3
+                            Label {
+                                width: parent.width
+                                text: playerPage.audioDisplayTitle
+                                textFormat: Text.PlainText
+                                font.pixelSize: 16
+                                font.bold: true
+                                color: theme.text
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                width: parent.width
+                                text: playerPage.audioDisplayArtist || appViewModel.currentServerName
+                                textFormat: Text.PlainText
+                                font.pixelSize: 13
+                                color: audioPlayerSurface.secondary
+                                elide: Text.ElideRight
+                            }
+                        }
                     }
 
                     Column {
                         id: audioControls
+                        opacity: audioMotion.controls
+                        transform: Translate { y: 36 * (1 - audioMotion.controls) }
                         width: parent.width
                         spacing: 7
                         Label {
@@ -13702,7 +13831,7 @@ ApplicationWindow {
                     width: audioContent.lyricsWidth
                     height: parent.height
                     x: parent.width - width + (1 - opacity) * 48
-                    opacity: audioContent.lyricsReveal
+                    opacity: audioContent.lyricsReveal * audioMotion.controls
                     visible: opacity > 0
                     enabled: audioPlayerSurface.lyricsOpen
                     position: playerPage.displayedPlaybackPosition
@@ -13719,7 +13848,7 @@ ApplicationWindow {
                     width: audioContent.panelWidth
                     height: parent.height
                     x: parent.width - width + (1 - opacity) * 48
-                    opacity: audioContent.reveal
+                    opacity: audioContent.reveal * audioMotion.controls
                     visible: opacity > 0
                     enabled: audioPlayerSurface.queueOpen
                     radius: 23
