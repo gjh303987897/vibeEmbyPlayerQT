@@ -1,4 +1,5 @@
 #include "app/MacMediaControls.h"
+#include "app/NowPlayingMetadata.h"
 
 #include "player/MpvVideoItem.h"
 #include "utils/AppLogger.h"
@@ -22,15 +23,6 @@ constexpr double skipSeconds = 15.0;
 bool seekable(const MpvVideoItem& player)
 {
     return !player.liveStream() && std::isfinite(player.duration()) && player.duration() > 0;
-}
-
-QString displayText(const QString& text)
-{
-    const auto value = text.simplified();
-    if (value.contains("://") || value.startsWith('/') || value.contains("api_key=", Qt::CaseInsensitive)) {
-        return {};
-    }
-    return value.left(512);
 }
 
 QImage readArtwork(const QString& path)
@@ -179,23 +171,14 @@ private:
         commands.skipBackwardCommand.enabled = !queue && seekable(m_player);
         commands.skipForwardCommand.enabled = !queue && seekable(m_player);
 
-        QString title, artist, album;
+        const auto [title, artist, album, coverId] = NowPlayingMetadata::from(m_model, m_player);
         QUrl cover;
         m_coverId.clear();
-        if (!m_model.privacyMode()) {
-            title = displayText(audio ? m_model.webDavAudioCurrentName() : m_model.selectedItemName());
-            artist = displayText(m_model.selectedItemSeriesName());
-            if (audio) {
-                auto* music = m_model.navidrome();
-                const auto track = music->active() ? music->queue().value(index).toMap() : QVariantMap{};
-                if (!m_player.audioTitle().isEmpty()) title = displayText(m_player.audioTitle());
-                artist = displayText(m_player.audioArtist().isEmpty() ? track.value("artist").toString() : m_player.audioArtist());
-                album = displayText(m_player.audioAlbum().isEmpty() ? track.value("album").toString() : m_player.audioAlbum());
-                cover = m_player.audioCoverUrl();
-                if (cover.isEmpty()) {
-                    m_coverId = track.value("cover").toString();
-                    if (!m_coverId.isEmpty()) cover = QUrl(music->artwork(m_coverId));
-                }
+        if (audio && !m_model.privacyMode()) {
+            cover = m_player.audioCoverUrl();
+            if (cover.isEmpty() && !coverId.isEmpty()) {
+                m_coverId = coverId;
+                cover = QUrl(m_model.navidrome()->artwork(m_coverId));
             }
         }
         updateArtwork(cover);

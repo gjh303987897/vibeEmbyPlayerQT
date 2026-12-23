@@ -43,6 +43,7 @@
 - `MediaHomeUi.md`: Emby / Jellyfin shared cinematic home, media rails, and
   interaction boundaries.
 - `DesktopLifecycle.md`：桌面端窗口生命周期、系统托盘和最小化到托盘行为。
+- [NowPlayingMetadata.md](NowPlayingMetadata.md) 记录托盘和 macOS 系统媒体控制共用的媒体标题、艺人信息及隐私规则。
 - `SettingsAppearance.md`：设置页、i18n、明暗主题和服务卡片拖拽排序设计。
 - `PlayerRuntime.md`：libmpv runtime、Window Embedding、QML 播放页和播放 URL 流程。
 - [MacMediaControls.md](MacMediaControls.md) 记录 macOS 系统播放卡片、媒体键、音频封面和原生播放测试。

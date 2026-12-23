@@ -35,6 +35,32 @@ Current behavior:
 - Windows and Linux use the [Vesper PNG](../icon/vesper/vesper.png). Startup applies the icon before QML loading and after the root native window exists so Windows receives a concrete taskbar `HICON`.
 - Finder and the macOS Dock use the [bundle icon](../icon/vesper/app_icon.icns) declared in `CFBundleIconFile`. The desktop app leaves this icon under AppKit control at startup. Setting the full-bleed PNG as the Qt application icon would remove the Dock margins.
 
+## Current media in the tray
+
+Once the root window loads, the desktop entry point connects the existing
+`MpvVideoItem` to the tray. Windows shows a read-only header above the two
+commands. Linux exports a disabled text action for native tray hosts. macOS
+continues to use the title from its [system session](MacMediaControls.md).
+
+- `TrayController::attachPlayback` shows the header after the first
+  `playbackRestarted` signal. Pausing, buffering, changing languages and
+  switching tracks update the menu without opening the main window.
+  Position ticks alone do not rebuild it.
+- The header stays available during picture-in-picture and minimized audio
+  playback. Changing sources, stopping, reaching the end or encountering a
+  playback failure clears both the header and its divider.
+- Videos use the selected title or channel name, plus series and episode
+  information when available. Audio uses the track title and artist.
+  Private sessions show Vesper and the playback state only.
+
+The shared [metadata helper](NowPlayingMetadata.md) uses already loaded data.
+The tray performs no media probes, artwork downloads or polling.
+
+Run `windowsTrayPlayback`, `navidromeLibraryAndPlayback` and
+`webDavAudioShowsEmbeddedArtworkAndWindowControls` in
+`app_viewmodel_state_test` to check the header. The Windows
+`native_picture_in_picture` test also checks the title in the small window.
+
 ## Windows tray menu
 
 `TrayController::attachWindowsMenu` initializes the tray's `QMenu` after the

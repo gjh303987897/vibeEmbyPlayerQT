@@ -1,4 +1,7 @@
 #include "app/TrayController.h"
+#ifndef Q_OS_MACOS
+#include "app/NowPlayingMetadata.h"
+#endif
 
 #include <QAction>
 #include <QApplication>
@@ -8,10 +11,12 @@
 #include <QStyle>
 
 #ifdef Q_OS_WIN
-#include "viewmodels/AppViewModel.h"
 #include <QGraphicsDropShadowEffect>
+#include <QLabel>
 #include <QPainter>
 #include <QStyleHints>
+#include <QVBoxLayout>
+#include <QWidgetAction>
 
 namespace {
 QIcon powerIcon(bool dark)
@@ -67,8 +72,12 @@ void TrayController::attachWindowsMenu(AppViewModel& viewModel)
             QMenu::icon { padding-left: 20px; }
             QMenu::item:selected { background: %4; }
             QMenu::separator { height: 1px; margin: 4px 10px; background: %3; }
+            QLabel#trayStatus { color: %5; font-weight: 600; font-size: 12px; }
+            QLabel#trayTitle { color: %2; font-weight: 600; font-size: 15px; }
+            QLabel#trayDetail { color: %6; }
         )").arg(dark ? "#1C1C20" : "#FFFFFF", dark ? "#F5F5F7" : "#1D1D1F",
-                dark ? "#38383F" : "#DCDCE1", dark ? "#303036" : "#EFEFF4"));
+                dark ? "#38383F" : "#DCDCE1", dark ? "#303036" : "#EFEFF4",
+                dark ? "#FFAA45" : "#AC5000", dark ? "#B0B0B8" : "#626269"));
         // Qt's Windows 11 style installs a hard, offset shadow when polishing menus.
         m_menu->ensurePolished();
         auto* shadow = qobject_cast<QGraphicsDropShadowEffect*>(m_menu->graphicsEffect());
@@ -85,6 +94,94 @@ void TrayController::attachWindowsMenu(AppViewModel& viewModel)
     connect(QApplication::styleHints(), &QStyleHints::colorSchemeChanged, m_menu, applyTheme);
     translate();
     applyTheme();
+}
+#endif
+
+#ifndef Q_OS_MACOS
+void TrayController::attachPlayback(AppViewModel& viewModel, MpvVideoItem& player)
+{
+    auto* first = m_menu->actions().value(0);
+#ifdef Q_OS_WIN
+    auto* header = new QWidgetAction(m_menu);
+    auto* panel = new QWidget;
+    auto* layout = new QVBoxLayout(panel);
+    layout->setContentsMargins(10, 7, 10, 6);
+    layout->setSpacing(3);
+    const auto label = [layout](const QString& name) {
+        auto* line = new QLabel;
+        line->setObjectName(name);
+        line->setTextFormat(Qt::PlainText);
+        line->setFixedWidth(212);
+        layout->addWidget(line);
+        return line;
+    };
+    auto* status = label("trayStatus");
+    auto* title = label("trayTitle");
+    auto* detail = label("trayDetail");
+    header->setDefaultWidget(panel);
+    const auto render = [status, title, detail](const QString& state, const QString& name, const QString& subtitle) {
+        status->setText(state.isEmpty() ? QString{} : "●  " + state);
+        title->setText(title->fontMetrics().elidedText(name, Qt::ElideRight, title->width()));
+        detail->setText(detail->fontMetrics().elidedText(subtitle, Qt::ElideRight, detail->width()));
+        detail->setVisible(!subtitle.isEmpty());
+    };
+#else
+    // Native Linux tray hosts can export actions, but not custom widgets.
+    auto* header = new QAction(m_menu);
+    const auto render = [header, menu = m_menu](const QString& state, const QString& name, const QString& subtitle) {
+        QStringList parts{state, name, subtitle};
+        parts.removeAll(QString{});
+        header->setText(menu->fontMetrics().elidedText(parts.join(" · "), Qt::ElideRight, 340).replace("&", "&&"));
+    };
+#endif
+    header->setObjectName("trayNowPlaying");
+    header->setEnabled(false);
+    m_menu->insertAction(first, header);
+    auto* divider = m_menu->insertSeparator(first);
+    const auto clear = [header, divider, render] {
+        header->setVisible(false);
+        divider->setVisible(false);
+        render({}, {}, {});
+    };
+    clear();
+
+    const auto refresh = [header, render, model = QPointer(&viewModel), video = QPointer(&player)] {
+        if (!header->isVisible() || !model || !video) return;
+        const auto media = NowPlayingMetadata::from(*model, *video);
+        const auto state = model->trText(video->paused() ? "tray.paused"
+            : video->buffering() ? "player.buffering" : "music.nowPlaying");
+        QStringList details{media.artist};
+        if (!model->privacyMode() && !video->audioOnly()) {
+            details.append(model->selectedItemSeasonEpisode());
+        }
+        details.removeAll(QString{});
+        render(state, media.title.isEmpty() ? model->trText("app.title") : media.title, details.join(" · "));
+    };
+    connect(&player, &MpvVideoItem::playbackRestarted, header, [header, divider, refresh, &player] {
+        if (player.source().isEmpty()) return;
+        header->setVisible(true);
+        divider->setVisible(true);
+        refresh();
+    });
+    connect(&player, &MpvVideoItem::sourceChanged, header, clear);
+    connect(&player, &MpvVideoItem::playbackStopped, header, clear);
+    connect(&player, &MpvVideoItem::playbackEnded, header, [clear](double, bool ended, bool failed) {
+        if (ended || failed) clear();
+    });
+    connect(&player, &MpvVideoItem::playbackStateChanged, header,
+            [refresh, &player, paused = player.paused(), buffering = player.buffering()]() mutable {
+        // Progress ticks share this signal. Only state transitions change the header.
+        if (paused == player.paused() && buffering == player.buffering()) return;
+        paused = player.paused();
+        buffering = player.buffering();
+        refresh();
+    });
+    connect(&player, &MpvVideoItem::audioMetadataChanged, header, refresh);
+    connect(&viewModel, &AppViewModel::selectedItemChanged, header, refresh);
+    connect(&viewModel, &AppViewModel::webDavAudioPlaybackChanged, header, refresh);
+    connect(&viewModel, &AppViewModel::privacyModeChanged, header, refresh);
+    connect(&viewModel, &AppViewModel::translationsChanged, header, refresh);
+    connect(m_menu, &QMenu::aboutToShow, header, refresh);
 }
 #endif
 

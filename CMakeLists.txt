@@ -164,6 +164,7 @@ qt_add_executable(vibePlayerQT
     src/app/main.cpp
     src/app/FileDialogController.cpp
     src/app/FileDialogController.h
+    src/app/NowPlayingMetadata.h
     src/app/TrayController.cpp
     src/app/TrayController.h
     src/app/ThemeSnapshotController.cpp

@@ -2,10 +2,10 @@
 #include "app/TrayController.h"
 #include "app/ThemeSnapshotController.h"
 #include "app/WindowAppearanceController.h"
+#include <QMenu>
 #ifdef Q_OS_MACOS
 #include "app/MacMediaControls.h"
 #include "app/WindowAppearanceControllerMac.h"
-#include <QMenu>
 QVariantMap macNowPlayingSnapshot();
 QStringList macVisibleMenuItems(QMenu* menu);
 
@@ -20,7 +20,7 @@ static QAction* macTrayAction(QMenu* menu, const QString& text)
 #endif
 #include "player/MpvVideoItem.h"
 #ifdef Q_OS_WIN
-#include <QMenu>
+#include <QLabel>
 #include <qt_windows.h>
 #endif
 #include "services/backup/TsslBackupArchive.h"
@@ -427,6 +427,67 @@ private slots:
         QVERIFY(!menu->isVisible());
         QVERIFY(window.isVisible());
         QVERIFY(!window.windowStates().testFlag(Qt::WindowMinimized));
+    }
+    void windowsTrayPlayback()
+    {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, temporary.path());
+        const auto restoreSettings = qScopeGuard([this] {
+            QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDirectory.path());
+        });
+        AppViewModel vm(nullptr, temporary.filePath("session.db"));
+        vm.setAutomaticUpdateCheck(false);
+        vm.initialize();
+        vm.setLanguageMode("zh_CN");
+        vm.setThemeMode("light");
+        TrayController tray;
+        tray.setMinimizeToTray(false);
+        tray.setIcon(QIcon(":/app/icons/vesper/vesper.png"));
+        tray.attachWindowsMenu(vm);
+        MpvVideoItem player;
+        tray.attachPlayback(vm, player);
+        auto* menu = tray.findChild<QSystemTrayIcon*>()->contextMenu();
+        auto* header = menu->findChild<QAction*>("trayNowPlaying");
+        auto* title = menu->findChild<QLabel*>("trayTitle");
+        auto* status = menu->findChild<QLabel*>("trayStatus");
+        QVERIFY(header && title && status);
+        QVERIFY(!header->isVisible());
+        vm.setLinkPlaybackAddress("https://example.invalid/Day%20%26%20Night.mp4?token=private");
+        QVERIFY(vm.playLink());
+        // With no video surface, playback is deferred until we signal the first frame.
+        player.setSource(vm.currentPlaybackUrl());
+        QVERIFY(!header->isVisible());
+        player.playbackRestarted();
+        QVERIFY(header->isVisible() && !header->isEnabled());
+        menu->popup(QPoint(30, 30));
+        QVERIFY(title->isVisible());
+        QCOMPARE(title->text(), QString("Day & Night.mp4"));
+        QVERIFY(status->text().contains("正在播放"));
+        const auto width = menu->width();
+        vm.setLinkPlaybackAddress("https://example.invalid/" + QString(120, 'A') + ".mp4");
+        QVERIFY(vm.playLink());
+        player.setSource(vm.currentPlaybackUrl());
+        QVERIFY(!header->isVisible() && title->text().isEmpty());
+        player.playbackRestarted();
+        QTRY_VERIFY(title->isVisible());
+        QVERIFY(title->text().size() < 120);
+        QCOMPARE(menu->width(), width);
+        QVERIFY(menu->actionGeometry(header).contains(title->mapTo(menu, title->rect().center())));
+        vm.setLanguageMode("en_US");
+        QVERIFY(status->text().contains("Now Playing"));
+        QVERIFY(vm.changePrivacyPin({}, "1234", "1234"));
+        QVERIFY(vm.unlockPrivacyMode("1234"));
+        QCOMPARE(title->text(), QString("Vesper"));
+        player.playbackEnded(10, true, false);
+        QVERIFY(!header->isVisible() && title->text().isEmpty());
+        player.playbackRestarted();
+        player.playbackEnded(0, false, true);
+        QVERIFY(!header->isVisible());
+        player.playbackRestarted();
+        player.stop();
+        QVERIFY(!header->isVisible());
+        menu->hide();
     }
 #endif
 #ifdef Q_OS_MACOS
@@ -1815,6 +1876,13 @@ private slots:
         auto* pip = window->findChild<QQuickWindow*>("pictureInPicture");
         QVERIFY(player && pip);
         if (!player->pictureInPictureSupported()) QSKIP("Requires native embedding support");
+#ifdef Q_OS_WIN
+        tray.attachWindowsMenu(vm);
+        tray.attachPlayback(vm, *player);
+        auto* menu = tray.findChild<QSystemTrayIcon*>()->contextMenu();
+        auto* trayTitle = menu->findChild<QLabel*>("trayTitle");
+        QVERIFY(trayTitle);
+#endif
         QCOMPARE(player->volume(), 37);
         vm.openLocalPlaybackForVerification(QUrl::fromLocalFile(video));
         QTRY_VERIFY(player->position() > 0.2);
@@ -1851,6 +1919,9 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
             QTRY_VERIFY(pip->isVisible());
             QTRY_COMPARE(window->visibility(), QWindow::Minimized);
+#ifdef Q_OS_WIN
+            QCOMPARE(trayTitle->text(), vm.selectedItemName());
+#endif
             auto* overlay = pip->findChild<QQuickWindow*>("pictureInPictureOverlay");
             QVERIFY(overlay);
             QTRY_VERIFY(overlay->isExposed());
@@ -2409,12 +2480,25 @@ private slots:
         vm.setPageTransitionsEnabled(false);
         auto* play = window->findChild<QQuickItem*>("navidromeHeroPlay");
         QVERIFY(play && play->isVisible());
+        auto* player = window->findChild<MpvVideoItem*>();
+        QVERIFY(player);
 #ifdef Q_OS_MACOS
-        auto* musicPlayer = window->findChild<MpvVideoItem*>();
-        QVERIFY(musicPlayer);
-        attachMacMediaControls(*musicPlayer, vm);
-        tray.attachMacMenu(vm, musicPlayer);
+        attachMacMediaControls(*player, vm);
+        tray.attachMacMenu(vm, player);
         auto* trayMenu = tray.findChild<QSystemTrayIcon*>()->contextMenu();
+#elif defined(Q_OS_WIN)
+        tray.attachWindowsMenu(vm);
+        tray.attachPlayback(vm, *player);
+        auto* trayMenu = tray.findChild<QSystemTrayIcon*>()->contextMenu();
+        auto* title = trayMenu->findChild<QLabel*>("trayTitle");
+        auto* artist = trayMenu->findChild<QLabel*>("trayDetail");
+        auto* status = trayMenu->findChild<QLabel*>("trayStatus");
+        QVERIFY(title && artist && status);
+#else
+        tray.attachPlayback(vm, *player);
+        auto* trayMenu = tray.findChild<QSystemTrayIcon*>()->contextMenu();
+        auto* header = trayMenu->findChild<QAction*>("trayNowPlaying");
+        QVERIFY(header);
 #endif
         QVERIFY(QMetaObject::invokeMethod(play, "clicked"));
         QTRY_COMPARE(vm.currentView(), QString("player"));
@@ -2423,9 +2507,13 @@ private slots:
         QVERIFY(!vm.currentPlaybackUrl().hasQuery());
         QCOMPARE(vm.currentPlaybackUrl().host(), QString("127.0.0.1"));
         QTRY_VERIFY(streams.contains("s1"));
-        auto* player = window->findChild<MpvVideoItem*>();
-        QVERIFY(player);
         QTRY_VERIFY(player->position() > 0);
+#ifdef Q_OS_WIN
+        QTRY_COMPARE(title->text(), QString("After Hours"));
+        QCOMPARE(artist->text(), QString("The Satellites"));
+#elif !defined(Q_OS_MACOS)
+        QTRY_VERIFY(header->isVisible() && header->text().contains("After Hours"));
+#endif
         auto* art = window->findChild<QQuickItem*>("audioCoverImage");
         QVERIFY(art);
         QTRY_VERIFY(art->isVisible());
@@ -2460,6 +2548,9 @@ private slots:
         QTRY_VERIFY(lines->property("currentIndex").toInt() >= 1);
         player->togglePause();
         QTRY_VERIFY(player->paused());
+#ifdef Q_OS_WIN
+        QTRY_VERIFY(status->text().contains(vm.trText("tray.paused")));
+#endif
         player->seekAbsolute(1.5);
         QTRY_COMPARE(lines->property("currentIndex").toInt(), 1);
         auto* follow = window->findChild<QQuickItem*>("audioLyricsFollow");
@@ -2544,7 +2635,9 @@ private slots:
 #endif
         QTRY_VERIFY(streams.contains("s2"));
         QCOMPARE(vm.webDavAudioCurrentName(), QString("Midnight Train"));
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_WIN
+        QTRY_COMPARE(title->text(), QString("Midnight Train"));
+#elif defined(Q_OS_MACOS)
         QTRY_COMPARE(macNowPlayingSnapshot().value("title").toString(), QString("Midnight Train"));
         QVERIFY(macTrayAction(trayMenu, "Midnight Train"));
         QVERIFY(previousTrack->isEnabled() && !nextTrack->isEnabled());
@@ -2569,8 +2662,12 @@ private slots:
 #endif
         vm.closePlayerToDetails();
         QVERIFY(library->lyrics().isEmpty());
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_WIN
+        QVERIFY(title->text().isEmpty() && artist->text().isEmpty());
+#elif defined(Q_OS_MACOS)
         QTRY_VERIFY(macNowPlayingSnapshot().isEmpty());
+#else
+        QVERIFY(!header->isVisible() && header->text().isEmpty());
 #endif
         QCOMPARE(vm.currentView(), QString("navidrome"));
         vm.backToHome();
@@ -2649,6 +2746,13 @@ private slots:
         QVERIFY(player);
 #ifdef Q_OS_MACOS
         attachMacMediaControls(*player, vm);
+#elif defined(Q_OS_WIN)
+        tray.attachWindowsMenu(vm);
+        tray.attachPlayback(vm, *player);
+        auto* menu = tray.findChild<QSystemTrayIcon*>()->contextMenu();
+        auto* title = menu->findChild<QLabel*>("trayTitle");
+        auto* artist = menu->findChild<QLabel*>("trayDetail");
+        QVERIFY(title && artist);
 #endif
         vm.setWebDavDisplayMode("audio");
         QTRY_COMPARE(vm.currentView(), QString("player"));
@@ -2657,6 +2761,10 @@ private slots:
         QTRY_COMPARE(player->audioTitle(), QString("Song"));
         QCOMPARE(player->audioArtist(), QString("Artist"));
         QCOMPARE(player->audioAlbum(), QString("Album"));
+#ifdef Q_OS_WIN
+        QTRY_COMPARE(title->text(), QString("Song"));
+        QCOMPARE(artist->text(), QString("Artist"));
+#endif
         QCOMPARE(player->audioDate(), QString("2008"));
         QCOMPARE(player->audioTrack(), QString("9"));
         QTRY_VERIFY(!player->audioCoverUrl().isEmpty());
