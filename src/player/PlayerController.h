@@ -5,14 +5,20 @@
 #include <QAbstractListModel>
 #include <QElapsedTimer>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QUrl>
 #include <QtGlobal>
+#include <atomic>
+#include <memory>
 #include <vector>
 
 struct mpv_handle;
+struct mpv_render_context;
+class QOpenGLContext;
+class QWindow;
 
 struct TrackInfo {
     int id { -1 };
@@ -90,6 +96,13 @@ public:
     ~PlayerController() override;
 
     bool initialize(qintptr windowId, bool preferVulkanVideoOutput = false);
+    // libmpv's macOS video outputs ignore `wid` and always open their own
+    // NSWindow, so macOS draws video through the libmpv OpenGL render API
+    // into `surface` (a QWindow with QSurface::OpenGLSurface). The controller
+    // owns the OpenGL context and the mpv render context; the caller calls
+    // renderOpenGlFrame() on the GUI thread on renderFrameRequested/expose.
+    bool initializeOpenGl(QWindow* surface);
+    void renderOpenGlFrame();
     bool initializeHeadless(bool enableAudioOutput = false);
     void setLiveStream(bool enabled);
     bool paused() const;
@@ -163,6 +176,8 @@ signals:
     void videoOutputLearned(const QString& memory);
     void tracksChanged();
     void videoOutputChanged();
+    // A new OpenGL video frame is available (render API mode only).
+    void renderFrameRequested();
     void playbackRestarted();
     void playbackEnded(double positionSeconds, bool reachedEnd, bool failed);
     void playbackNetworkBytes(qint64 bytesReceived);
@@ -205,8 +220,16 @@ private:
     bool command(const char** args);
     bool setProperty(const char* name, int format, void* value);
     bool initializeInternal(qintptr windowId, bool headless, bool preferVulkanVideoOutput);
+    bool createOpenGlRenderContext();
+    void freeOpenGlRenderContext();
+    static void onRenderUpdate(void* context);
 
     mpv_handle* m_mpv { nullptr };
+    mpv_render_context* m_renderContext { nullptr };
+    std::unique_ptr<QOpenGLContext> m_glContext;
+    QPointer<QWindow> m_glSurface;
+    bool m_openGlRendering { false };
+    std::atomic_bool m_renderUpdateQueued { false };
     qintptr m_windowId { 0 };
     bool m_headless { false };
     bool m_automaticVideoOutput { true };

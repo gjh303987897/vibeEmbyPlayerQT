@@ -83,7 +83,8 @@ video stop requests asynchronously, and services pending window events while
 a worker destroys the handle. The native host stays alive until teardown finishes.
 The macOS player sets [force-window](https://mpv.io/manual/stable/#options-force-window)
 to `no` so that the idle core does not start a video output while the main thread
-is issuing the first load command. A video track still uses the embedded host.
+is issuing the first load command. A video track is drawn into the host through
+the OpenGL render API (see "macOS: OpenGL render API host" below).
 On [aboutToQuit](https://doc.qt.io/qt-6/qcoreapplication.html#aboutToQuit),
 `MpvVideoItem` stops playback while the QML scene and its renderer are alive.
 This keeps the event processing needed by libmpv out of the window destructor.
@@ -117,7 +118,47 @@ References: [mpv commands](https://mpv.io/manual/stable/#command-interface-scree
 [libmpv asynchronous API](https://github.com/mpv-player/mpv/blob/master/include/mpv/client.h),
 [Windows SetParent](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent).
 
-The project uses libmpv Window Embedding through the `wid` option.
+The project uses libmpv Window Embedding through the `wid` option on Windows and
+Linux/X11.
+
+### macOS: OpenGL render API host
+
+libmpv 0.42's macOS video outputs (`macvk`, `cocoa-cb`) never read `wid`: the
+shared Cocoa code (`video/out/mac/common.swift`) always creates its own `NSWindow`,
+and `initApp()` replaces the Dock icon with mpv's own unless `MPVBUNDLE=true`.
+The `--wid` manual entry documents only X11, win32 and Android. With `wid`, video
+therefore played in a separate mpv window with the mpv icon, and the main page or
+the picture-in-picture window showed only the black host.
+
+On macOS, `MpvVideoItem` still creates the same child `QWindow` host (so PiP
+reparenting, geometry sync and input overlays are unchanged), but sets it to
+`QSurface::OpenGLSurface` (3.2 core profile) and calls
+`PlayerController::initializeOpenGl(host)` instead of `initialize(wid)`.
+`PlayerController`, still the only libmpv caller:
+
+- sets `vo=libmpv` before `mpv_initialize`, so a missing renderer fails instead of
+  falling back to a standalone window, and sets `display-fps-override` from the
+  host screen because `vo_libmpv` cannot read the refresh rate;
+- owns the `QOpenGLContext` and creates the `mpv_render_context`
+  (`MPV_RENDER_API_TYPE_OPENGL`) right after `mpv_initialize`;
+- coalesces the render update callback (called on a libmpv thread) into one
+  queued `renderFrameRequested()` on the GUI thread;
+- `renderOpenGlFrame()` makes the context current on the host, renders to the
+  default framebuffer with `FLIP_Y`, swaps and calls `mpv_render_context_report_swap`.
+  It is a no-op while the host is not exposed. `MpvVideoItem` also calls it on host
+  `Expose`/`Resize`/`UpdateRequest`, so the last frame is redrawn after moving into PiP;
+- frees the render context in `shutdown()` before `mpv_terminate_destroy` (render.h
+  requirement), using an offscreen surface when the host window is already gone.
+
+The mpv `Common`/`MacCommon` window code is never instantiated, so libmpv no longer
+opens its own window or changes the application icon. Hardware decoding stays
+VideoToolbox (`VO: [libmpv] ... videotoolbox[nv12]`). Rendering runs on the GUI thread.
+If a long GUI-thread stall causes A/V drift in the future, move rendering to a
+dedicated render thread.
+
+References: [render.h](https://github.com/mpv-player/mpv/blob/master/include/mpv/render.h),
+[render_gl.h](https://github.com/mpv-player/mpv/blob/master/include/mpv/render_gl.h),
+[QOpenGLContext](https://doc.qt.io/qt-6/qopenglcontext.html).
 
 `MpvVideoItem` is a QML-facing `QQuickItem` that creates a platform-native video host, keeps it aligned to the Qt Quick item geometry, and passes the host window id to `PlayerController`. Windows uses a real `WS_CHILD` HWND owned by the main Qt Quick window; other platforms use a child `QWindow`.
 

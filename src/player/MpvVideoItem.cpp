@@ -5,6 +5,7 @@
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QScopedValueRollback>
+#include <QSurfaceFormat>
 #include <QTimer>
 #include <QtMath>
 
@@ -172,6 +173,9 @@ MpvVideoItem::MpvVideoItem(QQuickItem* parent)
             &MpvVideoItem::playbackEnded,
             Qt::QueuedConnection);
     connect(&m_controller, &PlayerController::playbackNetworkBytes, this, &MpvVideoItem::playbackNetworkBytes);
+    connect(&m_controller, &PlayerController::renderFrameRequested, this, [this] {
+        if (!m_quitting && !m_destroyingNativeWindow) m_controller.renderOpenGlFrame();
+    });
 #ifdef Q_OS_MACOS
     connect(qApp, &QCoreApplication::aboutToQuit, this, [this] {
         m_quitting = true;
@@ -641,6 +645,19 @@ void MpvVideoItem::geometryChange(const QRectF& newGeometry, const QRectF& oldGe
     }
 }
 
+bool MpvVideoItem::eventFilter(QObject* watched, QEvent* event)
+{
+    // Render API hosts (macOS) must redraw the last frame whenever the
+    // surface is exposed or resized, e.g. after moving into the PiP window.
+    if (watched == m_nativeWindow && !m_quitting && !m_destroyingNativeWindow) {
+        const auto type = event->type();
+        if (type == QEvent::Expose || type == QEvent::Resize || type == QEvent::UpdateRequest) {
+            m_controller.renderOpenGlFrame();
+        }
+    }
+    return QQuickItem::eventFilter(watched, event);
+}
+
 bool MpvVideoItem::pictureInPictureSupported() const
 {
     const auto platform = QGuiApplication::platformName();
@@ -749,6 +766,18 @@ void MpvVideoItem::ensureNativeWindow()
     if (!m_nativeWindow) {
         m_nativeWindow = new QWindow(sceneWindow);
         m_nativeWindow->setFlags(Qt::SubWindow | Qt::FramelessWindowHint | Qt::WindowTransparentForInput);
+#ifdef Q_OS_MACOS
+        // libmpv's Cocoa VOs ignore `wid` and open a standalone mpv window
+        // (with mpv's Dock icon). Render through the OpenGL render API into
+        // this child surface instead; it still reparents into the PiP window.
+        m_nativeWindow->setSurfaceType(QSurface::OpenGLSurface);
+        QSurfaceFormat format;
+        format.setRenderableType(QSurfaceFormat::OpenGL);
+        format.setVersion(3, 2);
+        format.setProfile(QSurfaceFormat::CoreProfile);
+        m_nativeWindow->setFormat(format);
+        m_nativeWindow->installEventFilter(this);
+#endif
         m_nativeWindow->create();
         m_nativeWindowId = static_cast<quintptr>(m_nativeWindow->winId());
         connect(m_nativeWindow, &QObject::destroyed, this, [this] {
@@ -775,7 +804,11 @@ void MpvVideoItem::ensureNativeWindow()
 
     if (!m_initialized) {
         AppLogger::info(QStringLiteral("player"), QStringLiteral("Initializing libmpv for native window id=%1").arg(m_nativeWindowId));
+#ifdef Q_OS_MACOS
+        m_initialized = m_controller.initializeOpenGl(m_nativeWindow);
+#else
         m_initialized = m_controller.initialize(static_cast<qintptr>(m_nativeWindowId), m_preferVulkanVideoOutput);
+#endif
     }
     syncWindowGeometry();
 }

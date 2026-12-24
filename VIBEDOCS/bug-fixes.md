@@ -10,6 +10,26 @@
 ## 目录
 
 1. [Emby 继续观看列表缺失视频](#emby-continue-watching-missing-items)
+2. [macOS 小窗黑屏、视频在独立 mpv 窗口播放](#macos-mpv-standalone-window)
+
+---
+
+## macOS 小窗黑屏、视频在独立 mpv 窗口播放
+
+### Bug ID
+`MAC-PLAYER-001`（2026-12-24）
+
+### 现象
+
+macOS 上开启画中画后小窗全黑，视频实际在一个独立的 mpv 窗口里播放，Dock 图标也被换成 mpv 图标。
+
+### 根因
+
+libmpv 0.42 的 macOS 视频输出（`macvk` / `cocoa-cb`）不读取 `wid`，总是自己新建 `NSWindow`。不在 mpv 自己的 app bundle 里运行（没有 `MPVBUNDLE=true`）时，`initApp()` 还会调用 `setAppIcon()` 替换应用图标。所以 Window Embedding 在 macOS 上从来没生效过。
+
+### 修复
+
+macOS 改为通过 libmpv OpenGL Render API 把视频画进原来的子 `QWindow` 宿主。宿主、PiP 重挂载流程和 QML 都不变，libmpv 调用仍然只在 `PlayerController` 里。Windows / Linux 继续使用 `wid`。详见 [PlayerRuntime.md](PlayerRuntime.md#macos-opengl-render-api-host)。
 
 ---
 

@@ -5,6 +5,7 @@
 #include "utils/AppLogger.h"
 
 #include <mpv/client.h>
+#include <mpv/render_gl.h>
 
 #include <algorithm>
 #include <array>
@@ -13,8 +14,13 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QOffscreenSurface>
+#include <QOpenGLContext>
 #include <QRegularExpression>
+#include <QScreen>
+#include <QSurfaceFormat>
 #include <QVariant>
+#include <QWindow>
 #include <QStringList>
 #include <cmath>
 #include <clocale>
@@ -444,15 +450,37 @@ PlayerController::~PlayerController()
 bool PlayerController::initialize(qintptr windowId, bool preferVulkanVideoOutput)
 {
     m_headlessAudioOutput = false;
+    m_openGlRendering = false;
 #ifndef Q_OS_WIN
     preferVulkanVideoOutput = false;
 #endif
     return initializeInternal(windowId, false, preferVulkanVideoOutput);
 }
 
+bool PlayerController::initializeOpenGl(QWindow* surface)
+{
+    if (m_mpv) {
+        return true;
+    }
+    if (!surface || surface->surfaceType() != QSurface::OpenGLSurface) {
+        emit errorOccurred(QStringLiteral("Unable to attach libmpv: the video surface is not an OpenGL surface"));
+        return false;
+    }
+    m_headlessAudioOutput = false;
+    m_glSurface = surface;
+    m_openGlRendering = true;
+    const auto initialized = initializeInternal(0, false, false);
+    if (!initialized) {
+        m_openGlRendering = false;
+        m_glSurface.clear();
+    }
+    return initialized;
+}
+
 bool PlayerController::initializeHeadless(bool enableAudioOutput)
 {
     m_headlessAudioOutput = enableAudioOutput;
+    m_openGlRendering = false;
     return initializeInternal(0, true, false);
 }
 
@@ -575,7 +603,26 @@ bool PlayerController::initializeInternal(qintptr windowId, bool headless, bool 
     }
     mpv_request_log_messages(m_mpv, "info");
 
-    if (!m_headless) {
+    if (!m_headless && m_openGlRendering) {
+        // Render API: libmpv never opens a window of its own and draws only
+        // when renderOpenGlFrame() is called. See render.h, "Context and
+        // handle lifecycle": vo=libmpv fails instead of falling back to a
+        // standalone window if no render context exists.
+        if (mpv_set_option_string(m_mpv, "vo", "libmpv") < 0) {
+            emit errorOccurred(QStringLiteral("Unable to select the libmpv render API video output"));
+            mpv_terminate_destroy(m_mpv);
+            m_mpv = nullptr;
+            return false;
+        }
+        // vo_libmpv cannot query the display refresh rate. Provide it so the
+        // display-resample/interpolation profile keeps working.
+        if (const auto* screen = m_glSurface ? m_glSurface->screen() : nullptr; screen && screen->refreshRate() > 1.0) {
+            const auto fps = QByteArray::number(screen->refreshRate(), 'f', 3);
+            if (mpv_set_option_string(m_mpv, "display-fps-override", fps.constData()) < 0) {
+                AppLogger::warning(QStringLiteral("player"), QStringLiteral("Unable to set libmpv display refresh rate"));
+            }
+        }
+    } else if (!m_headless) {
         auto wid = static_cast<int64_t>(m_windowId);
         if (mpv_set_option(m_mpv, "wid", MPV_FORMAT_INT64, &wid) < 0) {
             emit errorOccurred(QStringLiteral("Unable to attach libmpv to native window"));
@@ -589,6 +636,12 @@ bool PlayerController::initializeInternal(qintptr windowId, bool headless, bool 
         emit errorOccurred(QStringLiteral("Unable to initialize libmpv"));
         mpv_terminate_destroy(m_mpv);
         m_mpv = nullptr;
+        return false;
+    }
+
+    if (!m_headless && m_openGlRendering && !createOpenGlRenderContext()) {
+        emit errorOccurred(QStringLiteral("Unable to create the libmpv OpenGL renderer"));
+        mpv_terminate_destroy(std::exchange(m_mpv, nullptr));
         return false;
     }
 
@@ -612,8 +665,146 @@ bool PlayerController::initializeInternal(qintptr windowId, bool headless, bool 
                         .arg(runtimeVersion, QStringLiteral(VIBEPLAYER_MPV_BUILD_INFO)));
     AppLogger::info(QStringLiteral("player"),
                     m_headless ? QStringLiteral("libmpv initialized for headless playback")
-                               : QStringLiteral("libmpv initialized with window embedding"));
+                    : m_openGlRendering ? QStringLiteral("libmpv initialized with the OpenGL render API")
+                                        : QStringLiteral("libmpv initialized with window embedding"));
     return true;
+}
+
+bool PlayerController::createOpenGlRenderContext()
+{
+    if (!m_glSurface) {
+        return false;
+    }
+    auto context = std::make_unique<QOpenGLContext>();
+    context->setFormat(m_glSurface->requestedFormat());
+    if (!context->create()) {
+        AppLogger::warning(QStringLiteral("player"), QStringLiteral("Unable to create the OpenGL context for video"));
+        return false;
+    }
+    // A host that is not on screen yet can reject a drawable on macOS. GL
+    // resources are shared by the context, so an offscreen surface suffices.
+    QOffscreenSurface offscreen;
+    if (!context->makeCurrent(m_glSurface)) {
+        offscreen.setFormat(context->format());
+        offscreen.create();
+        if (!context->makeCurrent(&offscreen)) {
+            AppLogger::warning(QStringLiteral("player"), QStringLiteral("Unable to make the video OpenGL context current"));
+            return false;
+        }
+    }
+
+    mpv_opengl_init_params glInit {
+        [](void* ctx, const char* name) -> void* {
+            auto* glContext = static_cast<QOpenGLContext*>(ctx);
+            return glContext ? reinterpret_cast<void*>(glContext->getProcAddress(name)) : nullptr;
+        },
+        context.get(),
+    };
+    char apiType[] = MPV_RENDER_API_TYPE_OPENGL;
+    mpv_render_param params[] {
+        { MPV_RENDER_PARAM_API_TYPE, apiType },
+        { MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &glInit },
+        { MPV_RENDER_PARAM_INVALID, nullptr },
+    };
+    mpv_render_context* renderContext = nullptr;
+    const auto result = mpv_render_context_create(&renderContext, m_mpv, params);
+    context->doneCurrent();
+    if (result < 0 || !renderContext) {
+        AppLogger::warning(QStringLiteral("player"),
+                           QStringLiteral("mpv_render_context_create failed: %1")
+                               .arg(QString::fromUtf8(mpv_error_string(result))));
+        return false;
+    }
+    m_glContext = std::move(context);
+    m_renderContext = renderContext;
+    m_renderUpdateQueued = false;
+    mpv_render_context_set_update_callback(m_renderContext, &PlayerController::onRenderUpdate, this);
+    const auto format = m_glContext->format();
+    AppLogger::info(QStringLiteral("player"),
+                    QStringLiteral("Created libmpv OpenGL renderer (GL %1.%2)")
+                        .arg(format.majorVersion())
+                        .arg(format.minorVersion()));
+    return true;
+}
+
+void PlayerController::onRenderUpdate(void* context)
+{
+    // Called on an arbitrary libmpv thread; no mpv_* calls are allowed here.
+    auto* self = static_cast<PlayerController*>(context);
+    if (self->m_renderUpdateQueued.exchange(true)) {
+        return;
+    }
+    QMetaObject::invokeMethod(self, [self] {
+        self->m_renderUpdateQueued = false;
+        if (self->m_renderContext) {
+            emit self->renderFrameRequested();
+        }
+    }, Qt::QueuedConnection);
+}
+
+void PlayerController::renderOpenGlFrame()
+{
+    if (!m_renderContext || !m_glContext || !m_glSurface || !m_glSurface->isExposed()) {
+        return;
+    }
+    if (!m_glContext->makeCurrent(m_glSurface)) {
+        AppLogger::warning(QStringLiteral("player"), QStringLiteral("Unable to make the video OpenGL context current"));
+        return;
+    }
+    // Optional without MPV_RENDER_PARAM_ADVANCED_CONTROL; keeps the update
+    // flags consumed so the next callback reflects only new frames.
+    mpv_render_context_update(m_renderContext);
+    const auto pixelSize = (QSizeF(m_glSurface->size()) * m_glSurface->devicePixelRatio()).toSize().expandedTo(QSize(1, 1));
+    mpv_opengl_fbo fbo {
+        static_cast<int>(m_glContext->defaultFramebufferObject()),
+        pixelSize.width(),
+        pixelSize.height(),
+        0,
+    };
+    int flipY = 1;
+    mpv_render_param params[] {
+        { MPV_RENDER_PARAM_OPENGL_FBO, &fbo },
+        { MPV_RENDER_PARAM_FLIP_Y, &flipY },
+        { MPV_RENDER_PARAM_INVALID, nullptr },
+    };
+    const auto result = mpv_render_context_render(m_renderContext, params);
+    if (result < 0) {
+        AppLogger::warning(QStringLiteral("player"),
+                           QStringLiteral("mpv_render_context_render failed: %1")
+                               .arg(QString::fromUtf8(mpv_error_string(result))));
+    }
+    m_glContext->swapBuffers(m_glSurface);
+    mpv_render_context_report_swap(m_renderContext);
+}
+
+void PlayerController::freeOpenGlRenderContext()
+{
+    if (!m_renderContext) {
+        m_glContext.reset();
+        m_glSurface.clear();
+        return;
+    }
+    auto* renderContext = std::exchange(m_renderContext, nullptr);
+    mpv_render_context_set_update_callback(renderContext, nullptr, nullptr);
+    // render.h: the context must be current while the renderer is freed.
+    // Fall back to an offscreen surface when the host window is already gone.
+    QOffscreenSurface offscreen;
+    auto current = m_glContext && m_glSurface && m_glSurface->handle() && m_glContext->makeCurrent(m_glSurface);
+    if (!current && m_glContext) {
+        offscreen.setFormat(m_glContext->format());
+        offscreen.create();
+        current = m_glContext->makeCurrent(&offscreen);
+    }
+    if (!current) {
+        AppLogger::warning(QStringLiteral("player"), QStringLiteral("Freeing the libmpv renderer without a current OpenGL context"));
+    }
+    mpv_render_context_free(renderContext);
+    if (current) {
+        m_glContext->doneCurrent();
+    }
+    m_glContext.reset();
+    m_glSurface.clear();
+    AppLogger::info(QStringLiteral("player"), QStringLiteral("Released libmpv OpenGL renderer"));
 }
 
 void PlayerController::setLiveStream(bool enabled)
@@ -972,6 +1163,8 @@ void PlayerController::shutdown()
     m_activePlaylistEntryId = -1;
     m_requestedPlaylistEntryId = -1;
     auto* handle = std::exchange(m_mpv, nullptr);
+    // render.h: the render context must be freed before the core is destroyed.
+    freeOpenGlRenderContext();
 #ifdef Q_OS_MACOS
     if (!m_headless && QCoreApplication::instance() && QThread::currentThread() == QCoreApplication::instance()->thread()) {
         auto teardown = std::async(std::launch::async, mpv_terminate_destroy, handle);

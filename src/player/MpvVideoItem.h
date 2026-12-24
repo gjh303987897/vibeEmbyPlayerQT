@@ -159,6 +159,7 @@ signals:
 protected:
     void itemChange(ItemChange change, const ItemChangeData& value) override;
     void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     void ensureNativeWindow();
