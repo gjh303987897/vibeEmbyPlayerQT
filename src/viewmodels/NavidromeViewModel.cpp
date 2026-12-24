@@ -352,6 +352,7 @@ void NavidromeViewModel::toggleFavorite(int index)
         }
         m_page["songs"] = songs;
         emit changed();
+        emit favoriteUpdated(id);
     });
 }
 

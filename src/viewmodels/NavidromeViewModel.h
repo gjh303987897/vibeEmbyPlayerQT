@@ -68,6 +68,7 @@ signals:
     void playlistStateChanged();
     void playlistPickerRequested();
     void playlistFinished(const QString& message);
+    void favoriteUpdated(const QString& songId);
     void playlistFailed(const QString& reason);
     void lyricsChanged();
     void playRequested(int index);

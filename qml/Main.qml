@@ -7127,12 +7127,107 @@ ApplicationWindow {
                 }
             } else if (kind === "search") {
                 c.arc(10, 10, 7, 0, Math.PI * 2); c.moveTo(15, 15); c.lineTo(21, 21)
+            } else if (kind === "add" || kind === "remove") {
+                c.lineWidth = 2.2
+                c.moveTo(4, 12); c.lineTo(20, 12)
+                if (kind === "add") { c.moveTo(12, 4); c.lineTo(12, 20) }
+            } else if (kind === "addAlbum") {
+                c.moveTo(3, 5); c.lineTo(19, 5); c.moveTo(3, 11); c.lineTo(11, 11)
+                c.moveTo(3, 17); c.lineTo(9, 17); c.moveTo(13, 16); c.lineTo(22, 16)
+                c.moveTo(17.5, 11.5); c.lineTo(17.5, 20.5)
+            } else if (kind === "check") {
+                c.lineWidth = 2.5
+                c.moveTo(4, 12); c.lineTo(10, 18); c.lineTo(20, 6)
             } else {
                 c.moveTo(12, 21); c.bezierCurveTo(-9, 8, 7, -2, 12, 7)
                 c.bezierCurveTo(17, -2, 33, 8, 12, 21)
                 if (kind === "filled") c.fill()
             }
             c.stroke()
+        }
+    }
+
+    component MusicActionButton: Button {
+        id: musicAction
+        required property string glyph
+        required property string description
+        property bool confirmed: false
+        readonly property bool favorite: glyph === "filled" || glyph === "favorites"
+        readonly property bool accented: glyph === "filled" || (confirmed && !favorite)
+        readonly property color accent: root.serviceAccentColor("Navidrome")
+        readonly property bool animate: appViewModel.pageTransitionsEnabled
+        implicitWidth: 42
+        implicitHeight: 42
+        padding: 0
+        hoverEnabled: true
+        focusPolicy: Qt.TabFocus
+        Accessible.name: description
+        Accessible.checkable: favorite
+        Accessible.checked: glyph === "filled"
+        ToolTip.visible: hovered && !down && !playlistDialog.visible
+        ToolTip.delay: 600
+        ToolTip.text: description
+
+        background: Item {
+            Rectangle {
+                anchors.centerIn: parent
+                width: 32
+                height: width
+                radius: width / 2
+                color: musicAction.down ? root.withAlpha(musicAction.accent, 0.21)
+                    : musicAction.hovered || musicAction.visualFocus ? root.withAlpha(musicAction.accent, 0.15)
+                    : musicAction.accented ? root.withAlpha(musicAction.accent, 0.10)
+                    : root.withAlpha(theme.text, darkTheme ? 0.075 : 0.055)
+                border.width: musicAction.visualFocus ? 2 : 0
+                border.color: musicAction.accent
+                scale: musicAction.down ? 0.88 : musicAction.hovered ? 1.06 : 1
+                Behavior on color { enabled: musicAction.animate; ColorAnimation { duration: 130 } }
+                Behavior on scale { enabled: musicAction.animate; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                width: 40
+                height: width
+                radius: width / 2
+                color: "transparent"
+                border.width: 1.5
+                border.color: musicAction.accent
+                opacity: pulse.running ? 0.55 * (1 - pulseProgress) : 0
+                scale: 0.58 + 0.42 * pulseProgress
+                property real pulseProgress: 1
+                NumberAnimation on pulseProgress {
+                    id: pulse
+                    running: musicAction.confirmed && musicAction.animate
+                    from: 0
+                    to: 1
+                    duration: 380
+                    easing.type: Easing.OutQuad
+                }
+            }
+        }
+        contentItem: Item {
+            scale: musicAction.down ? 0.79 : 1
+            Behavior on scale { enabled: musicAction.animate; NumberAnimation { duration: 90 } }
+            MusicNavIcon {
+                anchors.centerIn: parent
+                width: musicAction.favorite ? 18 : 20
+                height: width
+                kind: musicAction.confirmed && !musicAction.favorite ? "check" : musicAction.glyph
+                ink: musicAction.accented || musicAction.hovered || musicAction.visualFocus || musicAction.down
+                    ? musicAction.accent : theme.muted
+                Behavior on ink { enabled: musicAction.animate; ColorAnimation { duration: 120 } }
+                scale: rebound.running ? bounceScale : 1
+                property real bounceScale: 1
+                NumberAnimation on bounceScale {
+                    id: rebound
+                    running: musicAction.confirmed && musicAction.animate
+                    from: 0.62
+                    to: 1
+                    duration: 360
+                    easing.type: Easing.OutBack
+                    easing.overshoot: 3.6
+                }
+            }
         }
     }
 
@@ -7354,6 +7449,8 @@ ApplicationWindow {
     ModernDialog {
         id: playlistDialog
         objectName: "playlistDialog"
+        property string addSource: ""
+        property string addedSource: ""
         readonly property var library: appViewModel.navidrome
         property string mode: "newPlaylist"
         property var detail: ({})
@@ -7381,10 +7478,12 @@ ApplicationWindow {
             open()
         }
         onOpened: {
+            addedSource = ""
             if (choosing) playlistFilter.forceActiveFocus()
             else if (!confirming) playlistName.forceActiveFocus()
         }
         onClosed: {
+            addSource = ""
             library.clearPlaylistSelection()
             detail = {}
             playlistName.clear()
@@ -7396,6 +7495,8 @@ ApplicationWindow {
             function onPlaylistPickerRequested() { playlistDialog.present("addPlaylist") }
             function onPlaylistFailed(reason) { playlistDialog.errorKey = reason }
             function onPlaylistFinished(message) {
+                playlistDialog.addedSource = message === "added" || message === "created" ? playlistDialog.addSource : ""
+                if (playlistDialog.addedSource) addedTimer.restart()
                 playlistDialog.close()
                 playlistNotice.text = t("music." + message)
                 noticeTimer.restart()
@@ -7403,10 +7504,12 @@ ApplicationWindow {
             function onChanged() {
                 if (!playlistDialog.library.active) {
                     playlistDialog.close()
+                    playlistDialog.addedSource = ""
                     noticeTimer.stop()
                 }
             }
         }
+        Timer { id: addedTimer; interval: 1400; onTriggered: playlistDialog.addedSource = "" }
         contentItem: ColumnLayout {
             spacing: 12
             enabled: !playlistDialog.saving
@@ -7608,6 +7711,8 @@ ApplicationWindow {
         property int pendingIndex: -1
         property bool selecting: false
         property var selectedRows: []
+        property string updatedFavorite: ""
+        Timer { id: favoriteTimer; interval: 450; onTriggered: music.updatedFavorite = "" }
         readonly property bool editable: section === "playlist" && !!hero.editable
         function clearSelection() {
             selecting = false
@@ -7647,6 +7752,10 @@ ApplicationWindow {
         }
         Connections {
             target: music.library
+            function onFavoriteUpdated(songId) {
+                music.updatedFavorite = songId
+                favoriteTimer.restart()
+            }
             function onPlaylistFinished() { music.clearSelection() }
             function onChanged() {
                 searchBox.text = music.library.page.query || ""
@@ -8015,13 +8124,17 @@ ApplicationWindow {
                             font.bold: true
                             color: theme.text
                         }
-                        ToolbarGlyphButton {
+                        MusicActionButton {
                             objectName: "playlistAddAlbum"
                             visible: !music.selecting && music.section === "album"
-                            glyphSource: "qrc:/app/icons/glyphs/plus.svg"
+                            glyph: "addAlbum"
                             description: t("music.addAlbum")
-                            tooltipVisible: true
-                            onClicked: music.library.chooseAlbumPlaylist()
+                            readonly property string sourceKey: "album:" + music.hero.id
+                            confirmed: playlistDialog.addedSource === sourceKey
+                            onClicked: {
+                                playlistDialog.addSource = sourceKey
+                                music.library.chooseAlbumPlaylist()
+                            }
                         }
                         ModernButton {
                             visible: !music.hero.id && !music.selecting
@@ -8111,31 +8224,29 @@ ApplicationWindow {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !music.selecting
-                        ToolbarGlyphButton {
-                            height: 42
+                        MusicActionButton {
                             visible: music.editable
-                            glyphSource: "qrc:/app/icons/glyphs/minus.svg"
+                            glyph: "remove"
                             description: t("music.removeSong")
-                            tooltipVisible: true
                             onClicked: playlistDialog.present("removeSong", music.hero, songRow.index, songRow.modelData.name)
                         }
-                        ToolbarGlyphButton {
-                            height: 42
-                            glyphSource: "qrc:/app/icons/glyphs/plus.svg"
+                        MusicActionButton {
+                            objectName: "playlistAddSong_" + songRow.index
+                            glyph: "add"
                             description: t("music.addPlaylist")
-                            tooltipVisible: true
-                            onClicked: music.library.choosePlaylist([songRow.index])
-                        }
-                        ToolButton {
-                            id: heart
-                            width: 42; height: 42
-                            padding: 11
-                            Accessible.name: t(songRow.modelData.starred ? "music.unstar" : "music.star")
-                            onClicked: music.library.toggleFavorite(songRow.index)
-                            contentItem: MusicNavIcon {
-                                kind: songRow.modelData.starred ? "filled" : "favorites"
-                                ink: songRow.modelData.starred || heart.hovered ? music.accent : theme.subtle
+                            readonly property string sourceKey: songsList.locationKey + ":" + songRow.index + ":" + songRow.modelData.id
+                            confirmed: playlistDialog.addedSource === sourceKey
+                            onClicked: {
+                                playlistDialog.addSource = sourceKey
+                                music.library.choosePlaylist([songRow.index])
                             }
+                        }
+                        MusicActionButton {
+                            objectName: "favoriteSong_" + songRow.index
+                            glyph: songRow.modelData.starred ? "filled" : "favorites"
+                            description: t(songRow.modelData.starred ? "music.unstar" : "music.star")
+                            confirmed: music.updatedFavorite === songRow.modelData.id
+                            onClicked: music.library.toggleFavorite(songRow.index)
                         }
                     }
                 }
