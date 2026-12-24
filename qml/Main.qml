@@ -7351,6 +7351,244 @@ ApplicationWindow {
         }
     }
 
+    ModernDialog {
+        id: playlistDialog
+        objectName: "playlistDialog"
+        readonly property var library: appViewModel.navidrome
+        property string mode: "newPlaylist"
+        property var detail: ({})
+        property int songRow: -1
+        property string songName: ""
+        property string errorKey: ""
+        readonly property bool choosing: mode === "addPlaylist"
+        readonly property bool editing: mode === "editPlaylist"
+        readonly property bool confirming: mode === "deletePlaylist" || mode === "removeSong"
+        readonly property bool saving: library.playlistSaving
+        title: t("music." + mode)
+        width: Math.min(root.width - 48, 454)
+        closePolicy: saving ? Popup.NoAutoClose : Popup.CloseOnEscape
+
+        function present(operation, playlist = {}, row = -1, name = "") {
+            detail = playlist
+            mode = operation
+            songRow = row
+            songName = name
+            errorKey = ""
+            playlistFilter.clear()
+            playlistName.text = playlist.name || ""
+            playlistComment.text = playlist.comment || ""
+            playlistPublic.checked = !!playlist.public
+            open()
+        }
+        onOpened: {
+            if (choosing) playlistFilter.forceActiveFocus()
+            else if (!confirming) playlistName.forceActiveFocus()
+        }
+        onClosed: {
+            library.clearPlaylistSelection()
+            detail = {}
+            playlistName.clear()
+            playlistComment.clear()
+            songName = ""
+        }
+        Connections {
+            target: playlistDialog.library
+            function onPlaylistPickerRequested() { playlistDialog.present("addPlaylist") }
+            function onPlaylistFailed(reason) { playlistDialog.errorKey = reason }
+            function onPlaylistFinished(message) {
+                playlistDialog.close()
+                playlistNotice.text = t("music." + message)
+                noticeTimer.restart()
+            }
+            function onChanged() {
+                if (!playlistDialog.library.active) {
+                    playlistDialog.close()
+                    noticeTimer.stop()
+                }
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: 12
+            enabled: !playlistDialog.saving
+            MutedText {
+                visible: playlistDialog.library.pendingSongCount > 0
+                text: t("music.trackCount").arg(playlistDialog.library.pendingSongCount)
+            }
+            ModernTextField {
+                id: playlistFilter
+                Layout.fillWidth: true
+                visible: playlistDialog.choosing
+                placeholderText: t("music.findPlaylist")
+            }
+            ListView {
+                id: targetPlaylists
+                objectName: "targetPlaylists"
+                visible: playlistDialog.choosing
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(root.height * 0.36, Math.max(82, count * 54))
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar {}
+                model: visible && !playlistDialog.library.playlistLoading
+                    ? playlistDialog.library.playlistChoices(playlistFilter.text) : []
+                delegate: Button {
+                    id: targetPlaylist
+                    required property var modelData
+                    width: targetPlaylists.width - 12
+                    height: 54
+                    padding: 8
+                    hoverEnabled: true
+                    enabled: modelData.editable
+                    opacity: enabled ? 1 : 0.6
+                    Accessible.name: modelData.name
+                    onClicked: playlistDialog.library.addToPlaylist(modelData.id)
+                    background: Rectangle {
+                        radius: 9
+                        color: targetPlaylist.hovered || targetPlaylist.visualFocus ? theme.controlHover : "transparent"
+                    }
+                    contentItem: RowLayout {
+                        spacing: 10
+                        MusicCover {
+                            Layout.preferredWidth: 38
+                            Layout.preferredHeight: 38
+                            coverId: targetPlaylist.modelData.cover
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            BodyText {
+                                Layout.fillWidth: true
+                                text: targetPlaylist.modelData.name
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                font.weight: Font.DemiBold
+                            }
+                            MutedText {
+                                Layout.fillWidth: true
+                                text: [targetPlaylist.modelData.owner, t("music.trackCount").arg(targetPlaylist.modelData.count)].filter(Boolean).join("  ·  ")
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                            }
+                        }
+                        MutedText { text: targetPlaylist.modelData.editable ? "＋" : t("music.readOnly") }
+                    }
+                }
+                LoadingSpinner {
+                    anchors.centerIn: parent
+                    running: playlistDialog.library.playlistLoading
+                    visible: running
+                }
+                MutedText {
+                    anchors.centerIn: parent
+                    visible: !targetPlaylists.count && !playlistDialog.library.playlistLoading && !playlistDialog.errorKey
+                    text: t(playlistFilter.text ? "music.noResults" : "music.empty")
+                }
+            }
+            ModernTextField {
+                id: playlistName
+                objectName: "playlistName"
+                Layout.fillWidth: true
+                visible: playlistDialog.editing || playlistDialog.mode === "newPlaylist"
+                placeholderText: t("music.playlistName")
+                onAccepted: if (playlistSubmit.enabled) playlistSubmit.clicked()
+            }
+            ModernTextField {
+                id: playlistComment
+                Layout.fillWidth: true
+                visible: playlistDialog.editing
+                placeholderText: t("music.comment")
+                onAccepted: if (playlistSubmit.enabled) playlistSubmit.clicked()
+            }
+            ModernCheckBox {
+                id: playlistPublic
+                visible: playlistDialog.editing
+                text: t("music.public")
+            }
+            BodyText {
+                Layout.fillWidth: true
+                visible: playlistDialog.confirming
+                text: playlistDialog.mode === "removeSong" ? t("music.removePrompt").arg(playlistDialog.songName)
+                    : t("music.deletePrompt").arg(playlistDialog.detail.name || "")
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                maximumLineCount: 4
+                elide: Text.ElideRight
+            }
+            MutedText {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                color: theme.destructiveText
+                text: playlistDialog.errorKey ? t("music." + playlistDialog.errorKey) : ""
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                ModernButton {
+                    visible: playlistDialog.editing
+                    danger: true
+                    text: t("action.delete")
+                    onClicked: {
+                        playlistDialog.errorKey = ""
+                        playlistDialog.mode = "deletePlaylist"
+                    }
+                }
+                LoadingSpinner { running: playlistDialog.saving; visible: running; implicitWidth: 22; implicitHeight: 22 }
+                Item { Layout.fillWidth: true }
+                ModernButton {
+                    text: t("action.cancel")
+                    onClicked: playlistDialog.close()
+                }
+                ModernButton {
+                    id: playlistSubmit
+                    objectName: "playlistSubmit"
+                    enabled: playlistDialog.choosing ? !playlistDialog.library.playlistLoading
+                        : playlistDialog.confirming || playlistName.text.trim().length > 0
+                    danger: playlistDialog.confirming
+                    accent: !danger
+                    text: playlistDialog.choosing ? t("music.newPlaylist") : playlistDialog.editing ? t("action.save")
+                        : playlistDialog.mode === "deletePlaylist" ? t("action.delete")
+                        : playlistDialog.mode === "removeSong" ? t("action.remove") : t("music.create")
+                    onClicked: {
+                        playlistDialog.errorKey = ""
+                        const library = playlistDialog.library
+                        const playlistId = playlistDialog.detail.id
+                        if (playlistDialog.choosing) {
+                            playlistDialog.mode = "newPlaylist"
+                            playlistName.forceActiveFocus()
+                        } else if (playlistDialog.editing) {
+                            library.editPlaylist(playlistId, playlistName.text, playlistComment.text, playlistPublic.checked)
+                        } else if (playlistDialog.mode === "deletePlaylist") {
+                            library.deletePlaylist(playlistId)
+                        } else if (playlistDialog.mode === "removeSong") {
+                            library.removePlaylistSong(playlistId, playlistDialog.songRow)
+                        } else library.createPlaylist(playlistName.text)
+                    }
+                }
+            }
+        }
+    }
+
+    Label {
+        id: playlistNotice
+        parent: Overlay.overlay
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 64
+        z: 1100
+        padding: 14
+        color: theme.text
+        visible: noticeTimer.running
+        background: Rectangle { color: theme.surface; radius: 12; border.color: theme.controlEdge }
+        Timer { id: noticeTimer; interval: 2500 }
+    }
+
+    component AddPlayingSongButton: ToolbarGlyphButton {
+        visible: appViewModel.navidrome.active
+        glyphSource: "qrc:/app/icons/glyphs/plus.svg"
+        description: t("music.addPlaylist")
+        tooltipVisible: true
+        onClicked: appViewModel.navidrome.choosePlayingPlaylist()
+    }
+
     component NavidromePage: RowLayout {
         id: music
         objectName: "navidromePage"
@@ -7368,6 +7606,13 @@ ApplicationWindow {
         readonly property bool animate: visible && appViewModel.pageTransitionsEnabled
         readonly property int sectionIndex: sections.indexOf(page.parent || section)
         property int pendingIndex: -1
+        property bool selecting: false
+        property var selectedRows: []
+        readonly property bool editable: section === "playlist" && !!hero.editable
+        function clearSelection() {
+            selecting = false
+            selectedRows = []
+        }
         readonly property int selectedIndex: pendingIndex >= 0 ? pendingIndex : sectionIndex
         property int previousIndex: -1
         spacing: compact ? 16 : 28
@@ -7402,8 +7647,10 @@ ApplicationWindow {
         }
         Connections {
             target: music.library
+            function onPlaylistFinished() { music.clearSelection() }
             function onChanged() {
                 searchBox.text = music.library.page.query || ""
+                music.clearSelection()
             }
             function onBusyChanged() {
                 // Busy clears just before the page commits, including on cancellation.
@@ -7521,9 +7768,35 @@ ApplicationWindow {
                     elide: Text.ElideRight
                 }
                 LoadingSpinner { running: music.library.busy; visible: running; implicitWidth: 24; implicitHeight: 24 }
+                ModernButton {
+                    visible: music.selecting
+                    enabled: music.selectedRows.length > 0
+                    accent: true
+                    text: t("music.addPlaylist") + " (" + music.selectedRows.length + ")"
+                    onClicked: music.library.choosePlaylist(music.selectedRows)
+                }
+                ModernButton {
+                    visible: music.songs.length > 0
+                    text: t(music.selecting ? "action.cancel" : "music.selectSongs")
+                    onClicked: {
+                        if (music.selecting) music.clearSelection()
+                        else music.selecting = true
+                    }
+                }
+                ToolbarGlyphButton {
+                    objectName: "playlistManage"
+                    visible: !music.selecting && (music.section === "playlists" || music.editable)
+                    glyphSource: music.editable ? "qrc:/app/icons/glyphs/pencil.svg" : "qrc:/app/icons/glyphs/plus.svg"
+                    description: t(music.editable ? "music.editPlaylist" : "music.newPlaylist")
+                    tooltipVisible: true
+                    enabled: !music.library.busy
+                    onClicked: music.editable ? playlistDialog.present("editPlaylist", music.hero)
+                        : playlistDialog.present("newPlaylist")
+                }
                 ModernTextField {
                     id: searchBox
                     objectName: "navidromeSearch"
+                    visible: !music.selecting
                     Layout.preferredWidth: Math.max(150, Math.min(310, songsList.width * 0.4))
                     placeholderText: t("music.find")
                     leftPadding: 36
@@ -7630,7 +7903,9 @@ ApplicationWindow {
                                 }
                                 Label {
                                     Layout.fillWidth: true
-                                    text: [music.hero.artist, music.hero.year, music.hero.genre,
+                                    text: [music.hero.artist, music.hero.year, music.hero.genre, music.hero.owner,
+                                        music.section === "playlist" && !music.editable ? t("music.readOnly") : "",
+                                        music.hero.public ? t("music.public") : "", music.hero.comment,
                                         music.hero.count ? t(music.section === "artist" ? "music.albumCount" : "music.trackCount").arg(music.hero.count) : ""].filter(Boolean).join("  ·  ")
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight
@@ -7740,8 +8015,16 @@ ApplicationWindow {
                             font.bold: true
                             color: theme.text
                         }
+                        ToolbarGlyphButton {
+                            objectName: "playlistAddAlbum"
+                            visible: !music.selecting && music.section === "album"
+                            glyphSource: "qrc:/app/icons/glyphs/plus.svg"
+                            description: t("music.addAlbum")
+                            tooltipVisible: true
+                            onClicked: music.library.chooseAlbumPlaylist()
+                        }
                         ModernButton {
-                            visible: !music.hero.id
+                            visible: !music.hero.id && !music.selecting
                             text: t("music.shuffle")
                             onClicked: music.library.play(0, true)
                         }
@@ -7763,15 +8046,20 @@ ApplicationWindow {
                     width: songsList.available
                     height: 60
                     readonly property bool playing: appViewModel.webDavAudioPlaybackActive && playerPageInstance.libraryTrack.id === modelData.id
+                    readonly property bool selected: music.selectedRows.includes(index)
                     Button {
                         id: rowAction
                         anchors.fill: parent
                         hoverEnabled: true
                         Accessible.name: songRow.modelData.name
-                        onClicked: music.library.play(songRow.index, false)
+                        onClicked: {
+                            if (!music.selecting) music.library.play(songRow.index, false)
+                            else music.selectedRows = songRow.selected ? music.selectedRows.filter(row => row !== songRow.index)
+                                : music.selectedRows.concat([songRow.index])
+                        }
                         background: Rectangle {
                             radius: 10
-                            color: songRow.playing ? root.withAlpha(music.accent, 0.12)
+                            color: songRow.selected || songRow.playing ? root.withAlpha(music.accent, 0.12)
                                 : rowAction.hovered || rowAction.visualFocus ? theme.elevated : "transparent"
                         }
                         contentItem: RowLayout {
@@ -7779,7 +8067,8 @@ ApplicationWindow {
                             Label {
                                 Layout.preferredWidth: 34
                                 horizontalAlignment: Text.AlignHCenter
-                                text: rowAction.hovered || songRow.playing ? "▶" : songRow.index + 1
+                                text: music.selecting ? (songRow.selected ? "✓" : "○")
+                                    : rowAction.hovered || songRow.playing ? "▶" : songRow.index + 1
                                 color: songRow.playing || rowAction.hovered ? music.accent : theme.subtle
                             }
                             MusicCover {
@@ -7814,20 +8103,39 @@ ApplicationWindow {
                                 color: theme.muted
                                 font.pixelSize: 12
                             }
-                            Item { Layout.preferredWidth: 44 }
+                            Item { Layout.preferredWidth: music.selecting ? 0 : songActions.width }
                         }
                     }
-                    ToolButton {
-                        id: heart
+                    Row {
+                        id: songActions
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 42; height: 42
-                        padding: 11
-                        Accessible.name: t(songRow.modelData.starred ? "music.unstar" : "music.star")
-                        onClicked: music.library.toggleFavorite(songRow.index)
-                        contentItem: MusicNavIcon {
-                            kind: songRow.modelData.starred ? "filled" : "favorites"
-                            ink: songRow.modelData.starred || heart.hovered ? music.accent : theme.subtle
+                        visible: !music.selecting
+                        ToolbarGlyphButton {
+                            height: 42
+                            visible: music.editable
+                            glyphSource: "qrc:/app/icons/glyphs/minus.svg"
+                            description: t("music.removeSong")
+                            tooltipVisible: true
+                            onClicked: playlistDialog.present("removeSong", music.hero, songRow.index, songRow.modelData.name)
+                        }
+                        ToolbarGlyphButton {
+                            height: 42
+                            glyphSource: "qrc:/app/icons/glyphs/plus.svg"
+                            description: t("music.addPlaylist")
+                            tooltipVisible: true
+                            onClicked: music.library.choosePlaylist([songRow.index])
+                        }
+                        ToolButton {
+                            id: heart
+                            width: 42; height: 42
+                            padding: 11
+                            Accessible.name: t(songRow.modelData.starred ? "music.unstar" : "music.star")
+                            onClicked: music.library.toggleFavorite(songRow.index)
+                            contentItem: MusicNavIcon {
+                                kind: songRow.modelData.starred ? "filled" : "favorites"
+                                ink: songRow.modelData.starred || heart.hovered ? music.accent : theme.subtle
+                            }
                         }
                     }
                 }
@@ -8053,6 +8361,7 @@ ApplicationWindow {
                 }
             }
 
+            AddPlayingSongButton { objectName: "miniPlayerAddSong" }
             AudioTransportButton {
                 id: miniTransport
                 objectName: "miniPlayerTransport"
@@ -13536,6 +13845,7 @@ ApplicationWindow {
                     anchors.rightMargin: root.windowControlsAvailable ? windowControlsPanel.width + 34 : 22
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 10
+                    AddPlayingSongButton { objectName: "audioAddSong" }
                     AudioPanelButton {
                         surface: audioPlayerSurface
                         objectName: "audioLyricsToggle"

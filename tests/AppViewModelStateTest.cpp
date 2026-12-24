@@ -2386,20 +2386,39 @@ private slots:
         bool validAuth = true;
         int artworkRequests = 0;
         QStringList lyricsRequests;
+        QList<QUrlQuery> playlistWrites;
+        QJsonObject playlist{{"id","p1"},{"name","Mix"},{"owner","user+test"},{"readonly",false}};
+        const QJsonObject smart{{"id","p2"},{"name","Smart"},{"owner","user+test"},{"readonly",true}};
+        const QJsonObject shared{{"id","p3"},{"name","Shared"},{"owner","other"},{"public",true}};
+        bool denyWrite = false;
+        bool deleted = false;
         const QString password = "test+pass";
         const QJsonObject album{{"id","a1"},{"name","Sunset City"},{"artist","The Satellites"},
                                 {"year",2026},{"songCount",2},{"coverArt","al-1"},{"genre","Indie Pop"}};
         const QJsonArray songs{
             QJsonObject{{"id","s1"},{"title","After Hours"},{"album","Sunset City"},{"artist","The Satellites"},{"duration",207}},
             QJsonObject{{"id","s2"},{"title","Midnight Train"},{"album","[Unknown Album]"},{"artist","The Satellites"},{"duration",168},{"coverArt","al-5"}}};
+        QJsonArray entries = songs;
         connect(&server, &QTcpServer::newConnection, &server, [&] {
             while (auto* socket = server.nextPendingConnection()) {
                 connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
                 connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
-                    if (!socket->canReadLine()) return;
-                    const auto url = QUrl::fromEncoded(socket->readLine().split(' ').value(1));
-                    socket->readAll();
-                    const QUrlQuery query(url);
+                    const auto bytes = socket->property("request").toByteArray() + socket->readAll();
+                    socket->setProperty("request", bytes);
+                    const auto end = bytes.indexOf("\r\n\r\n");
+                    if (end < 0 || socket->property("handled").toBool()) return;
+                    qint64 length = 0;
+                    for (const auto& line : bytes.first(end).split('\n'))
+                        if (line.toLower().startsWith("content-length:")) length = line.mid(15).trimmed().toLongLong();
+                    if (bytes.size() < end + 4 + length) return;
+                    socket->setProperty("handled", true);
+                    const auto url = QUrl::fromEncoded(bytes.first(end).split(' ').value(1));
+                    QUrlQuery query(url);
+                    if (bytes.startsWith("POST ")) {
+                        validAuth &= !url.hasQuery() && bytes.first(end).contains("application/x-www-form-urlencoded");
+                        query.setQuery(QString::fromLatin1(bytes.mid(end + 4)).replace('+', ' '));
+                        playlistWrites.append(query);
+                    }
                     const auto salt = query.queryItemValue("s");
                     const auto token = QCryptographicHash::hash((password + salt).toUtf8(), QCryptographicHash::Md5).toHex();
                     validAuth &= url.path().startsWith("/music/rest/") && salt.size() >= 6 && !salts.contains(salt)
@@ -2436,9 +2455,31 @@ private slots:
                     } else if (api == "getArtist") {
                         data["artist"] = QJsonObject{{"id",query.queryItemValue("id")},{"name","The Satellites"},{"album",QJsonArray{album}}};
                     } else if (api == "getPlaylists") {
-                        data["playlists"] = QJsonObject{{"playlist",QJsonArray{QJsonObject{{"id","p1"},{"name","Mix"}}}}};
+                        auto lists = QJsonArray{smart, shared};
+                        if (!deleted) lists.prepend(playlist);
+                        data["playlists"] = QJsonObject{{"playlist",lists}};
                     } else if (api == "getPlaylist") {
-                        data["playlist"] = QJsonObject{{"id","p1"},{"name","Mix"},{"entry",songs}};
+                        auto doc = query.queryItemValue("id") == "p2" ? smart : playlist;
+                        doc["entry"] = entries;
+                        data["playlist"] = doc;
+                    } else if (api == "createPlaylist") {
+                        data["playlist"] = QJsonObject{{"id","new"},{"name",query.queryItemValue("name")}};
+                    } else if (api == "updatePlaylist") {
+                        validAuth &= query.queryItemValue("playlistId") == "p1";
+                        if (denyWrite) {
+                            data = {{"status","failed"},{"error",QJsonObject{{"code",50}}}};
+                        } else if (query.hasQueryItem("name")) {
+                            playlist["name"] = query.queryItemValue("name", QUrl::FullyDecoded);
+                            playlist["comment"] = query.queryItemValue("comment", QUrl::FullyDecoded);
+                            playlist["public"] = query.queryItemValue("public") == "true";
+                        } else if (query.hasQueryItem("songIndexToRemove")) {
+                            entries.removeAt(query.queryItemValue("songIndexToRemove").toInt());
+                        } else {
+                            for (const auto& song : query.allQueryItemValues("songIdToAdd"))
+                                entries.append(songs.at(song == "s1" ? 0 : 1));
+                        }
+                    } else if (api == "deletePlaylist") {
+                        deleted = query.queryItemValue("id") == "p1";
                     } else if (api == "getStarred2") {
                         data["starred2"] = QJsonObject{{"song",songs}};
                     } else if (api == "star" || api == "unstar") {
@@ -2713,6 +2754,42 @@ private slots:
         const auto miniTone = [mini] { return mini->property("sleeveTone").value<QColor>(); };
         QTRY_VERIFY(miniTone().red() > miniTone().blue() + 15);
         QCOMPARE(vm.currentPlaybackUrl(), stream);
+        const auto originalQueue = library->queue();
+        auto* picker = window->findChild<QObject*>("playlistDialog");
+        auto* miniAdd = window->findChild<QQuickItem*>("miniPlayerAddSong");
+        QVERIFY(picker && miniAdd && miniAdd->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(miniAdd, "clicked"));
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QTRY_COMPARE(library->playlistChoices("").size(), 3);
+        QCOMPARE(library->playlistChoices(" miX ").size(), 1);
+        QVERIFY(!library->playlistChoices("Smart").first().toMap().value("editable").toBool());
+        QVERIFY(!library->playlistChoices("Shared").first().toMap().value("editable").toBool());
+        library->addToPlaylist("p2");
+        QCOMPARE(picker->property("errorKey").toString(), QString("forbidden"));
+        QVERIFY(playlistWrites.isEmpty());
+        library->addToPlaylist("p1");
+        library->addToPlaylist("p1");
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QCOMPARE(playlistWrites.size(), 1);
+        QCOMPARE(playlistWrites.last().allQueryItemValues("songIdToAdd"), QStringList{"s1"});
+        QCOMPARE(library->queue(), originalQueue);
+        QCOMPARE(vm.currentPlaybackUrl(), stream);
+        QCOMPARE(sourceChanges.count(), 0);
+        QVERIFY(player->paused());
+        auto* submit = picker->findChild<QQuickItem*>("playlistSubmit");
+        auto* name = picker->findChild<QQuickItem*>("playlistName");
+        QVERIFY(submit && name);
+        library->chooseAlbumPlaylist();
+        QTRY_VERIFY(!library->playlistLoading());
+        QVERIFY(QMetaObject::invokeMethod(submit, "clicked"));
+        const QString mixName = "夜 + 雨 & 100%";
+        name->setProperty("text", mixName);
+        QVERIFY(QMetaObject::invokeMethod(submit, "clicked"));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QCOMPARE(playlistWrites.size(), 2);
+        QCOMPARE(playlistWrites.last().queryItemValue("name", QUrl::FullyDecoded), mixName);
+        QCOMPARE(playlistWrites.last().allQueryItemValues("songId"), QStringList({"s1","s2"}));
+        QVERIFY(!playlistWrites.last().hasQueryItem("playlistId"));
         library->toggleFavorite(0);
         QTRY_VERIFY(starred);
         QTRY_VERIFY(library->page().value("songs").toList().first().toMap().value("starred").toBool());
@@ -2799,8 +2876,51 @@ private slots:
         QTRY_COMPARE(library->page().value("section").toString(), QString("artist"));
         library->browse("playlists");
         QTRY_COMPARE(library->page().value("section").toString(), QString("playlists"));
+        auto* manage = window->findChild<QQuickItem*>("playlistManage");
+        QVERIFY(manage && manage->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(manage, "clicked"));
+        name->setProperty("text", "   ");
+        QVERIFY(!submit->isEnabled());
+        name->setProperty("text", "Empty");
+        QVERIFY(QMetaObject::invokeMethod(submit, "clicked"));
+        QTRY_VERIFY(!picker->property("visible").toBool() && !library->busy());
+        QCOMPARE(playlistWrites.size(), 3);
+        QVERIFY(!playlistWrites.last().hasQueryItem("songId"));
+        entries.insert(1, QJsonObject{});
         library->openTile(0);
+        QTRY_COMPARE(library->page().value("songs").toList().size(), 3);
+        library->removePlaylistSong("p1", 2);
         QTRY_COMPARE(library->page().value("songs").toList().size(), 2);
+        QCOMPARE(playlistWrites.last().queryItemValue("songIndexToRemove"), QString("3"));
+        library->choosePlaylist({1, 0});
+        QTRY_VERIFY(!library->playlistLoading());
+        denyWrite = true;
+        library->addToPlaylist("p1");
+        QTRY_COMPARE(picker->property("errorKey").toString(), QString("forbidden"));
+        QCOMPARE(library->pendingSongCount(), 2);
+        denyWrite = false;
+        library->addToPlaylist("p1");
+        QTRY_COMPARE(library->page().value("songs").toList().size(), 4);
+        QCOMPARE(playlistWrites.last().allQueryItemValues("songIdToAdd"), QStringList({"s1","s2"}));
+        library->editPlaylist("p1", mixName, "歌单 & C++", true);
+        QTRY_COMPARE(library->page().value("detail").toMap().value("name").toString(), mixName);
+        QCOMPARE(playlist.value("comment").toString(), QString("歌单 & C++"));
+        QVERIFY(playlist.value("public").toBool());
+        const auto writes = playlistWrites.size();
+        entries.removeFirst();
+        library->removePlaylistSong("p1", 0);
+        QTRY_COMPARE(library->page().value("songs").toList().size(), 3);
+        QCOMPARE(playlistWrites.size(), writes);
+        library->deletePlaylist("p1");
+        QTRY_COMPARE(library->page().value("section").toString(), QString("playlists"));
+        QVERIFY(deleted);
+        QCOMPARE(library->page().value("tiles").toList().size(), 2);
+        library->openTile(0);
+        QTRY_COMPARE(library->page().value("section").toString(), QString("playlist"));
+        QVERIFY(!manage->isVisible());
+        library->deletePlaylist("p2");
+        QVERIFY(!library->playlistSaving());
+        QCOMPARE(playlistWrites.size(), writes + 1);
         library->browse("favorites");
         QTRY_COMPARE(library->page().value("section").toString(), QString("favorites"));
         QVERIFY(validAuth);

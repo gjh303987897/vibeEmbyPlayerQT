@@ -21,12 +21,26 @@
 | 专辑详情 | `getAlbum` 的 `song` |
 | 艺术家及其专辑 | `getArtists`、`getArtist` |
 | 播放列表 | `getPlaylists`、`getPlaylist` 的 `entry` |
+| 创建播放列表 | `createPlaylist` 传入 `name` 和可选的重复 `songId` |
+| 追加和移除歌曲 | `updatePlaylist` 传入 `playlistId`，追加使用重复的 `songIdToAdd`，移除使用 `songIndexToRemove` |
+| 修改名称、描述和公开状态 | `updatePlaylist` 传入 `playlistId`、`name`、`comment` 和 `public` |
+| 删除播放列表 | `deletePlaylist` 传入 `id` |
 | 收藏和歌曲爱心 | `getStarred2`、`star`、`unstar` |
 | 搜索 | `search3` 同时返回专辑、艺术家和歌曲 |
 | 封面及原音频流 | `getCoverArt` 请求 512 像素，`stream` 使用 `format=raw` |
 | 歌词 | `getLyricsBySongId` 按当前歌曲 ID 请求，附加 `enhanced=true` 获取可用的逐词时间 |
 
-专辑和搜索按每类 36 项分页，多查询一项判断是否还有下一页。艺术家、歌单、收藏封面等没有分页参数的列表在本地按页展示。曲目行使用 ListView。常听专辑来自服务端已有的统计。当前版本未向服务器提交播放记录，也未实现歌单编辑、离线下载或 CLI 端音乐浏览。
+专辑和搜索按每类 36 项分页，多查询一项判断是否还有下一页。艺术家、歌单、收藏封面等没有分页参数的列表在本地按页展示。曲目行使用 ListView。常听专辑来自服务端已有的统计。当前版本未向服务器提交播放记录，也未实现离线下载或 CLI 端音乐浏览。
+
+## 管理播放列表
+
+- 在“播放列表”页点击顶部加号，输入名称可创建空歌单。进入可编辑歌单后，点击顶部铅笔修改名称、描述或公开状态。编辑窗口中的删除按钮需要二次确认，删除歌单会保留资料库中的歌曲。
+- 点击歌曲右侧的加号可添加单曲。专辑详情中，歌曲标题行旁的加号添加整张专辑。点击顶部“多选”后可以选中当前页的多首歌曲，按原曲序添加。完整播放器和迷你播放器中的加号会记住点击时正在播放的歌曲。
+- 添加窗口会独立获取全部歌单，可按名称搜索。点击可写歌单直接追加，或选“新建播放列表”将歌曲和名称一起提交。操作失败时窗口保留输入和选择。成功后刷新相关歌单页面，播放队列和进度保持不变。
+- 服务端标为 `readonly` 的歌单（包括智能歌单）仅供浏览、播放和复制歌曲到其他歌单。缺少该字段时，仅在 `owner` 与当前用户名匹配时开放编辑。公开状态不授予编辑权限。服务器仍会校验每次写入。
+- 在可编辑歌单中点歌曲右侧的减号，确认后按原始 `entry` 的零基位置移除该次出现。提交前重新读取歌单并比对曲序，发现变化时刷新页面并提示重新选择。查询和更新是两次独立请求，无法锁定其他客户端在这两次请求之间的修改。
+
+写操作使用 OpenSubsonic 的 `formPost` 表单，保留重复的参数名和顺序。每次最多选择 50,000 首歌曲，服务器可设置更低上限。追加仅使用 `updatePlaylist`，避免携带已有 ID 的 `createPlaylist` 替换原歌单。写入期间禁用重复提交。连接超时时应先刷新歌单确认结果，再决定是否重试。
 
 ## 凭据和播放
 
@@ -57,9 +71,12 @@
 
 `AppViewModelStateTest::navidromeLibraryAndPlayback` 使用独立数据库、本地 HTTP 服务和静音 WAV，覆盖鉴权参数、反向代理路径、卡片保存、列表和详情、封面回退、播放、切歌、收藏、特殊字符搜索、艺术家分页以及错误密码。测试不需要真实账号。
 
+该用例还检查播放列表的 POST 表单、空歌单、整张专辑创建、批量追加、只读和权限拒绝、重复提交、移除重复歌曲、曲序冲突、元数据更新和删除后导航。迷你播放器添加歌曲时，同时检查播放地址、暂停状态和播放队列。
+
 `navidromeLyricsTiming` 检查正负偏移、同一时间的多行歌词、中文逐词区间、异常时间、纯文本与空响应。上面的播放测试同时覆盖按需请求、随进度更新、暂停跳转、重新展开、快速切换分区及缩小后切歌取色。测试向歌词列表发送双向滚轮事件，在滚动停止后检查位置，并验证手动返回、定时跟随和浏览中点击歌词。
 
 - [Navidrome 官方兼容性说明](https://www.navidrome.org/docs/developers/subsonic-api/)
+- [Navidrome 播放列表实现](https://github.com/navidrome/navidrome/blob/master/server/subsonic/playlists.go)、[创建](https://opensubsonic.github.io/docs/endpoints/createplaylist/)、[更新](https://opensubsonic.github.io/docs/endpoints/updateplaylist/)、[删除](https://opensubsonic.github.io/docs/endpoints/deleteplaylist/)
 - [OpenSubsonic 鉴权与协议](https://opensubsonic.github.io/docs/api-reference/)
 - [专辑列表](https://opensubsonic.github.io/docs/endpoints/getalbumlist2/)、[搜索](https://opensubsonic.github.io/docs/endpoints/search3/)、[音频流](https://opensubsonic.github.io/docs/endpoints/stream/)
 - [Apple Music 资料库交互参考](https://support.apple.com/en-lb/guide/music/mus36265ad9/1.7/mac/27)

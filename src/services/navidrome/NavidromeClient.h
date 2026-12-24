@@ -26,7 +26,7 @@ signals:
 
 private:
     QUrl url(const QString& endpoint, Params params) const;
-    void get(const QUrl& url, int limit, std::function<void(QByteArray, int)> done);
+    void send(const QUrl& url, const QByteArray& form, int limit, std::function<void(QByteArray, int)> done);
     ServerConfig m_server;
     QString m_password;
     quint64 m_generation = 0;

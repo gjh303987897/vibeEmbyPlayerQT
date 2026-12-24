@@ -51,14 +51,16 @@ QUrl NavidromeClient::streamUrl(const QString& id) const
     return url("stream", {{"id", id}, {"format", "raw"}});
 }
 
-void NavidromeClient::get(const QUrl& target, int limit, std::function<void(QByteArray, int)> done)
+void NavidromeClient::send(const QUrl& target, const QByteArray& form, int limit, std::function<void(QByteArray, int)> done)
 {
     QNetworkRequest req(target);
     req.setTransferTimeout(20000);
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     req.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
     req.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
-    auto* reply = m_network.get(req);
+    if (!form.isEmpty())
+        req.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+    auto* reply = form.isEmpty() ? m_network.get(req) : m_network.post(req, form);
     connect(reply, &QNetworkReply::sslErrors, reply,
             [reply, trust = m_server.trustSelfSignedCertificate](const QList<QSslError>& errors) {
         SelfSignedTlsPolicy::apply(reply, errors, trust);
@@ -83,7 +85,13 @@ void NavidromeClient::request(const QString& endpoint, const Params& params, Cal
     // Qt transport error strings can include the entire signed query.
     AppLogger::info("navidrome", "Request " + endpoint);
     const int limit = endpoint == "getLyricsBySongId" ? 2 * 1024 * 1024 : 32 * 1024 * 1024;
-    get(url(endpoint, params), limit,
+    auto target = url(endpoint, params);
+    QByteArray form;
+    if (endpoint == "createPlaylist" || endpoint == "updatePlaylist" || endpoint == "deletePlaylist") {
+        form = target.query(QUrl::FullyEncoded).toLatin1();
+        target.setQuery(QString());
+    }
+    send(target, form, limit,
         [this, endpoint, done = std::move(done)](QByteArray bytes, int http) {
         auto* watcher = new QFutureWatcher<Result>(this);
         connect(watcher, &QFutureWatcherBase::finished, this,
@@ -95,12 +103,15 @@ void NavidromeClient::request(const QString& endpoint, const Params& params, Cal
             done(std::move(result));
         });
         watcher->setFuture(QtConcurrent::run([bytes = std::move(bytes), http]() -> Result {
-            if (http == 401 || http == 403) return std::unexpected(QString("auth"));
+            if (http == 401) return std::unexpected(QString("auth"));
+            if (http == 403) return std::unexpected(QString("forbidden"));
             if (bytes.isEmpty()) return std::unexpected(QString("network"));
             const auto root = QJsonDocument::fromJson(bytes).object().value("subsonic-response").toObject();
             if (root.value("status") == "ok") return root;
             const auto code = root.value("error").toObject().value("code").toInt();
             if (code >= 40 && code <= 44) return std::unexpected(QString("auth"));
+            if (code == 50) return std::unexpected(QString("forbidden"));
+            if (code == 70) return std::unexpected(QString("notFound"));
             return std::unexpected(QString("invalid"));
         }));
     });
@@ -108,6 +119,6 @@ void NavidromeClient::request(const QString& endpoint, const Params& params, Cal
 
 void NavidromeClient::artwork(const QString& id, std::function<void(QByteArray)> done)
 {
-    get(url("getCoverArt", {{"id", id}, {"size", "512"}}), 4 * 1024 * 1024,
+    send(url("getCoverArt", {{"id", id}, {"size", "512"}}), {}, 4 * 1024 * 1024,
         [done = std::move(done)](QByteArray bytes, int) { done(std::move(bytes)); });
 }

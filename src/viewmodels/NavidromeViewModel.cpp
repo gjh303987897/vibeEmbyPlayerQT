@@ -8,6 +8,7 @@
 
 namespace {
 constexpr int pageSize = 36;
+constexpr int maxPlaylistBatch = 50000;
 
 QVariantMap itemData(const QJsonObject& obj, const QString& kind)
 {
@@ -20,13 +21,37 @@ QVariantMap itemData(const QJsonObject& obj, const QString& kind)
             {"starred", !obj.value("starred").toString().isEmpty()}};
 }
 
-void appendItems(QVariantList& list, const QJsonArray& items, const QString& kind, int limit = -1)
+QVariantMap playlistData(const QJsonObject& obj, const QString& username)
 {
-    for (const auto& value : items) {
-        if (limit == 0) break;
+    auto item = itemData(obj, "playlist");
+    const auto owner = obj.value("owner").toString();
+    item["owner"] = owner;
+    item["comment"] = obj.value("comment").toString();
+    item["public"] = obj.value("public").toBool();
+    item["editable"] = !obj.value("readonly").toBool(owner.isEmpty() || owner.compare(username, Qt::CaseInsensitive) != 0);
+    return item;
+}
+
+QVariantList playlists(const QJsonObject& response, const QString& username)
+{
+    QVariantList items;
+    for (const auto& value : response.value("playlists").toObject().value("playlist").toArray()) {
         const auto obj = value.toObject();
+        if (!obj.value("id").toString().isEmpty()) items.append(playlistData(obj, username));
+    }
+    return items;
+}
+
+void appendItems(QVariantList& list, const QJsonArray& items, const QString& kind, int limit = -1,
+                 bool preserveIndex = false)
+{
+    for (qsizetype index = 0; index < items.size(); ++index) {
+        if (limit == 0) break;
+        const auto obj = items.at(index).toObject();
         if (obj.value("id").toString().isEmpty()) continue;
-        list.append(itemData(obj, kind));
+        auto item = itemData(obj, kind);
+        if (preserveIndex) item["entryIndex"] = index;
+        list.append(item);
         --limit;
     }
 }
@@ -55,6 +80,8 @@ void NavidromeViewModel::reset()
     ++m_revision;
     m_client.reset();
     m_active = false;
+    m_playlistSaving = false;
+    clearPlaylistSelection();
     m_location = {};
     m_page.clear();
     m_localTiles.clear();
@@ -177,7 +204,7 @@ void NavidromeViewModel::load(Location location, bool push, bool autoplay)
             for (const auto& group : result->value("artists").toObject().value("index").toArray())
                 appendItems(tiles, group.toObject().value("artist").toArray(), "artist");
         } else if (section == "playlists") {
-            appendItems(tiles, result->value("playlists").toObject().value("playlist").toArray(), "playlist");
+            tiles = playlists(*result, server().username);
         } else if (section == "favorites" || section == "search") {
             const auto group = result->value(section == "favorites" ? "starred2" : "searchResult3").toObject();
             for (const auto& kind : {QString("album"), QString("artist"), QString("song")}) {
@@ -192,9 +219,10 @@ void NavidromeViewModel::load(Location location, bool push, bool autoplay)
                 emit failed("invalid");
                 return;
             }
-            detail = itemData(doc, section);
+            detail = section == "playlist" ? playlistData(doc, server().username) : itemData(doc, section);
             if (section == "artist") appendItems(tiles, doc.value("album").toArray(), "album");
-            else appendItems(songs, doc.value(section == "album" ? "song" : "entry").toArray(), "song");
+            else if (section == "playlist") appendItems(songs, doc.value("entry").toArray(), "song", -1, true);
+            else appendItems(songs, doc.value("song").toArray(), "song");
             if (detail.value("cover").toString().isEmpty()) detail["cover"] = location.item.value("cover");
             for (auto& song : songs) {
                 auto map = song.toMap();
@@ -325,6 +353,199 @@ void NavidromeViewModel::toggleFavorite(int index)
         m_page["songs"] = songs;
         emit changed();
     });
+}
+
+void NavidromeViewModel::choosePlaylist(QList<int> rows)
+{
+    const auto songs = m_page.value("songs").toList();
+    std::ranges::sort(rows);
+    QStringList ids;
+    for (const int row : rows) {
+        if (row < 0 || row >= songs.size()) return;
+        ids.append(songs.at(row).toMap().value("id").toString());
+    }
+    loadPlaylistChoices(std::move(ids));
+}
+
+void NavidromeViewModel::chooseAlbumPlaylist()
+{
+    if (m_location.section != "album") return;
+    QStringList ids;
+    const auto songs = m_page.value("songs").toList();
+    for (const auto& song : songs) ids.append(song.toMap().value("id").toString());
+    loadPlaylistChoices(std::move(ids));
+}
+
+void NavidromeViewModel::choosePlayingPlaylist()
+{
+    if (!m_playingSong.isEmpty()) loadPlaylistChoices({m_playingSong});
+}
+
+void NavidromeViewModel::clearPlaylistSelection()
+{
+    ++m_pickerRevision;
+    m_playlistLoading = false;
+    m_playlistChoices.clear();
+    m_pendingSongs.clear();
+    emit playlistStateChanged();
+}
+
+void NavidromeViewModel::loadPlaylistChoices(QStringList ids)
+{
+    if (!m_active || m_playlistSaving || ids.isEmpty()) return;
+    if (ids.size() > maxPlaylistBatch) {
+        emit failed("tooManySongs");
+        return;
+    }
+    const auto revision = ++m_pickerRevision;
+    m_pendingSongs = std::move(ids);
+    m_playlistChoices.clear();
+    m_playlistLoading = true;
+    emit playlistStateChanged();
+    emit playlistPickerRequested();
+    m_client.request("getPlaylists", {}, [this, revision](NavidromeClient::Result result) {
+        if (revision != m_pickerRevision) return;
+        if (result) m_playlistChoices = playlists(*result, server().username);
+        m_playlistLoading = false;
+        emit playlistStateChanged();
+        if (!result) emit playlistFailed(result.error());
+    });
+}
+
+QVariantList NavidromeViewModel::playlistChoices(const QString& filter) const
+{
+    const auto term = filter.trimmed();
+    if (term.isEmpty()) return m_playlistChoices;
+    QVariantList matches;
+    for (const auto& item : m_playlistChoices) {
+        if (item.toMap().value("name").toString().contains(term, Qt::CaseInsensitive)) matches.append(item);
+    }
+    return matches;
+}
+
+void NavidromeViewModel::createPlaylist(const QString& name)
+{
+    if (!m_active || m_playlistSaving || name.trimmed().isEmpty()) return;
+    NavidromeClient::Params params{{"name", name.trimmed()}};
+    for (const auto& song : m_pendingSongs) params.append({"songId", song});
+    writePlaylist("createPlaylist", std::move(params), {}, "created");
+}
+
+void NavidromeViewModel::addToPlaylist(const QString& id)
+{
+    if (!m_active || m_playlistSaving || m_playlistLoading || m_pendingSongs.isEmpty()) return;
+    const bool writable = std::ranges::any_of(m_playlistChoices, [&id](const QVariant& item) {
+        const auto playlist = item.toMap();
+        return playlist.value("id") == id && playlist.value("editable").toBool();
+    });
+    if (!writable) {
+        emit playlistFailed("forbidden");
+        return;
+    }
+    NavidromeClient::Params params{{"playlistId", id}};
+    for (const auto& song : m_pendingSongs) params.append({"songIdToAdd", song});
+    writePlaylist("updatePlaylist", std::move(params), id, "added");
+}
+
+bool NavidromeViewModel::canEditPlaylist(const QString& id) const
+{
+    const auto detail = m_page.value("detail").toMap();
+    return m_active && m_location.section == "playlist" && !id.isEmpty()
+        && detail.value("id") == id && detail.value("editable").toBool();
+}
+
+void NavidromeViewModel::editPlaylist(const QString& id, const QString& name, const QString& comment, bool isPublic)
+{
+    if (m_playlistSaving || name.trimmed().isEmpty()) return;
+    if (!canEditPlaylist(id)) {
+        emit playlistFailed("forbidden");
+        return;
+    }
+    writePlaylist("updatePlaylist", {{"playlistId", id}, {"name", name.trimmed()}, {"comment", comment},
+                  {"public", isPublic ? "true" : "false"}}, id, "saved");
+}
+
+void NavidromeViewModel::deletePlaylist(const QString& id)
+{
+    if (m_playlistSaving) return;
+    if (!canEditPlaylist(id)) {
+        emit playlistFailed("forbidden");
+        return;
+    }
+    writePlaylist("deletePlaylist", {{"id", id}}, id, "deleted");
+}
+
+void NavidromeViewModel::removePlaylistSong(const QString& id, int row)
+{
+    if (m_playlistSaving) return;
+    if (!canEditPlaylist(id)) {
+        emit playlistFailed("forbidden");
+        return;
+    }
+    const auto songs = m_page.value("songs").toList();
+    const auto song = songs.value(row).toMap();
+    if (!song.contains("entryIndex")) return;
+    const int index = song.value("entryIndex").toInt();
+    m_playlistSaving = true;
+    emit playlistStateChanged();
+    m_client.request("getPlaylist", {{"id", id}}, [this, id, index, songs](NavidromeClient::Result result) {
+        if (!result) {
+            finishPlaylist(id, {}, result.error());
+            return;
+        }
+        const auto doc = result->value("playlist").toObject();
+        const auto entries = doc.value("entry").toArray();
+        qsizetype matched = 0;
+        for (qsizetype position = 0; position < entries.size(); ++position) {
+            const auto songId = entries.at(position).toObject().value("id").toString();
+            if (songId.isEmpty()) continue;
+            const auto original = songs.value(matched).toMap();
+            if (original.value("entryIndex").toInt() != position || original.value("id") != songId) {
+                finishPlaylist(id, "listChanged");
+                return;
+            }
+            ++matched;
+        }
+        if (doc.value("id").toString() != id || matched != songs.size()) {
+            finishPlaylist(id, "listChanged");
+            return;
+        }
+        if (!playlistData(doc, server().username).value("editable").toBool()) {
+            finishPlaylist(id, {}, "forbidden");
+            return;
+        }
+        writePlaylist("updatePlaylist", {{"playlistId", id}, {"songIndexToRemove", QString::number(index)}},
+                      id, "removed");
+    });
+}
+
+void NavidromeViewModel::writePlaylist(const QString& endpoint, NavidromeClient::Params params,
+                                       const QString& id, const QString& message)
+{
+    m_playlistSaving = true;
+    emit playlistStateChanged();
+    m_client.request(endpoint, params, [this, id, message](NavidromeClient::Result result) {
+        finishPlaylist(id, message, result ? QString() : result.error());
+    });
+}
+
+void NavidromeViewModel::finishPlaylist(const QString& id, const QString& message, const QString& error)
+{
+    m_playlistSaving = false;
+    if (!error.isEmpty()) {
+        emit playlistStateChanged();
+        emit playlistFailed(error);
+        return;
+    }
+    clearPlaylistSelection();
+    if (!m_busy && m_location.section == "playlist" && m_location.item.value("id") == id) {
+        if (message == "deleted") {
+            if (!back()) browse("playlists");
+        } else refresh();
+    } else if (!m_busy && m_location.section == "playlists") {
+        refresh();
+    }
+    emit playlistFinished(message);
 }
 
 QString NavidromeViewModel::artwork(const QString& id)

@@ -1,6 +1,6 @@
 # VIBEDOCS
 
-- [Navidrome.md](Navidrome.md) 记录桌面音乐资料库的鉴权、分页、封面缓存、播放队列和同步歌词。
+- [Navidrome.md](Navidrome.md) 记录桌面音乐资料库的鉴权、分页、播放列表管理、封面缓存、播放队列和同步歌词。
 
 - `EncryptedHlsTarContainer.md` documents the indexed `.m3u8sp` TAR container and its local/WebDAV playback rules.
 
