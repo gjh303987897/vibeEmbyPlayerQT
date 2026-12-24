@@ -8,6 +8,7 @@
 #include "models/IptvPlaylist.h"
 #include "models/UserSession.h"
 #include "network/NetworkClient.h"
+#include "services/credentials/ServiceCredentialCache.h"
 #include "services/encryptedhls/EncryptedHlsBatchPackager.h"
 #include "services/webdav/TransferManager.h"
 #include "services/webdav/WebDavClient.h"
@@ -990,7 +991,7 @@ private:
                                   const QString& encryptedSessionId = {});
     void startLogin(const ServerConfig& server, const QString& password);
     void openNavidrome(ServerConfig server, QString password, bool saveCard, bool savedPassword = false);
-    void invalidateServiceActivation();
+    void invalidateServiceActivation(bool keepPendingCard = false);
     void loadServiceHome();
     void loadIptvService(const ServiceCard& card);
     void applyIptvService(const ServiceCard& card,
@@ -1027,6 +1028,7 @@ private:
     std::optional<QString> loadWebDavPassword(const ServerConfig& server);
     QUrl childWebDavUrl(const QString& name, bool directory) const;
     void loadM3u8sWebDavDirectory(const QUrl& url);
+    bool prepareM3u8sWebDavPassword();
     void enqueueM3u8sPackageUpload(const EncryptedHlsPackageResult& result);
     void finishM3u8sExportIfReady();
     void cleanupM3u8sStagingDirectory();
@@ -1190,6 +1192,7 @@ private:
     QString m_errorMessage;
     AppErrorPresentation m_errorPresentation;
     std::optional<UserSession> m_session;
+    ServiceCredentialCache m_serviceCredentials;
     std::optional<ServiceCard> m_pendingServiceCard;
     quint64 m_serviceEditorRevision { 0 };
     bool m_iptvImportRunning { false };

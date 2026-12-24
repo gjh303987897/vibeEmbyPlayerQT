@@ -491,6 +491,89 @@ private slots:
     }
 #endif
 #ifdef Q_OS_MACOS
+    void macAutoLoginCacheIsolation()
+    {
+        ServiceCredentialCache cache;
+        auto server = card("cache-test").server;
+        server.autoLogin = true;
+        cache.remember(server, "fixture");
+        QVERIFY(cache.lookup(server).value == "fixture");
+        auto changed = server;
+        changed.username = "other";
+        QVERIFY(cache.lookup(changed).value.isEmpty());
+        changed = server;
+        changed.baseUrl = "https://other.invalid/";
+        QVERIFY(cache.lookup(changed).value.isEmpty());
+        changed = server;
+        changed.serviceType = ServiceType::Navidrome;
+        QVERIFY(cache.lookup(changed).value.isEmpty());
+        changed = server;
+        changed.privateMode = true;
+        QVERIFY(cache.lookup(changed).value.isEmpty());
+        changed = server;
+        changed.autoLogin = false;
+        QVERIFY(cache.lookup(changed).value.isEmpty());
+        cache.forget(server.id);
+        cache.remember(changed, "disabled");
+        QVERIFY(cache.lookup(server).value.isEmpty());
+    }
+
+    void macWebDavAutoLoginReentry()
+    {
+        TsslViewModelProfile profile;
+        QTemporaryDir temporary;
+        DirectoryEndpoint endpoint;
+        QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+        AppViewModel vm(nullptr, temporary.filePath("dav.db"));
+        vm.initialize();
+        vm.setPageTransitionsEnabled(false);
+        vm.beginAddServiceCard();
+        vm.setServiceType("WebDAV");
+        vm.setServerUrl(QString("http://127.0.0.1:%1/").arg(endpoint.serverPort()));
+        vm.setUsername(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        vm.setAutoLogin(true);
+        vm.saveServiceCard();
+        QTRY_COMPARE(vm.services()->count(), 1);
+        const auto serviceId = vm.services()->cardAt(0)->server.id;
+        const auto cleanup = qScopeGuard([&] { static_cast<void>(CredentialStore::deletePassword(serviceId)); });
+        QVERIFY(CredentialStore::savePassword(serviceId, vm.username(), "fixture"));
+        QSignalSpy prompts(&vm, &AppViewModel::passwordRequired);
+        vm.selectServiceCard(0);
+        QTRY_VERIFY(vm.currentView() == "webdav" && !vm.loading());
+        vm.backToServices();
+        QVERIFY(CredentialStore::deletePassword(serviceId));
+        vm.selectServiceCard(0);
+        QTRY_VERIFY(vm.currentView() == "webdav" && !vm.loading());
+        QCOMPARE(endpoint.lists, 2);
+        QCOMPARE(prompts.size(), 0);
+        vm.logout();
+        vm.selectServiceCard(0);
+        QTRY_COMPARE(prompts.size(), 1);
+        vm.loginSelectedService("replacement");
+        QTRY_VERIFY(vm.currentView() == "webdav" && !vm.loading());
+        vm.backToServices();
+        vm.editServiceCard(0);
+        vm.setPassword("updated");
+        vm.saveServiceCard();
+        QVERIFY(!vm.hasError());
+        QVERIFY(CredentialStore::deletePassword(serviceId));
+        vm.selectServiceCard(0);
+        QTRY_VERIFY(vm.currentView() == "webdav" && !vm.loading());
+        vm.backToServices();
+        const auto service = *vm.services()->cardAt(0);
+        vm.deleteServiceCard(0, false);
+        QTRY_COMPARE(vm.services()->count(), 0);
+        vm.services()->setCards({service});
+        vm.selectServiceCard(0);
+        QTRY_COMPARE(prompts.size(), 2);
+        vm.editServiceCard(0);
+        vm.setAutoLogin(false);
+        vm.saveServiceCard();
+        QTRY_VERIFY(!vm.services()->cardAt(0)->server.autoLogin);
+        vm.selectServiceCard(0);
+        QTRY_COMPARE(prompts.size(), 3);
+    }
+
     void macTrayMenu()
     {
         QTemporaryDir temporary;
@@ -2737,6 +2820,32 @@ private slots:
         vm.loginSelectedService(password);
         QTRY_COMPARE(vm.currentView(), QString("navidrome"));
         vm.backToServices();
+#ifdef Q_OS_MACOS
+        const auto serviceId = vm.services()->cardAt(0)->server.id;
+        const auto cleanup = qScopeGuard([&] { static_cast<void>(CredentialStore::deletePassword(serviceId)); });
+        vm.editServiceCard(0);
+        vm.setAutoLogin(true);
+        vm.setPassword({});
+        vm.saveServiceCard();
+        QTRY_VERIFY(vm.services()->cardAt(0)->server.autoLogin);
+        QVERIFY(CredentialStore::savePassword(serviceId, "user+test", password));
+        vm.selectServiceCard(0);
+        QTRY_COMPARE(vm.currentView(), QString("navidrome"));
+        vm.backToServices();
+        QVERIFY(CredentialStore::deletePassword(serviceId));
+        vm.selectServiceCard(0);
+        QTRY_COMPARE(vm.currentView(), QString("navidrome"));
+        QCOMPARE(prompt.size(), 1);
+        QVERIFY(validAuth);
+        vm.backToServices();
+        rejectLogin = true;
+        vm.selectServiceCard(0);
+        QTRY_COMPARE(prompt.size(), 2);
+        QVERIFY(vm.hasError());
+        vm.selectServiceCard(0);
+        QTRY_COMPARE(prompt.size(), 3);
+        QVERIFY(!vm.hasError());
+#endif
     }
     void webDavAudioShowsEmbeddedArtworkAndWindowControls()
     {
@@ -2954,6 +3063,31 @@ private slots:
         QTRY_COMPARE(vm.services()->count(), 2);
         QTRY_VERIFY(!vm.globalHistoryLoading());
         QVERIFY(!vm.hasError());
+#ifdef Q_OS_MACOS
+        DirectoryEndpoint endpoint;
+        QVERIFY(endpoint.listen(QHostAddress::LocalHost));
+        auto privateCard = card(QUuid::createUuid().toString(QUuid::WithoutBraces), true);
+        privateCard.server.baseUrl = QString("http://127.0.0.1:%1/").arg(endpoint.serverPort());
+        privateCard.server.autoLogin = true;
+        QVERIFY(repository.saveServer(privateCard.server));
+        const auto cleanup = qScopeGuard([&] { static_cast<void>(repository.deleteServer(privateCard.server.id, true)); });
+        vm.services()->setCards({privateCard});
+        vm.editServiceCard(0);
+        vm.loginSelectedService("private-fixture");
+        QTRY_VERIFY(vm.currentView() == "webdav" && !vm.loading());
+        QVERIFY(CredentialStore::deletePassword(privateCard.server.id));
+        vm.backToServices();
+        vm.exitPrivacyMode();
+        QVERIFY(vm.unlockPrivacyMode("1234"));
+        QTRY_COMPARE(vm.services()->count(), 3);
+        QSignalSpy prompts(&vm, &AppViewModel::passwordRequired);
+        for (int row = 0; row < vm.services()->count(); ++row) {
+            if (vm.services()->cardAt(row)->server.id == privateCard.server.id) vm.selectServiceCard(row);
+        }
+        vm.serviceCardTransitionExpanded();
+        QTRY_COMPARE(prompts.size(), 1);
+        QVERIFY(repository.deleteServer(privateCard.server.id, true));
+#endif
         vm.backToServices(); // A private-mode refresh is now queued/in flight.
         vm.exitPrivacyMode();
         QCOMPARE(vm.services()->count(), 1); // No event-loop turn is needed to hide it.

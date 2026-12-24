@@ -1464,7 +1464,7 @@ std::expected<std::optional<UserSession>, QString> SessionRepository::loadLastSe
     return sessionFromQuery(query);
 }
 
-std::expected<std::optional<UserSession>, QString> SessionRepository::loadSession(const QString& serverId)
+std::expected<std::optional<UserSession>, QString> SessionRepository::loadSession(const QString& serverId, TokenHint* hint)
 {
     if (auto openResult = ensureOpen(); !openResult) {
         return std::unexpected(openResult.error());
@@ -1483,7 +1483,7 @@ std::expected<std::optional<UserSession>, QString> SessionRepository::loadSessio
         return std::unexpected(sqlError(query));
     }
 
-    return sessionFromQuery(query);
+    return sessionFromQuery(query, hint);
 }
 
 std::expected<std::optional<RecommendationCacheRecord>, QString> SessionRepository::loadEmbyRecommendationCache(
@@ -2604,7 +2604,7 @@ std::expected<void, QString> SessionRepository::migrateDailyUsageStatsTable()
     return transaction.commit();
 }
 
-std::expected<std::optional<UserSession>, QString> SessionRepository::sessionFromQuery(QSqlQuery& query)
+std::expected<std::optional<UserSession>, QString> SessionRepository::sessionFromQuery(QSqlQuery& query, TokenHint* hint)
 {
     if (!query.next()) {
         return std::optional<UserSession> {};
@@ -2624,9 +2624,17 @@ std::expected<std::optional<UserSession>, QString> SessionRepository::sessionFro
     session.server = server;
     session.userId = query.value(8).toString();
     session.username = query.value(9).toString();
-    const auto token = SessionTokenCipher::unprotect(query.value(10).toString());
-    if (!token) return std::unexpected(token.error());
-    session.accessToken = *token;
+    const auto stored = query.value(10).toString();
+    const bool reusable = hint && server.autoLogin && SessionTokenCipher::isCredentialReference(stored);
+    if (reusable && stored == hint->reference && !hint->token.isEmpty()) {
+        session.accessToken = hint->token;
+    } else {
+        auto token = SessionTokenCipher::unprotect(stored);
+        if (!token) return std::unexpected(token.error());
+        session.accessToken = std::move(*token);
+        if (reusable) *hint = {stored, session.accessToken};
+        else if (hint) *hint = {};
+    }
     session.createdAt = QDateTime::fromString(query.value(11).toString(), Qt::ISODate);
     return std::optional<UserSession> { session };
 }

@@ -97,7 +97,11 @@ public:
     QStringList pendingMissedScheduledPlaybackTaskIds() const;
     void setPendingMissedScheduledPlaybackTaskIds(const QStringList& taskIds);
     std::expected<std::optional<UserSession>, QString> loadLastSession();
-    std::expected<std::optional<UserSession>, QString> loadSession(const QString& serverId);
+    struct TokenHint {
+        QString reference;
+        QString token;
+    };
+    std::expected<std::optional<UserSession>, QString> loadSession(const QString& serverId, TokenHint* hint = nullptr);
     std::expected<std::optional<RecommendationCacheRecord>, QString> loadEmbyRecommendationCache(
         const QString& serverId,
         const QString& userId);
@@ -232,7 +236,7 @@ private:
     std::expected<void, QString> collectUnusedSessionCredentials();
     void discardUncommittedSessionCredential(const QString& reference);
     std::expected<void, QString> migrateDailyUsageStatsTable();
-    std::expected<std::optional<UserSession>, QString> sessionFromQuery(QSqlQuery& query);
+    std::expected<std::optional<UserSession>, QString> sessionFromQuery(QSqlQuery& query, TokenHint* hint = nullptr);
 
     QString m_connectionName;
     QString m_databasePathOverride;

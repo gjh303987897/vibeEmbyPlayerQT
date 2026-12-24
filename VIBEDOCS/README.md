@@ -21,6 +21,7 @@
 - [SqlTransaction.md](SqlTransaction.md)：SQLite 提交失败后的统一事务清理。
 - [SessionTokenCipher.md](SessionTokenCipher.md)：DPAPI/系统凭据引用、旧会话迁移、事务清理和平台边界。
 - [NativeCredentialStore.md](NativeCredentialStore.md)：系统凭据原生后端、依赖与 CI 测试环境。
+- [ServiceCredentialCache.md](ServiceCredentialCache.md) 记录 macOS 自动登录凭据的复用范围、清理时机与验证方法。
 - [FfmpegProgress.md](FfmpegProgress.md)：打包和还原共用的安全进度行解析。
 
 - [CLI-Tutorial.md](CLI-Tutorial.md)：完整用户教程，覆盖全部 CLI 命令、参数、配置键、视频加密/还原、后台任务，以及 PowerShell/CMD/GitHub Actions 自动化示例。

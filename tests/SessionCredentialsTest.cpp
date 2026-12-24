@@ -50,6 +50,33 @@ QSet<QString> credentialTargets()
 class SessionCredentialsTest final : public QObject {
     Q_OBJECT
 private slots:
+#ifdef Q_OS_MACOS
+    void tokenHintRequiresCurrentReference()
+    {
+        QTemporaryDir directory;
+        const auto connection = id();
+        SessionRepository repository(connection, directory.filePath("session.db"));
+        QVERIFY(repository.initialize());
+        auto item = session();
+        QVERIFY(repository.saveSession(item));
+        const auto cleanup = qScopeGuard([&] { static_cast<void>(repository.clearServerSession(item.server.id)); });
+        SessionRepository::TokenHint hint;
+        auto first = repository.loadSession(item.server.id, &hint);
+        QVERIFY(first && *first && hint.token == item.accessToken);
+        QVERIFY(SessionTokenCipher::isCredentialReference(hint.reference));
+        QVERIFY(SessionTokenCipher::discard(hint.reference));
+        QVERIFY(!repository.loadSession(item.server.id));
+        auto reused = repository.loadSession(item.server.id, &hint);
+        QVERIFY(reused && *reused && (**reused).accessToken == item.accessToken);
+        item.accessToken = id();
+        QVERIFY(repository.saveSession(item));
+        auto replaced = repository.loadSession(item.server.id, &hint);
+        QVERIFY(replaced && *replaced && (**replaced).accessToken == item.accessToken);
+        QVERIFY(repository.clearServerSession(item.server.id));
+        auto missing = repository.loadSession(item.server.id, &hint);
+        QVERIFY(missing && !*missing);
+    }
+#endif
     void nativeRoundTripRejectsMissingAndMalformedReferences()
     {
         const auto token = QStringLiteral("native-中文-secret-") + id();

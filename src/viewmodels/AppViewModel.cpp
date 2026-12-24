@@ -166,6 +166,7 @@ constexpr qsizetype embyRecommendationVisibleLimit = 8;
 
 struct ServiceActivationData final {
     std::optional<UserSession> session;
+    QString sessionReference;
     std::optional<QString> storedPassword;
     std::optional<IptvPlaylist> iptvPlaylist;
     std::vector<IptvChannel> iptvChannels;
@@ -189,7 +190,8 @@ QString serviceActivationConnectionName()
         .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
 }
 
-ServiceActivationResult prepareServiceActivation(const ServiceCard& card, const QString& databasePath)
+ServiceActivationResult prepareServiceActivation(const ServiceCard& card, const QString& databasePath,
+                                                const ServiceCredentialCache::Credential& cached)
 {
     ServiceActivationData data;
     switch (card.server.serviceType) {
@@ -213,6 +215,10 @@ ServiceActivationResult prepareServiceActivation(const ServiceCard& card, const 
     case ServiceType::Navidrome:
     case ServiceType::WebDAV:
         if (card.server.autoLogin && CredentialStore::isAvailable()) {
+            if (!cached.value.isEmpty()) {
+                data.storedPassword = cached.value;
+                break;
+            }
             auto password = CredentialStore::loadPassword(card.server.id);
             if (!password) {
                 data.warning = password.error();
@@ -225,12 +231,14 @@ ServiceActivationResult prepareServiceActivation(const ServiceCard& card, const 
     case ServiceType::Jellyfin:
         if (card.server.autoLogin) {
             SessionRepository repository(serviceActivationConnectionName(), databasePath);
-            auto session = repository.loadSession(card.server.id);
+            SessionRepository::TokenHint hint{cached.reference, cached.value};
+            auto session = repository.loadSession(card.server.id, &hint);
             if (!session) {
                 return std::unexpected(session.error());
             }
             if (session->has_value()) {
                 data.session = std::move(**session);
+                data.sessionReference = std::move(hint.reference);
             }
         }
         break;
@@ -255,6 +263,11 @@ double playbackPercentageForTicks(const MediaItem& item, qint64 positionTicks)
         return std::clamp(static_cast<double>(std::max<qint64>(0, positionTicks)) * 100.0 / static_cast<double>(item.runTimeTicks), 0.0, 100.0);
     }
     return std::clamp(item.playedPercentage, 0.0, 100.0);
+}
+
+bool credentialsRejected(const NetworkError& error)
+{
+    return error.httpStatus == 401 || error.httpStatus == 403;
 }
 
 QString displayNetworkError(const NetworkError& error)
@@ -2631,6 +2644,7 @@ AppViewModel::AppViewModel(QObject* parent, QString databasePath)
     m_usageFlushTimer.start();
     if (auto* app = QCoreApplication::instance()) {
         connect(app, &QCoreApplication::aboutToQuit, this, [this]() {
+            m_serviceCredentials.clear();
             m_iptvProbe.cancel();
             m_iptvProbeQueue.clear();
             m_iptvProbeInFlight = false;
@@ -5394,8 +5408,11 @@ void AppViewModel::login()
 void AppViewModel::saveServiceCard()
 {
     if (m_iptvImportRunning) return;
+    if (m_serviceActivationInFlight) invalidateServiceActivation(true);
     clearError();
     const auto server = makeServerConfig();
+    if (m_pendingServiceCard) m_serviceCredentials.forget(m_pendingServiceCard->server.id);
+    m_serviceCredentials.forget(server.id);
     if (server.serviceType == ServiceType::Navidrome) {
         openNavidrome(server, m_password, true);
         return;
@@ -5497,14 +5514,14 @@ void AppViewModel::saveServiceCard()
     setCurrentView(QStringLiteral("services"));
 }
 
-void AppViewModel::invalidateServiceActivation()
+void AppViewModel::invalidateServiceActivation(bool keepPendingCard)
 {
     ++m_serviceActivationGeneration;
     m_serviceActivationInFlight = false;
     m_serviceCardTransitionActive = false;
     m_serviceCardTransitionExpanded = true;
     m_pendingServiceActivationCommit = {};
-    setPendingServiceCard(std::nullopt);
+    if (!keepPendingCard) setPendingServiceCard(std::nullopt);
     if (m_currentView == QStringLiteral("services")) {
         setLoading(false);
     }
@@ -5648,10 +5665,12 @@ void AppViewModel::selectServiceCard(int row)
                         setError(result->warning);
                     }
                     if (card.server.autoLogin && result->storedPassword) {
-                        if (card.server.serviceType == ServiceType::Navidrome)
+                        if (card.server.serviceType == ServiceType::Navidrome) {
                             openNavidrome(card.server, *result->storedPassword, false, true);
-                        else
+                        } else {
+                            m_serviceCredentials.remember(card.server, *result->storedPassword);
                             loadWebDavService(card, *result->storedPassword);
+                        }
                         return;
                     }
                     setLoading(false);
@@ -5664,6 +5683,10 @@ void AppViewModel::selectServiceCard(int row)
                     return;
                 }
 
+                if (!result->sessionReference.isEmpty()) {
+                    m_serviceCredentials.remember(result->session->server, result->session->accessToken,
+                                                  result->sessionReference);
+                }
                 setSession(std::move(*result->session));
                 loadServiceHome();
                 // Keep the selected card in its loading state until the
@@ -5682,8 +5705,9 @@ void AppViewModel::selectServiceCard(int row)
                 QTimer::singleShot(serviceActivationCommitDelayMs, this, std::move(commit));
             }
         });
-        watcher->setFuture(QtConcurrent::run([card, path = m_databasePathOverride]() {
-            return prepareServiceActivation(card, path);
+        watcher->setFuture(QtConcurrent::run([card, path = m_databasePathOverride,
+                                              cached = m_serviceCredentials.lookup(card.server)]() {
+            return prepareServiceActivation(card, path, cached);
         }));
     });
 }
@@ -5757,6 +5781,7 @@ void AppViewModel::loginSelectedService(const QString& password)
         setError(QStringLiteral("No service is selected"));
         return;
     }
+    m_serviceCredentials.forget(m_pendingServiceCard->server.id);
     if (m_pendingServiceCard->server.serviceType == ServiceType::IPTV) {
         loadIptvService(*m_pendingServiceCard);
         return;
@@ -6730,7 +6755,9 @@ bool AppViewModel::replayMediaServerHistory(const PlaybackHistoryItem& historyIt
         return false;
     }
 
-    const auto sessionResult = m_repository.loadSession(card->server.id);
+    const auto cached = m_serviceCredentials.lookup(card->server);
+    SessionRepository::TokenHint hint{cached.reference, cached.value};
+    const auto sessionResult = m_repository.loadSession(card->server.id, &hint);
     if (!sessionResult) {
         setError(sessionResult.error());
         return false;
@@ -6748,6 +6775,9 @@ bool AppViewModel::replayMediaServerHistory(const PlaybackHistoryItem& historyIt
         return true;
     }
 
+    if (!hint.reference.isEmpty()) {
+        m_serviceCredentials.remember((**sessionResult).server, hint.token, hint.reference);
+    }
     clearIptvState();
     clearWebDavState();
     setSession(**sessionResult);
@@ -6768,8 +6798,8 @@ bool AppViewModel::replayMediaServerHistory(const PlaybackHistoryItem& historyIt
         }
         setLoading(false);
         if (!result) {
-            if (result.error().kind == NetworkErrorKind::Http &&
-                (result.error().httpStatus == 401 || result.error().httpStatus == 403)) {
+            if (result.error().kind == NetworkErrorKind::Http && credentialsRejected(result.error())) {
+                m_serviceCredentials.forget(historyCopy.serviceId);
                 const auto card = serviceCardForHistory(historyCopy.serviceId);
                 if (card) {
                     m_pendingHistoryReplay = historyCopy;
@@ -8715,6 +8745,7 @@ bool AppViewModel::createM3u8sFromSelectedSources()
             setError(trText(QStringLiteral("m3u8s.invalidFallback")));
             return false;
         }
+        if (!prepareM3u8sWebDavPassword()) return false;
         m_m3u8sStagingDirectory = std::make_unique<QTemporaryDir>(
             QDir(temporaryDirectory.absoluteFilePath()).filePath(QStringLiteral("vibe-m3u8s-XXXXXX")));
         if (!m_m3u8sStagingDirectory->isValid()) {
@@ -8935,11 +8966,7 @@ void AppViewModel::selectM3u8sWebDavService(const QString& serviceId)
         return;
     }
     m_m3u8sWebDavCard = selected;
-    m_m3u8sWebDavPassword = loadWebDavPassword(selected->server).value_or(QString {});
-    if (m_m3u8sWebDavPassword.isEmpty() && m_currentWebDavCard &&
-        m_currentWebDavCard->server.id == selected->server.id) {
-        m_m3u8sWebDavPassword = m_webDavPassword;
-    }
+    m_m3u8sWebDavPassword.clear();
     setM3u8sWebDavServiceId(serviceId);
     m_m3u8sWebDavPickerHistory.clear();
     loadM3u8sWebDavDirectory(ensureDirectoryUrl(QUrl(selected->server.baseUrl)));
@@ -8974,6 +9001,20 @@ void AppViewModel::useCurrentM3u8sWebDavDirectory()
     emit m3u8sSettingsChanged();
 }
 
+bool AppViewModel::prepareM3u8sWebDavPassword()
+{
+    if (!m_m3u8sWebDavCard) return false;
+    if (!m_m3u8sWebDavPassword.isEmpty()) return true;
+    const auto server = m_m3u8sWebDavCard->server;
+    const auto password = loadWebDavPassword(server);
+    if (!m_m3u8sWebDavCard || m_m3u8sWebDavCard->server.id != server.id || hasError()) return false;
+    m_m3u8sWebDavPassword = password.value_or(QString{});
+    if (m_m3u8sWebDavPassword.isEmpty() && m_currentWebDavCard && m_currentWebDavCard->server.id == server.id) {
+        m_m3u8sWebDavPassword = m_webDavPassword;
+    }
+    return true;
+}
+
 void AppViewModel::loadM3u8sWebDavDirectory(const QUrl& url)
 {
     if (!m_m3u8sWebDavCard) {
@@ -8981,18 +9022,24 @@ void AppViewModel::loadM3u8sWebDavDirectory(const QUrl& url)
     }
     const auto generation = ++m_m3u8sWebDavPickerGeneration;
     const auto card = *m_m3u8sWebDavCard;
+    clearError();
+    if (!prepareM3u8sWebDavPassword()) return;
     const auto password = m_m3u8sWebDavPassword;
     const auto directoryUrl = ensureDirectoryUrl(url);
     m_m3u8sWebDavPickerLoading = true;
     m_m3u8sWebDavPickerUrl = directoryUrl;
     emit m3u8sWebDavPickerChanged();
     m_webDavClient.listDirectory(card.server, password, directoryUrl,
-        [this, generation, directoryUrl](WebDavListResult result) {
+        [this, generation, directoryUrl, serviceId = card.server.id](WebDavListResult result) {
             if (generation != m_m3u8sWebDavPickerGeneration) {
                 return;
             }
             m_m3u8sWebDavPickerLoading = false;
             if (!result) {
+                if (credentialsRejected(result.error())) {
+                    m_serviceCredentials.forget(serviceId);
+                    m_m3u8sWebDavPassword.clear();
+                }
                 m_m3u8sWebDavDirectories.clear();
                 setError(result.error().message);
             } else {
@@ -9112,6 +9159,9 @@ bool AppViewModel::unlockPrivacyMode(const QString& pin)
     }
 
     m_scheduledPlaybackManager.stop();
+    invalidateServiceActivation();
+    m_serviceCredentials.clear();
+    m_m3u8sWebDavPassword.clear();
     m_privacyMode = true;
     m_webDav.setPrivacyMode(true);
     emit privacyModeChanged();
@@ -9133,6 +9183,8 @@ void AppViewModel::exitPrivacyMode()
     }
 
     m_scheduledPlaybackManager.stop();
+    m_serviceCredentials.clear();
+    m_m3u8sWebDavPassword.clear();
     m_privacyMode = false;
     m_webDav.setPrivacyMode(false);
     emit privacyModeChanged();
@@ -9160,6 +9212,7 @@ void AppViewModel::setPrivacyCardPrivate(int row, bool privateMode)
         setError(result.error());
         return;
     }
+    m_serviceCredentials.forget(card->server.id);
     m_scheduledPlaybackManager.stop();
     refreshPrivacyCards();
     refreshServiceCards();
@@ -9372,6 +9425,10 @@ void AppViewModel::deleteServiceCard(int row, bool deleteLocalData)
         return;
     }
 
+    if (m_pendingServiceCard && m_pendingServiceCard->server.id == card->server.id) {
+        invalidateServiceActivation();
+    }
+    m_serviceCredentials.forget(card->server.id);
     if (auto result = ServiceOperations::remove(m_repository, card->server.id, deleteLocalData,
             (card->server.serviceType == ServiceType::WebDAV && deleteLocalData)
                 || card->server.serviceType == ServiceType::Navidrome); !result) {
@@ -9403,6 +9460,8 @@ void AppViewModel::deleteServiceCard(int row, bool deleteLocalData)
 
 void AppViewModel::logout()
 {
+    m_serviceCredentials.clear();
+    m_m3u8sWebDavPassword.clear();
     m_navidrome.reset();
     AppLogger::info(QStringLiteral("auth"), QStringLiteral("Logout requested"));
     invalidateServiceActivation();
@@ -9941,6 +10000,7 @@ void AppViewModel::refreshLibraries(bool quiet)
             return;
         }
         if (!result) {
+            if (credentialsRejected(result.error())) m_serviceCredentials.forget(serverId);
             AppLogger::warning(QStringLiteral("library"), QStringLiteral("Fetch libraries failed: %1").arg(displayNetworkError(result.error())));
             if (quiet) {
                 return;   // Keep the cached rails; log-only failure.
@@ -10043,6 +10103,7 @@ void AppViewModel::refreshContinueWatching(bool quiet)
             return;
         }
         if (!result) {
+            if (credentialsRejected(result.error())) m_serviceCredentials.forget(serverId);
             AppLogger::warning(QStringLiteral("continue"), QStringLiteral("Fetch resume items failed: %1").arg(displayNetworkError(result.error())));
             const auto message = displayNetworkError(result.error());
             if (quiet) {
@@ -10152,6 +10213,7 @@ void AppViewModel::refreshRecommendations(bool force, bool quiet)
             m_embyRecommendationRefreshing = false;
         }
         if (!result) {
+            if (credentialsRejected(result.error())) m_serviceCredentials.forget(serverId);
             if (serviceType == ServiceType::Emby) {
                 m_embyRecommendationStatus = QStringLiteral("failed");
                 emit embyRecommendationSettingsChanged();
@@ -11613,21 +11675,19 @@ void AppViewModel::applyServiceCards(const std::vector<ServiceCard>& cards)
     m_privacyCards.setCards(cards);
     m_scheduledEmbySources.setCards(std::move(sources));
     m_services.setCards(std::move(visible));
-    m_m3u8sWebDavCard.reset();
-    m_m3u8sWebDavPassword.clear();
+    const auto previousTarget = std::exchange(m_m3u8sWebDavCard, std::nullopt);
     if (!m_m3u8sWebDavServiceId.isEmpty()) {
         for (int row = 0; row < m_services.count(); ++row) {
             const auto card = m_services.cardAt(row);
             if (card && card->server.id == m_m3u8sWebDavServiceId && card->server.serviceType == ServiceType::WebDAV) {
                 m_m3u8sWebDavCard = *card;
-                m_m3u8sWebDavPassword = loadWebDavPassword(card->server).value_or(QString {});
-                if (m_m3u8sWebDavPassword.isEmpty() && m_currentWebDavCard &&
-                    m_currentWebDavCard->server.id == card->server.id) {
-                    m_m3u8sWebDavPassword = m_webDavPassword;
-                }
                 break;
             }
         }
+    }
+    if (!m3u8sPackaging() || !m_m3u8sWebDavCard || !previousTarget
+        || previousTarget->server.id != m_m3u8sWebDavCard->server.id) {
+        m_m3u8sWebDavPassword.clear();
     }
     emit m3u8sWebDavPickerChanged();
     emit tsslBackupChanged();
@@ -11805,6 +11865,7 @@ void AppViewModel::openNavidrome(ServerConfig server, QString password, bool sav
             return;
         }
         if (!error.isEmpty()) {
+            if (error == "auth") m_serviceCredentials.forget(server.id);
             setError(trText("music." + error));
             if (savedPassword && error == "auth") emit passwordRequired(server.name, server.username);
             return;
@@ -11813,10 +11874,13 @@ void AppViewModel::openNavidrome(ServerConfig server, QString password, bool sav
             m_navidrome.reset();
             return;
         }
-        if (server.autoLogin && !savedPassword) {
+        if (savedPassword) {
+            m_serviceCredentials.remember(server, password);
+        } else if (server.autoLogin) {
             if (!CredentialStore::isAvailable()) setError(trText("music.credentials"));
             else if (auto saved = CredentialStore::savePassword(server.id, server.username, password); !saved)
                 setError(saved.error());
+            else m_serviceCredentials.remember(server, password);
         }
         clearWebDavState();
         clearIptvState();
@@ -12147,6 +12211,10 @@ void AppViewModel::loadWebDavDirectory(const QUrl& url, bool isRefresh)
         }
         setLoading(false);
         if (!result) {
+            if (credentialsRejected(result.error())) {
+                m_serviceCredentials.forget(serverId);
+                if (m_m3u8sWebDavServiceId == serverId) m_m3u8sWebDavPassword.clear();
+            }
             const auto message = displayNetworkError(result.error());
             m_webDav.onDirectoryLoadFailed(message);
             setError(message);
@@ -12239,11 +12307,15 @@ void AppViewModel::saveWebDavCredentials(const ServerConfig& server, const QStri
     }
     if (auto result = CredentialStore::savePassword(server.id, server.username, password); !result) {
         setError(result.error());
+    } else {
+        m_serviceCredentials.remember(server, password);
     }
 }
 
 std::optional<QString> AppViewModel::loadWebDavPassword(const ServerConfig& server)
 {
+    const auto cached = m_serviceCredentials.lookup(server);
+    if (!cached.value.isEmpty()) return cached.value;
     if (!CredentialStore::isAvailable()) {
         return std::nullopt;
     }
@@ -12252,6 +12324,7 @@ std::optional<QString> AppViewModel::loadWebDavPassword(const ServerConfig& serv
         setError(password.error());
         return std::nullopt;
     }
+    if (*password) m_serviceCredentials.remember(server, **password);
     return *password;
 }
 
@@ -13071,6 +13144,7 @@ bool AppViewModel::failInitialServiceLoad(const QString& message)
         return false;
     }
 
+    m_serviceCredentials.forget(m_session->server.id);
     m_initialServiceLoadActive = false;
     m_initialServiceHasValidData = false;
     invalidateHomeLoading();
@@ -13162,6 +13236,7 @@ void AppViewModel::saveSession()
     if (!m_session) {
         return;
     }
+    m_serviceCredentials.forget(m_session->server.id);
     if (auto saveResult = m_repository.saveSession(*m_session); !saveResult) {
         setError(saveResult.error());
     }
