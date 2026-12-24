@@ -1,4 +1,5 @@
 #include "app/WindowAppearanceControllerMac.h"
+#include "app/WindowAppearanceController.h"
 
 #include <QGuiApplication>
 #include <QQuickWindow>
@@ -34,6 +35,31 @@ NSWindow* nativeMacWindow(QQuickWindow* window)
 bool hasMacUnifiedToolbar(QQuickWindow* window)
 {
     return [nativeMacWindow(window).toolbar.identifier isEqualToString:unifiedToolbarId];
+}
+
+static void observeTransition(QObject* context, NSWindow* window, NSNotificationName notification,
+                              WindowAppearanceController* controller, QWindow::Visibility visibility)
+{
+    id token = [NSNotificationCenter.defaultCenter addObserverForName:notification
+        object:window queue:nil usingBlock:^(NSNotification*) {
+            QMetaObject::invokeMethod(context, [controller, visibility] {
+                emit controller->macWindowTransitionFinished(visibility);
+            }, Qt::QueuedConnection);
+        }];
+    QObject::connect(context, &QObject::destroyed, [token] {
+        [NSNotificationCenter.defaultCenter removeObserver:token];
+    });
+}
+
+std::unique_ptr<QObject> observeMacWindowTransitions(QQuickWindow* window, WindowAppearanceController* controller)
+{
+    NSWindow* nativeWindow = nativeMacWindow(window);
+    if (!nativeWindow) return {};
+    auto observer = std::make_unique<QObject>();
+    observeTransition(observer.get(), nativeWindow, NSWindowDidEnterFullScreenNotification, controller, QWindow::FullScreen);
+    observeTransition(observer.get(), nativeWindow, NSWindowDidMiniaturizeNotification, controller, QWindow::Minimized);
+    observeTransition(observer.get(), nativeWindow, NSWindowDidDeminiaturizeNotification, controller, QWindow::Windowed);
+    return observer;
 }
 
 MacTitleBarMetrics applyMacWindowAppearance(QQuickWindow* window, bool darkMode)

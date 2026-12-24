@@ -41,6 +41,9 @@ WindowAppearanceController::WindowAppearanceController(QObject* parent)
 
 void WindowAppearanceController::attachWindow(QObject* window)
 {
+#ifdef Q_OS_MACOS
+    m_macWindowObserver.reset();
+#endif
     if (m_window) {
         disconnect(m_window, nullptr, this, nullptr);
     }
@@ -74,6 +77,9 @@ void WindowAppearanceController::attachWindow(QObject* window)
     });
 
     apply();
+#ifdef Q_OS_MACOS
+    m_macWindowObserver = observeMacWindowTransitions(m_window, this);
+#endif
     scheduleApply();
 }
 

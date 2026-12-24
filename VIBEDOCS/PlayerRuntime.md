@@ -81,6 +81,13 @@ thread during creation, reconfiguration and destruction. The controller defers
 track queries and metrics until playback restarts, sends live mode changes and
 video stop requests asynchronously, and services pending window events while
 a worker destroys the handle. The native host stays alive until teardown finishes.
+The macOS player sets [force-window](https://mpv.io/manual/stable/#options-force-window)
+to `no` so that the idle core does not start a video output while the main thread
+is issuing the first load command. A video track still uses the embedded host.
+On [aboutToQuit](https://doc.qt.io/qt-6/qcoreapplication.html#aboutToQuit),
+`MpvVideoItem` stops playback while the QML scene and its renderer are alive.
+This keeps the event processing needed by libmpv out of the window destructor.
+Queued refreshes and play requests cannot recreate the host during shutdown.
 See [MacMediaControls.md](MacMediaControls.md) for the desktop Now Playing session.
 
 The Windows host is validated with `IsWindow` and reparented with `SetParent` when
@@ -480,6 +487,15 @@ The initial position uses the current screen's available area, including its
 offset in a multi-monitor desktop. One transparent tool window handles the
 controls, dragging and proportional corner resizing.
 Controls fade after two seconds. The pin button toggles the topmost hint.
+
+On macOS, transitioning from fullscreen to minimized can briefly report a
+windowed state. `WindowAppearanceController` forwards AppKit notifications for
+completed fullscreen entry, minimization and restoration to the QML window.
+Only a completed deminiaturization triggers a return from the Dock. After
+minimization the floating window checks the available desktop bounds again
+and activates its input overlay. The native test waits for these notifications
+and also exits the application event loop while the floating video is playing.
+It checks that playback has stopped before the QML engine is destroyed.
 
 The supported Qt platform plugins are `windows`, `xcb` and `cocoa`. Native
 Wayland hides the entry point. Verify embedding and stacking on the target

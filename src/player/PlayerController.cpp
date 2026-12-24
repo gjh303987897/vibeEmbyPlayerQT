@@ -478,7 +478,11 @@ bool PlayerController::initializeInternal(qintptr windowId, bool headless, bool 
     }
 
     mpv_set_option_string(m_mpv, "terminal", "no");
+#ifdef Q_OS_MACOS
+    mpv_set_option_string(m_mpv, "force-window", "no");
+#else
     mpv_set_option_string(m_mpv, "force-window", m_headless ? "no" : "yes");
+#endif
     mpv_set_option_string(m_mpv, "idle", "yes");
     mpv_set_option_string(m_mpv, "keep-open", m_headless ? "no" : "yes");
     mpv_set_option_string(m_mpv, "input-default-bindings", "yes");

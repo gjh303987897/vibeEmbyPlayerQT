@@ -172,6 +172,12 @@ MpvVideoItem::MpvVideoItem(QQuickItem* parent)
             &MpvVideoItem::playbackEnded,
             Qt::QueuedConnection);
     connect(&m_controller, &PlayerController::playbackNetworkBytes, this, &MpvVideoItem::playbackNetworkBytes);
+#ifdef Q_OS_MACOS
+    connect(qApp, &QCoreApplication::aboutToQuit, this, [this] {
+        m_quitting = true;
+        stop();
+    });
+#endif
 }
 
 MpvVideoItem::~MpvVideoItem()
@@ -491,7 +497,7 @@ TrackListModel* MpvVideoItem::audioTracks()
 
 void MpvVideoItem::play()
 {
-    if (m_source.isEmpty()) {
+    if (m_quitting || m_source.isEmpty()) {
         return;
     }
     if (!m_audioOnly && (!window() || !isVisible() || width() <= 0 || height() <= 0)) {
@@ -547,6 +553,7 @@ void MpvVideoItem::togglePause()
 
 void MpvVideoItem::stop()
 {
+    if (m_destroyingNativeWindow || (m_quitting && !m_initialized && !m_nativeWindowId && !m_pendingPlay)) return;
     emit playbackStopped();
     m_pendingPlay = false;
     m_pictureInPictureWindow.clear();
@@ -688,7 +695,7 @@ bool MpvVideoItem::reparentNativeWindow(QWindow* target)
 
 void MpvVideoItem::ensureNativeWindow()
 {
-    if (m_destroyingNativeWindow) return;
+    if (m_quitting || m_destroyingNativeWindow) return;
     QWindow* sceneWindow = m_pictureInPictureWindow ? m_pictureInPictureWindow.data() : window();
     if (!sceneWindow || !isVisible() || width() <= 0 || height() <= 0) {
         return;
@@ -818,7 +825,7 @@ void MpvVideoItem::hideNativeWindow()
 
 void MpvVideoItem::syncWindowGeometry()
 {
-    if (!m_nativeWindowId || !window()) {
+    if (m_quitting || m_destroyingNativeWindow || !m_nativeWindowId || !window()) {
         return;
     }
 
@@ -951,7 +958,7 @@ void MpvVideoItem::applyWindowGeometry(const QRect& geometry, qreal devicePixelR
 
 void MpvVideoItem::refreshNativeWindow()
 {
-    if (!m_nativeWindowId || !isVisible()) {
+    if (m_quitting || m_destroyingNativeWindow || !m_nativeWindowId || !isVisible()) {
         return;
     }
 
@@ -975,6 +982,7 @@ void MpvVideoItem::refreshNativeWindow()
     AppLogger::info(QStringLiteral("player"), QStringLiteral("Refreshed native mpv child window"));
     emit nativeWindowUpdated();
     QTimer::singleShot(0, this, [this] {
+        if (m_quitting || m_destroyingNativeWindow) return;
         syncWindowGeometry();
         if (m_nativeWindowId && isVisible()) {
 #ifdef Q_OS_WIN

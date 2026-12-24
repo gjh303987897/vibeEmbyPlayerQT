@@ -5,6 +5,7 @@
 #include <QRect>
 #include <QString>
 #include <QWindow>
+#include <memory>
 
 class QQuickWindow;
 
@@ -29,6 +30,7 @@ public:
 
 signals:
     void titleBarMetricsChanged();
+    void macWindowTransitionFinished(int visibility);
 
 private:
     void apply();
@@ -36,6 +38,9 @@ private:
     void updateTitleBarMetrics(int leftInset, int titleBarHeight);
 
     QPointer<QQuickWindow> m_window;
+#ifdef Q_OS_MACOS
+    std::unique_ptr<QObject> m_macWindowObserver;
+#endif
     QString m_effectiveTheme { QStringLiteral("dark") };
     int m_titleBarLeftInset { 0 };
     int m_unifiedTitleBarHeight { 0 };

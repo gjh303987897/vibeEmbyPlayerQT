@@ -1959,6 +1959,13 @@ private slots:
         auto* pip = window->findChild<QQuickWindow*>("pictureInPicture");
         QVERIFY(player && pip);
         if (!player->pictureInPictureSupported()) QSKIP("Requires native embedding support");
+#ifdef Q_OS_MACOS
+        const auto stopBeforeEngineDestruction = qScopeGuard([player] { player->stop(); });
+        QSignalSpy transitions(&appearance, &WindowAppearanceController::macWindowTransitionFinished);
+        const auto settled = [&transitions](QWindow::Visibility visibility) {
+            return !transitions.isEmpty() && transitions.last().first().toInt() == visibility;
+        };
+#endif
 #ifdef Q_OS_WIN
         tray.attachWindowsMenu(vm);
         tray.attachPlayback(vm, *player);
@@ -1995,6 +2002,9 @@ private slots:
             if (traditional) {
                 QVERIFY(QMetaObject::invokeMethod(window, "enterPlayerFullscreen"));
                 QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
+#ifdef Q_OS_MACOS
+                QTRY_VERIFY(settled(QWindow::FullScreen));
+#endif
             }
             const auto previousVisibility = window->visibility();
             auto* button = window->findChild<QQuickItem*>(traditional ? "traditionalMiniPlayerButton" : "miniPlayerButton");
@@ -2002,6 +2012,9 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
             QTRY_VERIFY(pip->isVisible());
             QTRY_COMPARE(window->visibility(), QWindow::Minimized);
+#ifdef Q_OS_MACOS
+            QTRY_VERIFY(settled(QWindow::Minimized));
+#endif
 #ifdef Q_OS_WIN
             QCOMPARE(trayTitle->text(), vm.selectedItemName());
 #endif
@@ -2042,6 +2055,9 @@ private slots:
             }
             QTRY_VERIFY(!pip->isVisible() && window->visibility() != QWindow::Minimized);
             QTRY_COMPARE(window->visibility(), previousVisibility);
+#ifdef Q_OS_MACOS
+            QTRY_VERIFY(settled(previousVisibility));
+#endif
 #ifdef Q_OS_WIN
             QCOMPARE(GetParent(host), mainHwnd);
             QVERIFY(IsWindowVisible(host));
@@ -2052,11 +2068,20 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(pip, "open"));
         const auto floatingPosition = player->position();
         QTRY_VERIFY(player->position() > floatingPosition + 0.5);
+#ifdef Q_OS_MACOS
+        QTRY_VERIFY(settled(QWindow::Minimized));
+#endif
         window->showNormal();
         QTRY_VERIFY(!pip->isVisible());
         QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
+#ifdef Q_OS_MACOS
+        QTRY_VERIFY(settled(QWindow::FullScreen));
+#endif
         QVERIFY(QMetaObject::invokeMethod(pip, "open"));
         QTRY_VERIFY(pip->isVisible());
+#ifdef Q_OS_MACOS
+        QTRY_VERIFY(settled(QWindow::Minimized));
+#endif
         QVERIFY(ended.isEmpty());
         QVERIFY(sourceChanged.isEmpty());
         QVERIFY(!vm.hasError());
@@ -2106,6 +2131,20 @@ private slots:
             QCOMPARE(requests, before);
             vm.closePlayerToDetails();
         }
+#ifdef Q_OS_MACOS
+        vm.openLocalPlaybackForVerification(QUrl::fromLocalFile(video));
+        QTRY_VERIFY(player->position() > 0.2 && player->duration() > 0);
+        QVERIFY(QMetaObject::invokeMethod(pip, "open"));
+        QTRY_VERIFY(pip->isExposed());
+        QTRY_COMPARE(window->visibility(), QWindow::Minimized);
+        QSignalSpy stopped(player, &MpvVideoItem::playbackStopped);
+        QTimer::singleShot(100, qApp, [] { QCoreApplication::exit(0); });
+        QCOMPARE(QCoreApplication::exec(), 0);
+        QCOMPARE(stopped.size(), 1);
+        QCOMPARE(player->duration(), 0.0);
+        player->play();
+        QCOMPARE(player->duration(), 0.0);
+#endif
     }
 
     void nativeIptvPlaybackThenImport()

@@ -56,9 +56,9 @@ Window {
         }
         presented = false
         fadeDelay.stop()
-        playerWindow.showNormal()
         if (previousVisibility === Window.FullScreen) playerWindow.showFullScreen()
         else if (previousVisibility === Window.Maximized) playerWindow.showMaximized()
+        else playerWindow.showNormal()
         hide()
         playerWindow.raise()
         playerWindow.requestActivate()
@@ -86,10 +86,28 @@ Window {
     }
     Connections {
         target: pip.playerWindow
+        enabled: Qt.platform.os !== "osx"
         function onVisibilityChanged() {
             // Fullscreen can briefly become Windowed on its way to Minimized.
             // Read the settled state before treating this as a taskbar restore.
             if (pip.presented) Qt.callLater(pip.checkPlayerVisibility)
+        }
+    }
+    Connections {
+        target: windowAppearanceController
+        enabled: Qt.platform.os === "osx"
+        function onMacWindowTransitionFinished(visibility) {
+            if (!pip.presented) return
+            if (visibility === Window.Windowed) pip.restore()
+            else if (visibility === Window.FullScreen) pip.playerWindow.showMinimized()
+            else if (visibility === Window.Minimized) {
+                const area = windowAppearanceController.availableGeometry(pip)
+                pip.x = Math.max(area.x, Math.min(pip.x, area.x + area.width - pip.width - 24))
+                pip.y = Math.max(area.y, Math.min(pip.y, area.y + area.height - pip.height - 24))
+                pip.raise()
+                overlay.requestActivate()
+                pip.reveal()
+            }
         }
     }
     function checkPlayerVisibility() {

@@ -1,6 +1,10 @@
 #pragma once
 
+#include <memory>
+
 class QQuickWindow;
+class QObject;
+class WindowAppearanceController;
 
 struct MacTitleBarMetrics {
     int leftInset { 0 };
@@ -10,3 +14,4 @@ struct MacTitleBarMetrics {
 MacTitleBarMetrics applyMacWindowAppearance(QQuickWindow* window, bool darkMode);
 bool hasMacUnifiedToolbar(QQuickWindow* window);
 void performMacTitleBarDoubleClick(QQuickWindow* window);
+std::unique_ptr<QObject> observeMacWindowTransitions(QQuickWindow* window, WindowAppearanceController* controller);
