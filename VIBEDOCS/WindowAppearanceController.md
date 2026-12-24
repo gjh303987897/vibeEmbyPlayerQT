@@ -24,6 +24,7 @@
   - 动态测量 `NSWindowZoomButton` 右边界和 `contentLayoutRect` 顶部高度，通过 `titleBarLeftInset` 和 `unifiedTitleBarHeight` 暴露给 QML。全屏时两项归零。常规页工具栏高度限定为 52–56 个逻辑像素，主内容区顶距为 12。服务页隐藏副标题，标题靠左避让交通灯，操作组相对整个窗口居中。
   - 常规工具栏、沉浸首页、详情页和音频页复用 `MacTitleBarDragArea`。按钮优先处理点击，标题和空白区在左键按下时立即请求 `QWindow::startSystemMove()`。若平台拒绝，`moveWindowBy()` 根据当前局部坐标相对按下点的偏移移动普通窗口。双击调用 `performTitleBarDoubleClick()` 按系统偏好执行缩放、最小化或忽略。全屏时禁用拖动和双击。
   - `offscreen` 无头测试环境下跳过 Cocoa `NSView`/`NSWindow` 强转，保证 CI 与本地无头测试稳定。
+- `attachChildWindow(QWindow* parent, QWindow* child)`：让 `child` 始终叠在 `parent` 正上方，供画中画控制层使用。macOS 上 `Qt.Tool` 窗口是 `NSPanel`，应用失去激活时会自动隐藏；transientParent 也不会把它排在同层级的父窗口之上。此外 Qt Cocoa 会给无边框窗口保留 `NSWindowStyleMaskResizable`，导致 AppKit 拦截边缘和角落拖拽并单独缩放控制层窗口、而视频小窗保持原尺寸。这里改用 AppKit 子窗口 `addChildWindow:ordered:NSWindowAbove`，移除父子窗口的 `NSWindowStyleMaskResizable`（由 QML 边缘和四角热区按视频比例统一缩放 `pip` 与 `overlay`），并设置 `hidesOnDeactivate = NO` 与 `ignoresMouseEvents = NO`（确保按钮淡出后低透明度热区仍可响应悬停和点击）。子窗口隐藏或窗口标志（如置顶状态）变化后可能脱离或重置，所以 QML 在控制层每次变为可见、置顶状态切换以及每次 `raise()` 之后都会重新调用。Windows 和 Linux 上该方法为空实现。
 
 ## 设计边界
 

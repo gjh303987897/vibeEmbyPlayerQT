@@ -110,6 +110,16 @@ QRect WindowAppearanceController::availableGeometry(QWindow* window) const
     return window && window->screen() ? window->screen()->availableGeometry() : QRect();
 }
 
+void WindowAppearanceController::attachChildWindow(QWindow* parent, QWindow* child)
+{
+#ifdef Q_OS_MACOS
+    attachMacChildWindow(parent, child);
+#else
+    Q_UNUSED(parent);
+    Q_UNUSED(child);
+#endif
+}
+
 bool WindowAppearanceController::startSystemResize(int edges)
 {
     if (!m_window) {

@@ -24,6 +24,10 @@ public:
     Q_INVOKABLE bool startSystemResize(int edges);
     Q_INVOKABLE void performTitleBarDoubleClick();
     Q_INVOKABLE QRect availableGeometry(QWindow* window) const;
+    // Keeps `child` stacked directly above `parent` (macOS: NSWindow child
+    // window, never hidden on app deactivation). No-op on other platforms,
+    // where a transient parent already owns the stacking order.
+    Q_INVOKABLE void attachChildWindow(QWindow* parent, QWindow* child);
 
     int titleBarLeftInset() const;
     int unifiedTitleBarHeight() const;

@@ -8,6 +8,7 @@ Window {
     required property Component controls
     required property bool animationsEnabled
     property bool pinned: true
+    onPinnedChanged: if (presented) Qt.callLater(keepControlsAbove)
     property bool presented: false
     property bool controlsShown: true
     property int previousVisibility: Window.Windowed
@@ -44,8 +45,15 @@ Window {
         showNormal()
         playerWindow.showMinimized()
         raise()
+        keepControlsAbove()
         overlay.requestActivate()
         reveal()
+    }
+
+    // macOS does not stack a transient Tool window above its parent, so the
+    // controls overlay could end up behind the video window after raise().
+    function keepControlsAbove() {
+        if (overlay.visible) windowAppearanceController.attachChildWindow(pip, overlay)
     }
 
     function restore() {
@@ -105,6 +113,7 @@ Window {
                 pip.x = Math.max(area.x, Math.min(pip.x, area.x + area.width - pip.width - 24))
                 pip.y = Math.max(area.y, Math.min(pip.y, area.y + area.height - pip.height - 24))
                 pip.raise()
+                pip.keepControlsAbove()
                 overlay.requestActivate()
                 pip.reveal()
             }
@@ -136,6 +145,7 @@ Window {
         flags: Qt.Tool | Qt.FramelessWindowHint | (pip.pinned ? Qt.WindowStaysOnTopHint : 0)
         color: "#01000000"
         visible: pip.presented && pip.visible && pip.visibility !== Window.Minimized
+        onVisibleChanged: if (visible) Qt.callLater(pip.keepControlsAbove)
         x: pip.x
         y: pip.y
         width: pip.width
@@ -185,6 +195,42 @@ Window {
                     NumberAnimation { duration: pip.animationsEnabled ? 160 : 0; easing.type: Easing.OutCubic }
                 }
             }
+            function applyResize(initial, widthLimit, deltaWidth, anchorRight, anchorBottom) {
+                pip.width = Math.max(pip.minimumWidth, Math.min(widthLimit, Math.round(initial.width + deltaWidth)))
+                pip.height = Math.round(pip.width / pip.aspectRatio)
+                if (anchorRight) pip.x = initial.x + initial.width - pip.width
+                if (anchorBottom) pip.y = initial.y + initial.height - pip.height
+            }
+            Repeater {
+                model: 4
+                MouseArea {
+                    required property int index
+                    readonly property bool horizontal: index < 2
+                    readonly property bool leading: index % 2 === 0
+                    property point start
+                    property rect initial
+                    property real widthLimit
+                    x: horizontal ? (leading ? 0 : parent.width - width) : 14
+                    y: horizontal ? 14 : (leading ? 0 : parent.height - height)
+                    width: horizontal ? 6 : Math.max(0, parent.width - 28)
+                    height: horizontal ? Math.max(0, parent.height - 28) : 6
+                    cursorShape: horizontal ? Qt.SizeHorCursor : Qt.SizeVerCursor
+                    onPressed: function(mouse) {
+                        start = mapToGlobal(mouse.x, mouse.y)
+                        initial = Qt.rect(pip.x, pip.y, pip.width, pip.height)
+                        const area = windowAppearanceController.availableGeometry(pip)
+                        widthLimit = Math.floor(Math.min(area.width, area.height * pip.aspectRatio))
+                    }
+                    onPositionChanged: function(mouse) {
+                        if (!pressed) return
+                        const position = mapToGlobal(mouse.x, mouse.y)
+                        const delta = horizontal
+                            ? (position.x - start.x) * (leading ? -1 : 1)
+                            : (position.y - start.y) * (leading ? -1 : 1) * pip.aspectRatio
+                        parent.applyResize(initial, widthLimit, delta, horizontal && leading, !horizontal && leading)
+                    }
+                }
+            }
             Repeater {
                 model: 4
                 MouseArea {
@@ -214,10 +260,7 @@ Window {
                         // when the pointer changes its dominant direction.
                         const slope = 1 / pip.aspectRatio
                         const delta = (dx + dy * slope) / (1 + slope * slope)
-                        pip.width = Math.max(pip.minimumWidth, Math.min(widthLimit, Math.round(initial.width + delta)))
-                        pip.height = Math.round(pip.width / pip.aspectRatio)
-                        if (leftCorner) pip.x = initial.x + initial.width - pip.width
-                        if (topCorner) pip.y = initial.y + initial.height - pip.height
+                        parent.applyResize(initial, widthLimit, delta, leftCorner, topCorner)
                     }
                 }
             }

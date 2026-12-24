@@ -32,6 +32,36 @@ NSWindow* nativeMacWindow(QQuickWindow* window)
 }
 }
 
+void attachMacChildWindow(QWindow* parent, QWindow* child)
+{
+    if (!parent || !child || !isCocoaPlatform()) return;
+    auto* parentView = reinterpret_cast<NSView*>(parent->winId());
+    auto* childView = reinterpret_cast<NSView*>(child->winId());
+    NSWindow* parentWindow = parentView ? [parentView window] : nil;
+    NSWindow* childWindow = childView ? [childView window] : nil;
+    if (!parentWindow || !childWindow || parentWindow == childWindow) return;
+    // Qt::Tool windows are NSPanels that hide when the app deactivates, and a
+    // transient parent does not order them above a same-level parent. Qt Cocoa
+    // also leaves NSWindowStyleMaskResizable on frameless windows, which lets
+    // AppKit intercept edge/corner drags and resize `overlay` independently of
+    // `pip` (leaving the video at its old size). AppKit child windows stay
+    // above and move with their parent while QML handles locked-aspect resize:
+    // https://developer.apple.com/documentation/appkit/nswindow/addchildwindow(_:ordered:)
+    if (parentWindow.styleMask & NSWindowStyleMaskResizable) {
+        parentWindow.styleMask &= ~NSWindowStyleMaskResizable;
+    }
+    if (childWindow.styleMask & NSWindowStyleMaskResizable) {
+        childWindow.styleMask &= ~NSWindowStyleMaskResizable;
+    }
+    childWindow.hidesOnDeactivate = NO;
+    childWindow.ignoresMouseEvents = NO;
+    if (childWindow.parentWindow != parentWindow) {
+        [childWindow.parentWindow removeChildWindow:childWindow];
+        [parentWindow addChildWindow:childWindow ordered:NSWindowAbove];
+    }
+    [childWindow orderWindow:NSWindowAbove relativeTo:parentWindow.windowNumber];
+}
+
 bool hasMacUnifiedToolbar(QQuickWindow* window)
 {
     return [nativeMacWindow(window).toolbar.identifier isEqualToString:unifiedToolbarId];

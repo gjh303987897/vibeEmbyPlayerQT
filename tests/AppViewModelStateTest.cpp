@@ -8,6 +8,7 @@
 #include "app/WindowAppearanceControllerMac.h"
 QVariantMap macNowPlayingSnapshot();
 QStringList macVisibleMenuItems(QMenu* menu);
+bool macOverlayAttachedAbove(QWindow* parent, QWindow* child);
 
 static QAction* macTrayAction(QMenu* menu, const QString& text)
 {
@@ -2023,6 +2024,9 @@ private slots:
             QTRY_VERIFY(overlay->isExposed());
             QTRY_VERIFY(overlay->activeFocusItem());
             QTRY_COMPARE(overlay->geometry(), pip->geometry());
+#ifdef Q_OS_MACOS
+            QTRY_VERIFY(macOverlayAttachedAbove(pip, overlay));
+#endif
             const auto previousGeometry = pip->geometry();
             QVERIFY(window->screen()->availableGeometry().contains(previousGeometry));
             const QPoint dragStart(45, 70);
@@ -2036,8 +2040,18 @@ private slots:
             QTRY_VERIFY(pip->width() < previousGeometry.width());
             QTest::mouseRelease(overlay, Qt::LeftButton, {}, QPoint(5, 5));
             QTRY_COMPARE(overlay->geometry(), pip->geometry());
+            const auto shrunkWidth = pip->width();
+            const QPoint rightEdge(overlay->width() - 3, overlay->height() / 2);
+            QTest::mousePress(overlay, Qt::LeftButton, {}, rightEdge);
+            QTest::mouseMove(overlay, rightEdge + QPoint(80, 0));
+            QTRY_VERIFY(pip->width() > shrunkWidth + 40);
+            QTest::mouseRelease(overlay, Qt::LeftButton, {}, rightEdge + QPoint(80, 0));
+            QTRY_COMPARE(overlay->geometry(), pip->geometry());
             QTest::mouseClick(overlay, Qt::LeftButton, {}, QPoint(25, 24));
             QTRY_COMPARE(pip->flags().testFlag(Qt::WindowStaysOnTopHint), traditional);
+#ifdef Q_OS_MACOS
+            QTRY_VERIFY(macOverlayAttachedAbove(pip, overlay));
+#endif
 #ifdef Q_OS_WIN
             QCOMPARE(GetParent(host), reinterpret_cast<HWND>(pip->winId()));
             QVERIFY(IsWindowVisible(host));
