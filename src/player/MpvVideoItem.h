@@ -164,6 +164,8 @@ protected:
 private:
     void ensureNativeWindow();
     bool reparentNativeWindow(QWindow* target);
+    void disconnectPictureInPictureWindow();
+    void schedulePictureInPictureGeometrySync();
     void destroyNativeWindow();
     void hideNativeWindow();
     void syncWindowGeometry();
@@ -176,6 +178,8 @@ private:
     PlayerController m_controller;
     QPointer<QWindow> m_nativeWindow;
     QPointer<QWindow> m_pictureInPictureWindow;
+    std::array<QMetaObject::Connection, 3> m_pipConnections {};
+    bool m_pipGeometrySyncQueued { false };
     QTimer m_geometryAnimationTimer;
     QElapsedTimer m_geometryAnimationClock;
     QRectF m_currentNativeGeometry;

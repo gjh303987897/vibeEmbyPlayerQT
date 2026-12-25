@@ -105,6 +105,7 @@ public:
     void renderOpenGlFrame();
     bool initializeHeadless(bool enableAudioOutput = false);
     void setLiveStream(bool enabled);
+    void setPictureInPictureActive(bool active);
     bool paused() const;
     bool loading() const;
     bool buffering() const;
@@ -184,6 +185,7 @@ signals:
 
 private:
     void observeProperties();
+    void applyVideoTimingProfile();
     void processEvents();
     void samplePlaybackMetrics();
     void sampleVideoOutputDrops(qint64 elapsedMs);
@@ -234,6 +236,7 @@ private:
     bool m_headless { false };
     bool m_automaticVideoOutput { true };
     bool m_liveStream { false };
+    bool m_pictureInPictureActive { false };
     bool m_headlessAudioOutput { false };
     bool m_paused { false };
     bool m_loading { false };

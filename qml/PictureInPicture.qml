@@ -11,6 +11,7 @@ Window {
     onPinnedChanged: if (presented) Qt.callLater(keepControlsAbove)
     property bool presented: false
     property bool controlsShown: true
+    readonly property bool controlsVisible: transport.visible
     property int previousVisibility: Window.Windowed
     property real aspectRatio: 16 / 9
     signal stopRequested()
@@ -37,12 +38,24 @@ Window {
         height = Math.round(width / aspectRatio)
         x = area.x + Math.max(0, area.width - width - 24)
         y = area.y + Math.max(0, area.height - height - 24)
-        if (!video.setPictureInPictureWindow(pip)) {
-            transferFailed()
-            return
+        if (Qt.platform.os === "windows") {
+            // Expose the target HWND before Win32 SetParent moves the live mpv
+            // child window into it, avoiding reparenting into a hidden surface.
+            showNormal()
+            if (!video.setPictureInPictureWindow(pip)) {
+                hide()
+                transferFailed()
+                return
+            }
+            presented = true
+        } else {
+            if (!video.setPictureInPictureWindow(pip)) {
+                transferFailed()
+                return
+            }
+            presented = true
+            showNormal()
         }
-        presented = true
-        showNormal()
         playerWindow.showMinimized()
         raise()
         keepControlsAbove()
@@ -53,21 +66,38 @@ Window {
     // macOS does not stack a transient Tool window above its parent, so the
     // controls overlay could end up behind the video window after raise().
     function keepControlsAbove() {
-        if (overlay.visible) windowAppearanceController.attachChildWindow(pip, overlay)
+        if (!overlay.visible) return
+        if (Qt.platform.os === "osx") windowAppearanceController.attachChildWindow(pip, overlay)
+        else overlay.raise()
     }
 
     function restore() {
         if (!presented) return
-        if (!video.setPictureInPictureWindow(null)) {
-            transferFailed()
-            return
+        if (Qt.platform.os === "windows") {
+            presented = false
+            fadeDelay.stop()
+            // Restore the main HWND before Win32 SetParent moves the mpv child
+            // back so libmpv never attaches to an iconic (0x0) parent window.
+            playerWindow.showNormal()
+            if (previousVisibility === Window.FullScreen) playerWindow.showFullScreen()
+            else if (previousVisibility === Window.Maximized) playerWindow.showMaximized()
+            if (!video.setPictureInPictureWindow(null)) {
+                hide()
+                transferFailed()
+                return
+            }
+        } else {
+            if (!video.setPictureInPictureWindow(null)) {
+                transferFailed()
+                return
+            }
+            presented = false
+            fadeDelay.stop()
+            if (Qt.platform.os !== "osx") playerWindow.showNormal()
+            if (previousVisibility === Window.FullScreen) playerWindow.showFullScreen()
+            else if (previousVisibility === Window.Maximized) playerWindow.showMaximized()
+            else if (Qt.platform.os === "osx") playerWindow.showNormal()
         }
-        presented = false
-        fadeDelay.stop()
-        if (Qt.platform.os !== "osx") playerWindow.showNormal()
-        if (previousVisibility === Window.FullScreen) playerWindow.showFullScreen()
-        else if (previousVisibility === Window.Maximized) playerWindow.showMaximized()
-        else if (Qt.platform.os === "osx") playerWindow.showNormal()
         hide()
         playerWindow.raise()
         playerWindow.requestActivate()
@@ -190,6 +220,7 @@ Window {
                 anchors.fill: parent
                 active: pip.presented
                 sourceComponent: pip.controls
+                visible: opacity > 0
                 enabled: pip.controlsShown
                 opacity: pip.controlsShown ? 1 : 0
                 Behavior on opacity {

@@ -2145,6 +2145,30 @@ private slots:
             QCOMPARE(requests, before);
             vm.closePlayerToDetails();
         }
+#ifdef Q_OS_WIN
+        // Verify Windows PiP handoff when playback starts on Vulkan (winvk):
+        // entering PiP must switch the file off Vulkan before SetParent, keep
+        // playback advancing without errors, and restore cleanly.
+        vm.setPreferVulkanVideoOutput(true);
+        vm.openLocalPlaybackForVerification(QUrl::fromLocalFile(video));
+        QTRY_VERIFY(player->position() > 0.2);
+        const auto vulkanHost = FindWindowExW(mainHwnd, nullptr, L"VibePlayerMpvHostWindow", nullptr);
+        QVERIFY(vulkanHost);
+        QVERIFY(QMetaObject::invokeMethod(pip, "open"));
+        QTRY_VERIFY(pip->isVisible());
+        QTRY_COMPARE(window->visibility(), QWindow::Minimized);
+        QCOMPARE(GetParent(vulkanHost), reinterpret_cast<HWND>(pip->winId()));
+        QVERIFY(IsWindowVisible(vulkanHost));
+        const auto vulkanPipEntry = player->position();
+        QTRY_VERIFY(player->position() > vulkanPipEntry + 0.6);
+        QVERIFY(QMetaObject::invokeMethod(pip, "restore"));
+        QTRY_VERIFY(!pip->isVisible() && window->visibility() != QWindow::Minimized);
+        QCOMPARE(GetParent(vulkanHost), mainHwnd);
+        QTRY_VERIFY(player->position() > vulkanPipEntry + 1.0);
+        QVERIFY(!vm.hasError());
+        vm.closePlayerToDetails();
+        vm.setPreferVulkanVideoOutput(false);
+#endif
 #ifdef Q_OS_MACOS
         vm.openLocalPlaybackForVerification(QUrl::fromLocalFile(video));
         QTRY_VERIFY(player->position() > 0.2 && player->duration() > 0);

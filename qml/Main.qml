@@ -13961,7 +13961,11 @@ ApplicationWindow {
                 console.warn(message)
             }
             onNativeWindowUpdated: {
-                Qt.callLater(playerPage.raiseChromeWindows)
+                if (pip.presented) {
+                    Qt.callLater(pip.keepControlsAbove)
+                } else {
+                    Qt.callLater(playerPage.raiseChromeWindows)
+                }
             }
             onPlaybackNetworkBytes: function(bytesReceived) {
                 appViewModel.recordPlaybackNetworkBytes(bytesReceived)
@@ -14111,14 +14115,14 @@ ApplicationWindow {
                     Label {
                         color: "#f5f5f7"
                         font.pixelSize: 12
-                        text: playerPage.formatTime(playerPage.displayedPlaybackPosition)
+                        text: pip.controlsVisible ? playerPage.formatTime(playerPage.displayedPlaybackPosition) : ""
                     }
                     ModernSlider {
                         Layout.fillWidth: true
                         onMedia: true
                         fillColor: theme.mediaAccent
                         to: Math.max(1, mpvVideo.duration)
-                        value: playerPage.displayedPlaybackPosition
+                        value: pip.controlsVisible ? playerPage.displayedPlaybackPosition : 0
                         onPressedChanged: {
                             if (pressed) playerPage.beginProgressSeek(value)
                             else playerPage.commitProgressSeek()

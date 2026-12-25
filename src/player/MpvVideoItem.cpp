@@ -560,6 +560,7 @@ void MpvVideoItem::stop()
     if (m_destroyingNativeWindow || (m_quitting && !m_initialized && !m_nativeWindowId && !m_pendingPlay)) return;
     emit playbackStopped();
     m_pendingPlay = false;
+    disconnectPictureInPictureWindow();
     m_pictureInPictureWindow.clear();
     hideNativeWindow();
     m_controller.stop();
@@ -664,21 +665,69 @@ bool MpvVideoItem::pictureInPictureSupported() const
     return platform == "windows" || platform == "xcb" || platform == "cocoa";
 }
 
+void MpvVideoItem::disconnectPictureInPictureWindow()
+{
+    for (auto& connection : m_pipConnections) {
+        if (connection) {
+            disconnect(connection);
+            connection = {};
+        }
+    }
+    m_pipGeometrySyncQueued = false;
+}
+
+void MpvVideoItem::schedulePictureInPictureGeometrySync()
+{
+    if (m_pipGeometrySyncQueued || m_quitting || m_destroyingNativeWindow || !m_pictureInPictureWindow) {
+        return;
+    }
+    m_pipGeometrySyncQueued = true;
+    QTimer::singleShot(0, this, [this] {
+        m_pipGeometrySyncQueued = false;
+        if (!m_quitting && !m_destroyingNativeWindow && m_pictureInPictureWindow) {
+            syncWindowGeometry();
+        }
+    });
+}
+
 bool MpvVideoItem::setPictureInPictureWindow(QWindow* target)
 {
     if (target == m_pictureInPictureWindow) return true;
     if (!pictureInPictureSupported() || !window() || !m_initialized || !m_nativeWindowId
         || m_destroyingNativeWindow || m_audioOnly) return false;
 
+    const auto enteringPip = target != nullptr;
+#ifdef Q_OS_WIN
+    // Tear down Vulkan (winvk) before Win32 SetParent mutates the top-level
+    // HWND hierarchy; presenting a live VK_KHR_win32_surface across SetParent
+    // and a topmost translucent overlay triggers GPU TDR (0x117) on hybrid
+    // Intel/NVIDIA systems.
+    if (enteringPip) {
+        m_controller.setPictureInPictureActive(true);
+    }
+#endif
     // Keep this item in the player scene. Detaching it would stop libmpv and
     // invalidate the wid it owns. Move only the native host, before minimizing.
-    if (!reparentNativeWindow(target ? target : window())) return false;
+    if (!reparentNativeWindow(target ? target : window())) {
+#ifdef Q_OS_WIN
+        if (enteringPip) {
+            m_controller.setPictureInPictureActive(false);
+        }
+#endif
+        return false;
+    }
+    disconnectPictureInPictureWindow();
     m_pictureInPictureWindow = target;
     if (target) {
-        connect(target, &QWindow::widthChanged, this, &MpvVideoItem::syncWindowGeometry, Qt::UniqueConnection);
-        connect(target, &QWindow::heightChanged, this, &MpvVideoItem::syncWindowGeometry, Qt::UniqueConnection);
-        connect(target, &QWindow::screenChanged, this, &MpvVideoItem::syncWindowGeometry, Qt::UniqueConnection);
+        m_pipConnections[0] = connect(target, &QWindow::widthChanged, this, &MpvVideoItem::schedulePictureInPictureGeometrySync);
+        m_pipConnections[1] = connect(target, &QWindow::heightChanged, this, &MpvVideoItem::schedulePictureInPictureGeometrySync);
+        m_pipConnections[2] = connect(target, &QWindow::screenChanged, this, &MpvVideoItem::schedulePictureInPictureGeometrySync);
     }
+#ifdef Q_OS_WIN
+    if (!enteringPip) {
+        m_controller.setPictureInPictureActive(false);
+    }
+#endif
     m_geometryAnimationTimer.stop();
     m_lastNativeGeometry = {};
     syncWindowGeometry();
@@ -700,6 +749,13 @@ bool MpvVideoItem::reparentNativeWindow(QWindow* target)
         AppLogger::warning(QStringLiteral("player"), QStringLiteral("Unable to reparent mpv host window: %1").arg(error));
         return false;
     }
+    SetWindowPos(host,
+                 nullptr,
+                 0,
+                 0,
+                 0,
+                 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 #else
     if (!m_nativeWindow) return false;
     if (m_nativeWindow->parent() == target) return true;
@@ -818,6 +874,8 @@ void MpvVideoItem::destroyNativeWindow()
     if (m_destroyingNativeWindow) return;
     QScopedValueRollback guard(m_destroyingNativeWindow, true);
     m_geometryAnimationTimer.stop();
+    disconnectPictureInPictureWindow();
+    m_pictureInPictureWindow.clear();
     m_initialized = false;
     // libmpv owns a child of the host window. Stop it while that host is alive,
     // and block reentrant playback/window creation until teardown completes.
@@ -859,6 +917,9 @@ void MpvVideoItem::hideNativeWindow()
 void MpvVideoItem::syncWindowGeometry()
 {
     if (m_quitting || m_destroyingNativeWindow || !m_nativeWindowId || !window()) {
+        return;
+    }
+    if (m_pictureInPictureWindow && sender() && sender() == window()) {
         return;
     }
 

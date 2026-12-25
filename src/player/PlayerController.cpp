@@ -493,6 +493,7 @@ bool PlayerController::initializeInternal(qintptr windowId, bool headless, bool 
     m_windowId = windowId;
     m_headless = headless;
     m_automaticVideoOutput = true;
+    m_pictureInPictureActive = false;
     m_hardwareSignature.clear();
     m_learnedVideoOutputApi.clear();
     resetVideoOutputSelection();
@@ -807,16 +808,17 @@ void PlayerController::freeOpenGlRenderContext()
     AppLogger::info(QStringLiteral("player"), QStringLiteral("Released libmpv OpenGL renderer"));
 }
 
-void PlayerController::setLiveStream(bool enabled)
+void PlayerController::applyVideoTimingProfile()
 {
-    if (m_liveStream == enabled) return;
-    m_liveStream = enabled;
     if (!m_mpv || m_headless) return;
-    // QML bindings may arrive after source initialization. Apply the same mode
-    // to an existing handle, and restore the VOD profile when leaving IPTV.
+#ifdef Q_OS_WIN
+    const auto simpleTiming = m_liveStream || m_pictureInPictureActive;
+#else
+    const auto simpleTiming = m_liveStream;
+#endif
     for (const auto& [name, value] : std::initializer_list<std::pair<const char*, const char*>> {
-             {"video-sync", enabled ? "audio" : "display-resample"},
-             {"interpolation", enabled ? "no" : "yes"}}) {
+             {"video-sync", simpleTiming ? "audio" : "display-resample"},
+             {"interpolation", simpleTiming ? "no" : "yes"}}) {
 #ifdef Q_OS_MACOS
         const char* option = value;
         const auto result = mpv_set_property_async(m_mpv, liveOptionReply, name, MPV_FORMAT_STRING, &option);
@@ -824,9 +826,50 @@ void PlayerController::setLiveStream(bool enabled)
         const auto result = mpv_set_property_string(m_mpv, name, value);
 #endif
         if (result < 0) AppLogger::warning(QStringLiteral("player"),
-            QStringLiteral("Unable to set live playback option %1: %2")
+            QStringLiteral("Unable to set video timing option %1: %2")
                 .arg(QString::fromLatin1(name), QString::fromUtf8(mpv_error_string(result))));
     }
+}
+
+void PlayerController::setLiveStream(bool enabled)
+{
+    if (m_liveStream == enabled) return;
+    m_liveStream = enabled;
+    // QML bindings may arrive after source initialization. Apply the same mode
+    // to an existing handle, and restore the VOD profile when leaving IPTV.
+    applyVideoTimingProfile();
+}
+
+void PlayerController::setPictureInPictureActive(bool active)
+{
+    if (m_pictureInPictureActive == active) return;
+    m_pictureInPictureActive = active;
+    m_videoOutputSelector.interrupt();
+    if (!m_mpv || m_headless) return;
+
+#ifdef Q_OS_WIN
+    if (active) {
+        // Cancel any in-flight automatic API trial so PiP transitions never
+        // mutate the learned per-machine backend preference.
+        m_trialSwitchPending = false;
+        m_trialSwitchElapsed.invalidate();
+        const auto currentApi = videoOutputApiForContext(currentGpuContext(m_mpv));
+        const auto vulkanActiveOrPending = currentApi == QStringLiteral("vulkan")
+            || (currentApi.isEmpty()
+                && (m_learnedVideoOutputApi == QStringLiteral("vulkan") || !m_automaticVideoOutput));
+        if (vulkanActiveOrPending) {
+            AppLogger::info(QStringLiteral("player"),
+                            QStringLiteral("Switching Windows PiP video output from Vulkan to D3D11 before reparenting"));
+            const auto status = mpv_set_property_string(m_mpv, "file-local-options/gpu-api", "d3d11,opengl");
+            if (status < 0) {
+                AppLogger::warning(QStringLiteral("player"),
+                                   QStringLiteral("Unable to switch active file to D3D11 for PiP: %1")
+                                       .arg(QString::fromUtf8(mpv_error_string(status))));
+            }
+        }
+    }
+    applyVideoTimingProfile();
+#endif
 }
 
 bool PlayerController::paused() const
@@ -1048,6 +1091,12 @@ void PlayerController::playUrl(const QString& url,
         && (mediaUrl.scheme() == QStringLiteral("http") || mediaUrl.scheme() == QStringLiteral("https"))) {
         fileOptions.append(QByteArrayLiteral("network-timeout=15"));
     }
+#ifdef Q_OS_WIN
+    if (!m_headless && m_pictureInPictureActive) {
+        // Keep subsequent files loaded while already in PiP off Vulkan (winvk).
+        fileOptions.append(QByteArrayLiteral("gpu-api=[d3d11,opengl]"));
+    } else
+#endif
     if (!m_headless && m_automaticVideoOutput && !m_learnedVideoOutputApi.isEmpty()) {
         // The API learned during this session applies from the next file on;
         // the global option was only set when libmpv was initialized. mpv
@@ -1176,17 +1225,20 @@ void PlayerController::shutdown()
         mpv_terminate_destroy(handle);
     }
 #elif defined(Q_OS_WIN)
-    mpv_command_string(handle, "stop");
     // The Windows audio backend can call CoUninitialize on the thread that
-    // destroys the handle. Isolate it from Qt's UI apartment and join before
-    // the caller releases the native video host.
-    std::thread teardown(mpv_terminate_destroy, handle);
+    // destroys the handle. Isolate both stop and teardown from Qt's UI
+    // apartment and join before the caller releases the native video host.
+    std::thread teardown([handle] {
+        mpv_command_string(handle, "stop");
+        mpv_terminate_destroy(handle);
+    });
     teardown.join();
 #else
     mpv_command_string(handle, "stop");
     mpv_terminate_destroy(handle);
 #endif
     m_stopRequested = false;
+    m_pictureInPictureActive = false;
     resetPlaybackState();
 }
 
@@ -1606,6 +1658,10 @@ void PlayerController::sampleVideoOutputDrops(qint64 elapsedMs)
 {
 #ifdef Q_OS_WIN
     if (!m_mpv || m_headless || !m_windowId || !m_automaticVideoOutput || m_videoOutputSelector.settled()) {
+        return;
+    }
+    if (m_pictureInPictureActive) {
+        m_videoOutputSelector.interrupt();
         return;
     }
     if (m_trialSwitchPending && m_trialSwitchElapsed.isValid() && m_trialSwitchElapsed.elapsed() >= 5000) {

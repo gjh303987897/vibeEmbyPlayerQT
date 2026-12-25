@@ -527,7 +527,23 @@ geometry animation so the first frame immediately fits the new window.
 The initial position uses the current screen's available area, including its
 offset in a multi-monitor desktop. One transparent tool window handles the
 controls, dragging and proportional corner resizing.
-Controls fade after two seconds. The pin button toggles the topmost hint.
+Controls fade after two seconds (`transport.visible` drops to `false` once faded
+out, stopping per-frame slider/timestamp repaints so the transparent D3D11 overlay
+stays idle over the embedded video). The pin button toggles the topmost hint.
+
+On Windows, presenting a live Vulkan (`winvk` / `VK_KHR_win32_surface`) child
+HWND across Win32 `SetParent` into a topmost PiP window while minimizing the old
+parent can trigger a GPU driver TDR (`LiveKernelEvent 0x117`, black screen) and
+subsequent UI hang (`AppHangB1`) on hybrid-graphics systems. Before calling
+`SetParent` on Windows, `MpvVideoItem` exposes the destination window first (and
+restores the main window first when leaving PiP so libmpv never attaches to an
+iconic `0×0` parent), switches an active Vulkan file in-place to `d3d11,opengl`
+via `file-local-options/gpu-api` without reopening the media stream, suspends
+`AutomaticVideoOutputSelector` and frame interpolation (`video-sync=audio`,
+`interpolation=no`) while floating, applies `SWP_FRAMECHANGED`, and coalesces
+interactive PiP width/height updates into a single `SetWindowPos`. Returning to
+the main window restores smooth timing (`display-resample` + `interpolation=yes`
+for non-live media) and automatic drop monitoring.
 
 On macOS, transitioning from fullscreen to minimized can briefly report a
 windowed state. `WindowAppearanceController` forwards AppKit notifications for
