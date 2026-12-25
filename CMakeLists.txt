@@ -329,6 +329,8 @@ qt_add_qml_module(vibePlayerQT
     QML_FILES
         qml/Main.qml
         qml/PictureInPicture.qml
+        qml/PlayerGlassPanel.qml
+        qml/PlayerVectorIcon.qml
         qml/WebDavPage.qml
         qml/ImageCacheManager.qml
         qml/ImagePreloader.qml
@@ -635,7 +637,8 @@ if(BUILD_TESTING)
     qt_add_resources(app_viewmodel_state_test "test_desktop_qml"
         PREFIX "/qt/qml/VibePlayer"
         FILES qml/ImageCacheManager.qml qml/ImagePreloader.qml qml/DataProcessManager.qml
-            qml/BindingOptimizer.qml qml/ServiceCardSheen.qml qml/PictureInPicture.qml qml/WebDavPage.qml qml/DataWorker.mjs)
+            qml/BindingOptimizer.qml qml/ServiceCardSheen.qml qml/PictureInPicture.qml
+            qml/PlayerGlassPanel.qml qml/PlayerVectorIcon.qml qml/WebDavPage.qml qml/DataWorker.mjs)
     set_target_properties(app_viewmodel_state_test PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
     qt_add_qml_module(app_viewmodel_state_test
         URI VibePlayerTest

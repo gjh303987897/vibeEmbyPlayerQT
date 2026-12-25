@@ -6855,24 +6855,23 @@ ApplicationWindow {
         property string badgeText: ""
         property bool primaryAction: false
 
-        implicitWidth: primaryAction ? 42 : 36
-        implicitHeight: primaryAction ? 42 : 36
+        implicitWidth: primaryAction ? 44 : 38
+        implicitHeight: primaryAction ? 44 : 38
         padding: 0
         hoverEnabled: true
         opacity: enabled ? 1 : 0.42
-        scale: down ? 0.94 : 1
+        scale: down ? 0.92 : (hovered && primaryAction ? 1.04 : 1)
 
         Behavior on scale {
-            NumberAnimation { duration: 80; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
         }
 
         contentItem: Item {
-            AudioControlIcon {
+            PlayerVectorIcon {
                 anchors.centerIn: parent
-                width: playerTransportButton.primaryAction ? 32 : 28
+                width: playerTransportButton.primaryAction ? 24 : 26
                 height: width
                 kind: playerTransportButton.iconKind
-                // Primary play/pause is a dark glyph on a white disc (tvOS).
                 iconColor: playerTransportButton.primaryAction ? "#111114" : "#f5f5f7"
             }
 
@@ -6892,16 +6891,17 @@ ApplicationWindow {
         background: Rectangle {
             radius: width / 2
             color: playerTransportButton.primaryAction
-                ? (playerTransportButton.down ? "#d9d9de"
-                    : playerTransportButton.hovered ? "#ffffff" : "#ebebef")
+                ? (playerTransportButton.down ? "#d4d4da"
+                    : playerTransportButton.hovered ? "#ffffff" : "#f2f2f7")
                 : playerTransportButton.down ? "#3dffffff"
-                : playerTransportButton.hovered ? "#26ffffff" : "transparent"
+                : playerTransportButton.hovered ? "#24ffffff" : "transparent"
             border.width: playerTransportButton.visualFocus ? 2 : 0
             border.color: "#b3ffffff"
-            Behavior on color { ColorAnimation { duration: 110 } }
+            Behavior on color { ColorAnimation { duration: 120 } }
         }
 
-        ToolTip.visible: hovered
+        ToolTip.visible: hovered && Accessible.name.length > 0
+        ToolTip.delay: 350
         ToolTip.text: Accessible.name
     }
 
@@ -6911,76 +6911,90 @@ ApplicationWindow {
         property string iconText: ""
         property bool danger: false
         property bool compact: false
+        property bool iconOnly: false
+        property bool active: false
+        property bool filledIcon: false
+        property bool glassRest: false
 
-        implicitWidth: compact ? 34 : Math.max(64, chromeButtonContent.implicitWidth + 20)
+        readonly property bool isSquareIcon: compact || iconOnly
+        implicitWidth: isSquareIcon
+            ? (compact ? 32 : 36)
+            : Math.max(46, chromeButtonContent.implicitWidth + 22)
         implicitHeight: compact ? 30 : 34
-        leftPadding: compact ? 0 : 10
-        rightPadding: compact ? 0 : 10
+        leftPadding: isSquareIcon ? 0 : 11
+        rightPadding: isSquareIcon ? 0 : 11
         hoverEnabled: true
-        opacity: enabled ? 1 : 0.42
-        scale: down ? 0.97 : 1
+        opacity: enabled ? 1 : 0.38
+        scale: down ? 0.94 : 1
 
         Behavior on scale {
-            NumberAnimation { duration: 80; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
         }
 
         contentItem: RowLayout {
             id: chromeButtonContent
-            spacing: playerChromeButton.compact ? 0 : 6
+            spacing: playerChromeButton.isSquareIcon ? 0 : 6
 
             Item {
-                Layout.preferredWidth: 20
-                Layout.preferredHeight: 20
-                Layout.fillWidth: playerChromeButton.compact
+                visible: playerChromeButton.iconKind.length > 0 || playerChromeButton.iconText.length > 0
+                Layout.preferredWidth: playerChromeButton.compact ? 17 : 19
+                Layout.preferredHeight: playerChromeButton.compact ? 17 : 19
+                Layout.fillWidth: playerChromeButton.isSquareIcon
                 Layout.alignment: Qt.AlignVCenter
 
-                AudioControlIcon {
+                PlayerVectorIcon {
                     anchors.centerIn: parent
-                    width: 20
-                    height: 20
+                    width: playerChromeButton.compact ? 16 : 18
+                    height: width
                     visible: playerChromeButton.iconKind.length > 0
                     kind: playerChromeButton.iconKind
+                    filled: playerChromeButton.filledIcon
                     iconColor: playerChromeButton.iconKind === "pinned" ? theme.mediaAccent
-                        : playerChromeButton.danger ? "#ffd9d6" : "#f5f5f7"
+                        : playerChromeButton.danger ? "#ffd9d6"
+                        : playerChromeButton.active ? "#ffffff" : "#ebffffff"
                 }
 
                 Label {
                     anchors.centerIn: parent
-                    visible: playerChromeButton.iconKind.length === 0
+                    visible: playerChromeButton.iconKind.length === 0 && playerChromeButton.iconText.length > 0
                     text: playerChromeButton.iconText
                     color: playerChromeButton.danger ? "#ffd9d6" : "#f5f5f7"
-                    font.pixelSize: playerChromeButton.iconText.length > 2 ? 9 : 12
-                    font.bold: true
+                    font.pixelSize: playerChromeButton.iconText.length > 3 ? 10 : 12
+                    font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
             }
 
             Label {
-                visible: !playerChromeButton.compact && playerChromeButton.text.length > 0
+                visible: !playerChromeButton.isSquareIcon && playerChromeButton.text.length > 0
                 text: playerChromeButton.text
-                color: playerChromeButton.danger ? "#ffe5e3" : "#f5f5f7"
+                color: playerChromeButton.danger ? "#ffe5e3"
+                    : playerChromeButton.active ? "#ffffff" : "#ebffffff"
                 font.pixelSize: 12
-                font.bold: true
+                font.weight: Font.DemiBold
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
             }
         }
 
-        // Frosted glass pill on top of video, no outlines (Apple TV player).
         background: Rectangle {
             radius: height / 2
             color: playerChromeButton.danger
-                ? playerChromeButton.down ? "#99ff453a"
-                    : playerChromeButton.hovered ? "#73ff453a" : "#40ff453a"
-                : playerChromeButton.down ? "#47ffffff"
-                    : playerChromeButton.hovered ? "#33ffffff" : "#1fffffff"
-            border.width: playerChromeButton.visualFocus ? 2 : 0
-            border.color: "#b3ffffff"
-            Behavior on color { ColorAnimation { duration: 110 } }
+                ? playerChromeButton.down ? "#b3ff453a"
+                    : playerChromeButton.hovered ? "#8cff453a" : "#52ff453a"
+                : playerChromeButton.active
+                    ? (playerChromeButton.down ? "#47ffffff" : "#30ffffff")
+                : playerChromeButton.down ? "#3dffffff"
+                    : playerChromeButton.hovered ? "#22ffffff"
+                    : (playerChromeButton.glassRest || !playerChromeButton.iconOnly) ? "#16ffffff" : "transparent"
+            border.width: playerChromeButton.visualFocus ? 2 : (playerChromeButton.active ? 1 : 0)
+            border.color: playerChromeButton.visualFocus ? "#b3ffffff" : "#2effffff"
+            Behavior on color { ColorAnimation { duration: 120 } }
         }
 
-        ToolTip.visible: hovered
+        ToolTip.visible: hovered && Accessible.name.length > 0
+        ToolTip.delay: 350
         ToolTip.text: Accessible.name
     }
 
@@ -13196,13 +13210,15 @@ ApplicationWindow {
         readonly property bool traditionalLayout: root.useTraditionalPlayer
         readonly property bool mainVideoVisible: appViewModel.currentView === "player" && root.visible
             && root.visibility !== Window.Minimized && !pip.presented
-        property int traditionalChromeHeight: 136
-        property int topChromeHeight: traditionalLayout ? 1 : 0
-        property int topChromeMargin: 0
-        property int bottomChromeHeight: traditionalLayout ? traditionalChromeHeight : 196
-        property int bottomChromeMargin: 24
-        readonly property color chromePanelColor: "#c2141417"
-        readonly property color chromeBorderColor: "#26ffffff"
+        property int traditionalChromeHeight: 132
+        property int topChromeHeight: traditionalLayout ? 1 : 54
+        property int topChromeMargin: traditionalLayout ? 0 : 16
+        property int bottomChromeHeight: traditionalLayout ? traditionalChromeHeight : 114
+        property int bottomChromeMargin: 22
+        property bool showRemainingTime: true
+        property int mutedPreviousVolume: 75
+        readonly property color chromePanelColor: "#cc15161b"
+        readonly property color chromeBorderColor: "#29ffffff"
         property bool seekLoadingActive: false
         property bool progressSeekActive: false
         property bool progressSeekDragging: false
@@ -13519,8 +13535,46 @@ ApplicationWindow {
 
         function playbackMetricsText() {
             return liveFrameRateText(mpvVideo.currentFrameRate)
-                + "  |  " + t("player.networkSpeedShort") + " "
-                + networkSpeedText(mpvVideo.networkSpeedBytesPerSecond)
+                + "  \u00B7  " + networkSpeedText(mpvVideo.networkSpeedBytesPerSecond)
+        }
+
+        function volumeIconKind() {
+            if (mpvVideo.volume <= 0) {
+                return "volumeMute"
+            }
+            if (mpvVideo.volume < 45) {
+                return "volumeLow"
+            }
+            return "volumeHigh"
+        }
+
+        function toggleMute() {
+            if (mpvVideo.volume > 0) {
+                mutedPreviousVolume = mpvVideo.volume
+                mpvVideo.setVolume(0)
+            } else {
+                mpvVideo.setVolume(mutedPreviousVolume > 0 ? mutedPreviousVolume : 75)
+            }
+            revealControls()
+        }
+
+        function mediaEyebrowText() {
+            var parts = []
+            if (appViewModel.selectedItemSeriesName && appViewModel.selectedItemSeriesName.length > 0
+                    && appViewModel.selectedItemSeriesName !== appViewModel.selectedItemName) {
+                parts.push(appViewModel.selectedItemSeriesName)
+            }
+            if (appViewModel.selectedItemSeasonEpisode && appViewModel.selectedItemSeasonEpisode.length > 0) {
+                parts.push(appViewModel.selectedItemSeasonEpisode)
+            }
+            return parts.join("  \u00B7  ")
+        }
+
+        function trackMenuIconKind() {
+            if (trackMenuMode === "iptv") return "streamQuality"
+            if (trackMenuMode === "subtitle") return "subtitles"
+            if (trackMenuMode === "speed") return "speed"
+            return "audioTrack"
         }
 
         function openTrackMenu(mode, anchorItem) {
@@ -13629,6 +13683,31 @@ ApplicationWindow {
                 return t("player.currentSpeed") + " " + speedLabel(mpvVideo.speed)
             }
             return mpvVideo.audioTracks.count + " " + t("player.tracks")
+        }
+
+        function speedToSlider(speed) {
+            var s = Math.max(0.5, Math.min(5.0, Number.isFinite(speed) ? speed : 1.0))
+            if (s <= 2.0) {
+                return ((s - 0.5) / 1.5) * 0.6
+            }
+            if (s <= 3.0) {
+                return 0.6 + ((s - 2.0) / 1.0) * 0.2
+            }
+            return 0.8 + ((s - 3.0) / 2.0) * 0.2
+        }
+
+        function sliderToSpeed(position) {
+            var t = Math.max(0.0, Math.min(1.0, position))
+            var raw = t <= 0.6
+                ? 0.5 + (t / 0.6) * 1.5
+                : t <= 0.8
+                    ? 2.0 + ((t - 0.6) / 0.2) * 1.0
+                    : 3.0 + ((t - 0.8) / 0.2) * 2.0
+            var snapped = Math.round(raw * 20) / 20
+            if (Math.abs(snapped - 1.0) < 0.03) {
+                snapped = 1.0
+            }
+            return Math.max(0.5, Math.min(5.0, snapped))
         }
 
         function speedLabel(speed) {
@@ -14574,7 +14653,7 @@ ApplicationWindow {
             Item {
                 anchors.fill: parent
 
-                Rectangle {
+                PlayerGlassPanel {
                     id: playbackLoadingCard
                     readonly property bool determinateProgress: mpvVideo.buffering
                         && mpvVideo.bufferingProgress > 0 && mpvVideo.bufferingProgress < 100
@@ -14582,13 +14661,12 @@ ApplicationWindow {
                         Math.min(1, mpvVideo.bufferingProgress / 100))
 
                     anchors.centerIn: parent
-                    width: Math.min(parent.width - 48, 380)
-                    height: 136
-                    radius: 12
-                    color: "#c20d0d0d"
-                    border.color: "#618b8b8b"
+                    width: Math.min(parent.width - 48, 320)
+                    height: 76
+                    cornerRadius: 20
+                    surfaceOpacity: 0.84
                     opacity: playerLoadingWindow.visible ? 1 : 0
-                    scale: playerLoadingWindow.visible ? 1 : 0.97
+                    scale: playerLoadingWindow.visible ? 1 : 0.96
 
                     Behavior on opacity {
                         NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
@@ -14599,20 +14677,20 @@ ApplicationWindow {
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 18
-                        anchors.rightMargin: 18
-                        anchors.topMargin: 16
-                        anchors.bottomMargin: 14
-                        spacing: 9
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        anchors.topMargin: 12
+                        anchors.bottomMargin: 12
+                        spacing: 10
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 14
+                            spacing: 12
 
                             ThumbnailLoadingIcon {
-                                Layout.preferredWidth: 46
-                                Layout.preferredHeight: 46
-                                iconSize: 46
+                                Layout.preferredWidth: 28
+                                Layout.preferredHeight: 28
+                                iconSize: 28
                                 running: playerLoadingWindow.visible
                                 accentColor: "#ffffff"
                                 backgroundVisible: false
@@ -14620,64 +14698,44 @@ ApplicationWindow {
 
                             ColumnLayout {
                                 Layout.fillWidth: true
-                                spacing: 4
+                                spacing: 2
 
                                 Label {
                                     Layout.fillWidth: true
                                     text: playerPage.playbackLoadingTitle()
                                     color: "#ffffff"
-                                    font.pixelSize: 18
-                                    font.bold: true
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
                                     elide: Text.ElideRight
                                 }
 
                                 Label {
                                     Layout.fillWidth: true
-                                    text: appViewModel.selectedItemName.length > 0
-                                        ? appViewModel.selectedItemName : t("player.networkHint")
-                                    color: "#c3c3c3"
-                                    font.pixelSize: 12
+                                    text: mpvVideo.buffering
+                                        ? playerPage.networkSpeedText(mpvVideo.networkSpeedBytesPerSecond)
+                                        : (appViewModel.selectedItemName.length > 0
+                                            ? appViewModel.selectedItemName : t("player.networkHint"))
+                                    color: "#b8ffffff"
+                                    font.pixelSize: 11
                                     elide: Text.ElideMiddle
                                 }
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 10
-
-                            Label {
-                                Layout.fillWidth: true
-                                text: t("player.networkHint")
-                                color: "#9e9e9e"
-                                font.pixelSize: 11
-                                elide: Text.ElideRight
-                            }
-
-                            Label {
-                                visible: mpvVideo.buffering
-                                text: t("player.networkSpeed") + "  "
-                                      + playerPage.networkSpeedText(mpvVideo.networkSpeedBytesPerSecond)
-                                color: "#ffffff"
-                                font.pixelSize: 11
-                                font.bold: true
                             }
 
                             Label {
                                 visible: playbackLoadingCard.determinateProgress
                                 text: Math.round(mpvVideo.bufferingProgress) + "%"
-                                color: "#ffffff"
-                                font.pixelSize: 11
-                                font.bold: true
+                                color: "#f5f5f7"
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
                             }
                         }
 
                         Rectangle {
                             id: playbackLoadingTrack
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 4
-                            radius: 2
-                            color: "#2effffff"
+                            Layout.preferredHeight: 3
+                            radius: 1.5
+                            color: "#26ffffff"
                             clip: true
 
                             Rectangle {
@@ -14693,17 +14751,17 @@ ApplicationWindow {
                                 id: playbackLoadingSweep
                                 visible: !playbackLoadingCard.determinateProgress
                                 x: 0
-                                width: Math.max(48, playbackLoadingTrack.width * 0.24)
+                                width: Math.max(48, playbackLoadingTrack.width * 0.28)
                                 height: parent.height
                                 radius: parent.radius
-                                color: "#ffffff"
+                                color: "#e6ffffff"
 
                                 NumberAnimation on x {
                                     running: playerLoadingWindow.visible
                                         && !playbackLoadingCard.determinateProgress
                                     from: -playbackLoadingSweep.width
                                     to: playbackLoadingTrack.width
-                                    duration: 1150
+                                    duration: 1100
                                     loops: Animation.Infinite
                                     easing.type: Easing.InOutSine
                                 }
@@ -14772,16 +14830,16 @@ ApplicationWindow {
                 function onHeightChanged() { videoOutputNotice.syncPosition() }
             }
 
-            Rectangle {
+            PlayerGlassPanel {
                 anchors.fill: parent
-                radius: 12
-                color: theme.bg
-                border.color: theme.border
+                cornerRadius: 16
+                surfaceOpacity: 0.88
 
                 BodyText {
                     id: videoOutputNoticeText
                     anchors.fill: parent
                     anchors.margins: 14
+                    color: "#f5f5f7"
                     wrapMode: Text.WordWrap
                     verticalAlignment: Text.AlignVCenter
                     text: (mpvVideo.videoOutputNoticeKind === "restored"
@@ -14807,12 +14865,12 @@ ApplicationWindow {
                 if (playerPage.width <= 0 || playerPage.height <= 0) {
                     return
                 }
-                var panelWidth = Math.min(380, Math.max(300, playerPage.width - 48))
-                var panelHeight = 310
-                var margin = 24
+                var panelWidth = Math.min(352, Math.max(300, playerPage.width - 48))
+                var panelHeight = 324
+                var margin = 20
                 var localX = Math.max(margin, playerPage.width - panelWidth - margin)
                 var localY = Math.min(playerPage.height - panelHeight - margin,
-                    playerPage.topChromeMargin + playerPage.topChromeHeight + 18)
+                    playerPage.topChromeMargin + playerPage.topChromeHeight + 12)
                 var origin = playerPage.mapToGlobal(localX, Math.max(margin, localY))
                 x = Math.round(origin.x)
                 y = Math.round(origin.y)
@@ -14846,13 +14904,12 @@ ApplicationWindow {
                 function onHeightChanged() { playerInfoWindow.syncInfoGeometry() }
             }
 
-            Rectangle {
+            PlayerGlassPanel {
                 id: playerInfoRoot
                 anchors.fill: parent
                 focus: true
-                radius: 10
-                color: "#e60f0f0f"
-                border.color: "#66868686"
+                cornerRadius: 18
+                surfaceOpacity: 0.88
 
                 Keys.onPressed: function(event) {
                     if (event.key === Qt.Key_Escape) {
@@ -14870,42 +14927,36 @@ ApplicationWindow {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 18
-                    spacing: 14
+                    anchors.margins: 16
+                    spacing: 12
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 12
+                        spacing: 10
+
+                        PlayerVectorIcon {
+                            Layout.preferredWidth: 18
+                            Layout.preferredHeight: 18
+                            kind: "info"
+                            iconColor: "#ebffffff"
+                        }
 
                         Label {
                             Layout.fillWidth: true
                             text: t("player.videoInfo")
                             color: "#ffffff"
-                            font.pixelSize: 21
-                            font.bold: true
+                            font.pixelSize: 16
+                            font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
 
-                        Button {
+                        PlayerChromeButton {
                             id: closeInfoButton
-                            text: "X"
-                            implicitWidth: 34
-                            implicitHeight: 34
-                            leftPadding: 0
-                            rightPadding: 0
-                            contentItem: Label {
-                                text: closeInfoButton.text
-                                color: "#ffffff"
-                                font.pixelSize: 18
-                                font.bold: true
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                            background: Rectangle {
-                                radius: 8
-                                color: closeInfoButton.down ? "#4cffffff" : closeInfoButton.hovered ? "#404040" : "#2f2f2f"
-                                border.color: closeInfoButton.hovered ? "#8cffffff" : "#4e4e4e"
-                            }
+                            compact: true
+                            iconOnly: true
+                            glassRest: true
+                            iconKind: "close"
+                            Accessible.name: t("action.dismiss")
                             onClicked: {
                                 playerPage.videoInfoVisible = false
                                 playerPage.revealControls()
@@ -14913,99 +14964,153 @@ ApplicationWindow {
                         }
                     }
 
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Repeater {
+                            model: [
+                                playerPage.videoInfoValue(mpvVideo.videoResolution),
+                                playerPage.videoInfoValue(mpvVideo.videoCodec).toUpperCase(),
+                                playerPage.videoInfoValue(mpvVideo.videoFrameRate)
+                            ]
+                            delegate: Rectangle {
+                                required property string modelData
+                                visible: modelData !== "--"
+                                implicitWidth: specBadgeLabel.implicitWidth + 16
+                                implicitHeight: 24
+                                radius: 7
+                                color: "#1cffffff"
+                                border.width: 1
+                                border.color: "#22ffffff"
+
+                                Label {
+                                    id: specBadgeLabel
+                                    anchors.centerIn: parent
+                                    text: parent.modelData
+                                    color: "#f5f5f7"
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
+
                     Rectangle {
                         Layout.fillWidth: true
                         height: 1
-                        color: "#33545454"
+                        color: "#1fffffff"
                     }
 
                     GridLayout {
                         Layout.fillWidth: true
                         columns: 2
-                        columnSpacing: 18
-                        rowSpacing: 11
+                        columnSpacing: 16
+                        rowSpacing: 9
 
                         MutedText {
                             text: t("player.resolution")
-                            color: "#b7b7b7"
+                            color: "#a8ffffff"
+                            font.pixelSize: 12
                         }
-                        BodyText {
+                        Label {
                             Layout.fillWidth: true
                             text: playerPage.videoInfoValue(mpvVideo.videoResolution)
                             color: "#ffffff"
-                            font.bold: true
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            horizontalAlignment: Text.AlignRight
                             elide: Text.ElideRight
                         }
 
                         MutedText {
                             text: t("player.codec")
-                            color: "#b7b7b7"
+                            color: "#a8ffffff"
+                            font.pixelSize: 12
                         }
-                        BodyText {
+                        Label {
                             Layout.fillWidth: true
                             text: playerPage.videoInfoValue(mpvVideo.videoCodec)
                             color: "#ffffff"
-                            font.bold: true
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            horizontalAlignment: Text.AlignRight
                             elide: Text.ElideRight
                         }
 
                         MutedText {
                             text: t("player.sourceFrameRate")
-                            color: "#b7b7b7"
+                            color: "#a8ffffff"
+                            font.pixelSize: 12
                         }
-                        BodyText {
+                        Label {
                             Layout.fillWidth: true
                             text: playerPage.videoInfoValue(mpvVideo.videoFrameRate)
                             color: "#ffffff"
-                            font.bold: true
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            horizontalAlignment: Text.AlignRight
                             elide: Text.ElideRight
                         }
 
                         MutedText {
                             text: t("player.frameRate")
-                            color: "#b7b7b7"
+                            color: "#a8ffffff"
+                            font.pixelSize: 12
                         }
-                        BodyText {
+                        Label {
                             Layout.fillWidth: true
                             text: playerPage.liveFrameRateText(mpvVideo.currentFrameRate)
                             color: "#ffffff"
-                            font.bold: true
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            horizontalAlignment: Text.AlignRight
                             elide: Text.ElideRight
                         }
 
                         MutedText {
                             text: t("player.networkSpeed")
-                            color: "#b7b7b7"
+                            color: "#a8ffffff"
+                            font.pixelSize: 12
                         }
-                        BodyText {
+                        Label {
                             Layout.fillWidth: true
                             text: playerPage.networkSpeedText(mpvVideo.networkSpeedBytesPerSecond)
                             color: "#ffffff"
-                            font.bold: true
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            horizontalAlignment: Text.AlignRight
                             elide: Text.ElideRight
                         }
 
                         MutedText {
                             text: t("player.bitrate")
-                            color: "#b7b7b7"
+                            color: "#a8ffffff"
+                            font.pixelSize: 12
                         }
-                        BodyText {
+                        Label {
                             Layout.fillWidth: true
                             text: playerPage.videoInfoValue(mpvVideo.videoBitrate)
                             color: "#ffffff"
-                            font.bold: true
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            horizontalAlignment: Text.AlignRight
                             elide: Text.ElideRight
                         }
 
                         MutedText {
                             text: t("player.cacheDuration")
-                            color: "#b7b7b7"
+                            color: "#a8ffffff"
+                            font.pixelSize: 12
                         }
-                        BodyText {
+                        Label {
                             Layout.fillWidth: true
                             text: playerPage.cacheDurationText(mpvVideo.cacheDurationSeconds)
                             color: "#ffffff"
-                            font.bold: true
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            horizontalAlignment: Text.AlignRight
                             elide: Text.ElideRight
                         }
                     }
@@ -15013,7 +15118,8 @@ ApplicationWindow {
                     MutedText {
                         Layout.fillWidth: true
                         text: t("player.infoHint")
-                        color: "#929292"
+                        color: "#73ffffff"
+                        font.pixelSize: 11
                         elide: Text.ElideRight
                     }
                 }
@@ -15053,17 +15159,17 @@ ApplicationWindow {
                 }
                 var speedMenu = playerPage.trackMenuMode === "speed"
                 var subtitleMenu = playerPage.trackMenuMode === "subtitle"
-                var panelWidth = Math.min(speedMenu ? 352 : 380,
-                    Math.max(300, playerPage.width - 48))
-                var speedRowCount = Math.max(1, Math.ceil(playerPage.playbackSpeedOptions.length / 3))
+                var iptvMenu = playerPage.trackMenuMode === "iptv"
+                var panelWidth = Math.min(iptvMenu ? 392 : 368,
+                    Math.max(316, playerPage.width - 48))
                 var rowCount = subtitleMenu
                     ? Math.max(1, mpvVideo.subtitleTracks.count + 1)
-                    : playerPage.trackMenuMode === "iptv" ? Math.max(1, appViewModel.iptvPlaybackStreams.length)
+                    : iptvMenu ? Math.max(1, appViewModel.iptvPlaybackStreams.length)
                     : Math.max(1, mpvVideo.audioTracks.count)
-                var panelHeight = speedMenu ? 96 + speedRowCount * 68
-                    : subtitleMenu ? Math.min(420, 154 + rowCount * 48)
-                    : playerPage.trackMenuMode === "iptv" ? Math.min(440, 104 + rowCount * 68)
-                    : Math.min(390, 104 + rowCount * 48)
+                var panelHeight = speedMenu ? 248
+                    : subtitleMenu ? Math.min(436, 192 + rowCount * 44)
+                    : iptvMenu ? Math.min(440, 148 + rowCount * 66)
+                    : Math.min(410, 148 + rowCount * 44)
                 var margin = 20
                 var minimumY = playerPage.topChromeMargin + playerPage.topChromeHeight + 12
                 // Keep the entire menu above the native control window, not
@@ -15181,17 +15287,15 @@ ApplicationWindow {
                 height: Math.max(1, parent.height * playerTrackMenuRoot.revealProgress)
                 clip: true
 
-                Rectangle {
+                PlayerGlassPanel {
                     id: playerTrackMenuRoot
                     width: playerTrackMenuWindow.width
                     height: playerTrackMenuWindow.height
                     anchors.bottom: parent.bottom
                     property real revealProgress: 0
                     focus: true
-                    radius: 12
-                    color: "#d10e0e0e"
-                    border.color: "#50929292"
-                    clip: true
+                    cornerRadius: 18
+                    surfaceOpacity: 0.88
                     opacity: Math.min(1, revealProgress * 1.5)
 
                     transform: Scale {
@@ -15200,461 +15304,699 @@ ApplicationWindow {
                                 playerPage.trackMenuAnchorGlobalX - playerTrackMenuWindow.x))
                             : playerTrackMenuRoot.width / 2
                         origin.y: playerTrackMenuRoot.height
-                        xScale: 0.24 + playerTrackMenuRoot.revealProgress * 0.76
-                        yScale: 1
+                        xScale: 0.86 + playerTrackMenuRoot.revealProgress * 0.14
+                        yScale: 0.92 + playerTrackMenuRoot.revealProgress * 0.08
                     }
 
-                Keys.onPressed: function(event) {
-                    if (event.key === Qt.Key_Escape) {
-                        playerPage.closeTrackMenu()
-                        event.accepted = true
-                    } else {
-                        playerPage.handlePlayerKey(event)
-                    }
-                }
-
-                HoverHandler {
-                    onHoveredChanged: if (hovered) playerPage.revealControls()
-                }
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 16
-                    spacing: 12
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 12
-
-                        Rectangle {
-                            Layout.preferredWidth: 40
-                            Layout.preferredHeight: 40
-                            radius: 9
-                            color: "#24ffffff"
-                            border.color: "#8cffffff"
-
-                            Label {
-                                anchors.centerIn: parent
-                                text: playerPage.trackMenuMode === "speed"
-                                    ? playerPage.speedLabel(mpvVideo.speed)
-                                    : playerPage.trackMenuMode === "iptv" ? "HD"
-                                    : playerPage.trackMenuMode === "subtitle" ? "CC" : "A"
-                                color: "#ffffff"
-                                font.pixelSize: playerPage.trackMenuMode === "speed" ? 11 : 13
-                                font.bold: true
-                            }
+                    Keys.onPressed: function(event) {
+                        if (event.key === Qt.Key_Escape) {
+                            playerPage.closeTrackMenu()
+                            event.accepted = true
+                        } else {
+                            playerPage.handlePlayerKey(event)
                         }
+                    }
 
-                        ColumnLayout {
+                    HoverHandler {
+                        onHoveredChanged: if (hovered) playerPage.revealControls()
+                    }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        spacing: 10
+
+                        RowLayout {
                             Layout.fillWidth: true
-                            spacing: 2
-
-                            Label {
-                                Layout.fillWidth: true
-                                text: playerPage.trackMenuTitle()
-                                color: "#ffffff"
-                                font.pixelSize: 18
-                                font.bold: true
-                                elide: Text.ElideRight
-                            }
-
-                            MutedText {
-                                Layout.fillWidth: true
-                                text: playerPage.trackMenuHint()
-                                color: "#b7b7b7"
-                                elide: Text.ElideRight
-                            }
-                        }
-
-                        Button {
-                            id: closeTrackMenuButton
-                            text: "\u00d7"
-                            implicitWidth: 34
-                            implicitHeight: 34
-                            leftPadding: 0
-                            rightPadding: 0
-                            hoverEnabled: true
-                            scale: down ? 0.94 : 1
-                            Accessible.name: t("action.dismiss")
-
-                            Behavior on scale {
-                                NumberAnimation { duration: 80; easing.type: Easing.OutCubic }
-                            }
-
-                            contentItem: Label {
-                                text: closeTrackMenuButton.text
-                                color: closeTrackMenuButton.hovered ? "#ffffff" : "#d1d1d1"
-                                font.pixelSize: 22
-                                font.weight: Font.Light
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                            background: Rectangle {
-                                radius: 9
-                                color: closeTrackMenuButton.down ? "#b05a5a5a"
-                                    : closeTrackMenuButton.hovered ? "#8a3d3d3d" : "#14ffffff"
-                                border.color: closeTrackMenuButton.hovered ? "#8cffffff" : "#2cffffff"
-                            }
-                            onClicked: playerPage.closeTrackMenu()
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        height: 1
-                        color: "#2effffff"
-                    }
-
-                    Button {
-                        id: loadSubtitleButton
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 42
-                        visible: playerPage.trackMenuMode === "subtitle"
-                        text: t("player.loadSubtitle")
-                        leftPadding: 12
-                        rightPadding: 12
-                        hoverEnabled: true
-
-                        contentItem: RowLayout {
                             spacing: 10
 
                             Rectangle {
-                                Layout.preferredWidth: 24
-                                Layout.preferredHeight: 24
-                                radius: 7
-                                color: loadSubtitleButton.hovered ? "#3affffff" : "#9e474747"
-                                border.color: "#8cffffff"
+                                Layout.preferredWidth: 30
+                                Layout.preferredHeight: 30
+                                radius: 15
+                                color: "#1cffffff"
+
+                                PlayerVectorIcon {
+                                    anchors.centerIn: parent
+                                    width: 16
+                                    height: 16
+                                    kind: playerPage.trackMenuIconKind()
+                                    iconColor: "#f5f5f7"
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
 
                                 Label {
-                                    anchors.centerIn: parent
-                                    text: "+"
+                                    Layout.fillWidth: true
+                                    text: playerPage.trackMenuTitle()
                                     color: "#ffffff"
-                                    font.pixelSize: 17
-                                    font.bold: true
+                                    font.pixelSize: 15
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideRight
+                                }
+
+                                MutedText {
+                                    Layout.fillWidth: true
+                                    text: playerPage.trackMenuHint()
+                                    color: "#9effffff"
+                                    font.pixelSize: 11
+                                    elide: Text.ElideRight
                                 }
                             }
 
-                            Label {
-                                Layout.fillWidth: true
-                                text: loadSubtitleButton.text
-                                color: "#ffffff"
-                                font.pixelSize: 13
-                                font.bold: true
-                                elide: Text.ElideRight
-                            }
-
-                            Label {
-                                text: "..."
-                                color: "#a3a3a3"
-                                font.pixelSize: 13
-                                font.bold: true
+                            PlayerChromeButton {
+                                id: closeTrackMenuButton
+                                compact: true
+                                iconOnly: true
+                                glassRest: true
+                                iconKind: "close"
+                                Accessible.name: t("action.dismiss")
+                                onClicked: playerPage.closeTrackMenu()
                             }
                         }
 
-                        background: Rectangle {
-                            radius: 9
-                            color: loadSubtitleButton.down ? "#b5515151"
-                                : loadSubtitleButton.hovered ? "#8f383838" : "#64232323"
-                            border.color: loadSubtitleButton.hovered ? "#838383" : "#474747"
-                        }
+                        // Infuse-style segmented tab switcher inside the popover
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 34
+                            radius: 10
+                            color: "#17ffffff"
+                            border.width: 1
+                            border.color: "#18ffffff"
 
-                        onClicked: {
-                            playerPage.closeTrackMenu(false)
-                            appViewModel.chooseExternalSubtitle()
-                        }
-                    }
-
-                    GridView {
-                        id: speedMenuGrid
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        visible: playerPage.trackMenuMode === "speed"
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        cellWidth: width / 3
-                        cellHeight: 68
-                        model: playerPage.playbackSpeedOptions
-                        cacheBuffer: cellHeight * 2
-                        reuseItems: true
-                        pixelAligned: true
-
-                        delegate: Item {
-                            width: speedMenuGrid.cellWidth
-                            height: speedMenuGrid.cellHeight
-
-                            Button {
-                                id: speedMenuItem
+                            RowLayout {
                                 anchors.fill: parent
-                                anchors.margins: 4
-                                property real speedValue: modelData
-                                property bool selectedSpeed: playerPage.speedSelected(speedValue)
-                                hoverEnabled: true
-                                scale: down ? 0.96 : 1
+                                anchors.margins: 3
+                                spacing: 3
 
-                                Behavior on scale {
-                                    NumberAnimation { duration: 80; easing.type: Easing.OutCubic }
-                                }
+                                Repeater {
+                                    model: appViewModel.iptvPlaybackActive
+                                        ? [
+                                            { mode: "subtitle", label: t("player.subtitles") },
+                                            { mode: "audio", label: t("player.audio") },
+                                            { mode: "speed", label: t("player.speed") },
+                                            { mode: "iptv", label: t("iptv.playbackStreams") }
+                                        ]
+                                        : [
+                                            { mode: "subtitle", label: t("player.subtitles") },
+                                            { mode: "audio", label: t("player.audio") },
+                                            { mode: "speed", label: t("player.speed") }
+                                        ]
 
-                                contentItem: ColumnLayout {
-                                    spacing: 1
-
-                                    Label {
+                                    delegate: Button {
+                                        id: popoverTabButton
+                                        required property var modelData
+                                        readonly property bool selectedTab: playerPage.trackMenuMode === modelData.mode
                                         Layout.fillWidth: true
-                                        text: playerPage.speedLabel(speedMenuItem.speedValue)
-                                        color: speedMenuItem.selectedSpeed ? "#ffffff" : "#ffffff"
-                                        font.pixelSize: 17
-                                        font.bold: true
-                                        horizontalAlignment: Text.AlignHCenter
+                                        Layout.fillHeight: true
+                                        padding: 0
+                                        hoverEnabled: true
+                                        Accessible.name: modelData.label
+
+                                        contentItem: Label {
+                                            text: popoverTabButton.modelData.label
+                                            color: popoverTabButton.selectedTab ? "#111114"
+                                                : popoverTabButton.hovered ? "#ffffff" : "#c4ffffff"
+                                            font.pixelSize: 12
+                                            font.weight: popoverTabButton.selectedTab ? Font.DemiBold : Font.Medium
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                            elide: Text.ElideRight
+                                        }
+
+                                        background: Rectangle {
+                                            radius: 7
+                                            color: popoverTabButton.selectedTab ? "#f2ffffff"
+                                                : popoverTabButton.hovered ? "#1affffff" : "transparent"
+                                            Behavior on color { ColorAnimation { duration: 120 } }
+                                        }
+
+                                        onClicked: {
+                                            playerPage.trackMenuMode = modelData.mode
+                                            playerPage.revealControls()
+                                        }
                                     }
-
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: speedMenuItem.selectedSpeed ? t("player.current") : " "
-                                        color: speedMenuItem.selectedSpeed ? "#ffffff" : "transparent"
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                        horizontalAlignment: Text.AlignHCenter
-                                    }
-                                }
-
-                                background: Rectangle {
-                                    radius: 9
-                                    color: speedMenuItem.selectedSpeed
-                                        ? speedMenuItem.down ? "#40ffffff" : speedMenuItem.hovered ? "#42ffffff" : "#3effffff"
-                                        : speedMenuItem.down ? "#a0474747"
-                                        : speedMenuItem.hovered ? "#78363636" : "#16ffffff"
-                                    border.width: speedMenuItem.activeFocus ? 2 : 1
-                                    border.color: speedMenuItem.selectedSpeed ? "#8cffffff"
-                                        : speedMenuItem.activeFocus || speedMenuItem.hovered ? "#828282" : "#2effffff"
-                                }
-
-                                onClicked: {
-                                    mpvVideo.setSpeed(speedValue)
-                                    playerPage.closeTrackMenu()
                                 }
                             }
                         }
-                    }
 
-                    ListView {
-                        id: iptvStreamMenu
-                        objectName: "iptvStreamMenu"
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        visible: playerPage.trackMenuMode === "iptv"
-                        clip: true
-                        spacing: 6
-                        boundsBehavior: Flickable.StopAtBounds
-                        model: visible ? appViewModel.iptvPlaybackStreams : []
-                        delegate: Button {
-                            id: iptvStreamItem
-                            required property var modelData
-                            width: ListView.view.width
-                            height: 62
+                        Rectangle {
+                            Layout.fillWidth: true
+                            height: 1
+                            color: "#1affffff"
+                        }
+
+                        Button {
+                            id: loadSubtitleButton
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 38
+                            visible: playerPage.trackMenuMode === "subtitle"
+                            text: t("player.loadSubtitle")
+                            leftPadding: 10
+                            rightPadding: 10
                             hoverEnabled: true
-                            leftPadding: 12
-                            rightPadding: 12
-                            Accessible.name: modelData.label + " " + modelData.detail
+
                             contentItem: RowLayout {
-                                spacing: 10
+                                spacing: 9
+
+                                Rectangle {
+                                    Layout.preferredWidth: 22
+                                    Layout.preferredHeight: 22
+                                    radius: 11
+                                    color: loadSubtitleButton.hovered ? "#30ffffff" : "#1cffffff"
+
+                                    PlayerVectorIcon {
+                                        anchors.centerIn: parent
+                                        width: 13
+                                        height: 13
+                                        kind: "plus"
+                                        iconColor: "#ffffff"
+                                    }
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: loadSubtitleButton.text
+                                    color: "#f5f5f7"
+                                    font.pixelSize: 13
+                                    font.weight: Font.Medium
+                                    elide: Text.ElideRight
+                                }
+
+                                PlayerVectorIcon {
+                                    Layout.preferredWidth: 13
+                                    Layout.preferredHeight: 13
+                                    kind: "chevronRight"
+                                    iconColor: "#8cffffff"
+                                }
+                            }
+
+                            background: Rectangle {
+                                radius: 10
+                                color: loadSubtitleButton.down ? "#2effffff"
+                                    : loadSubtitleButton.hovered ? "#1effffff" : "#10ffffff"
+                                Behavior on color { ColorAnimation { duration: 110 } }
+                            }
+
+                            onClicked: {
+                                playerPage.closeTrackMenu(false)
+                                appViewModel.chooseExternalSubtitle()
+                            }
+                        }
+
+                        Item {
+                            id: speedSliderPanel
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            visible: playerPage.trackMenuMode === "speed"
+
+                            readonly property real displayedSpeed: speedSlider.pressed
+                                ? playerPage.sliderToSpeed(speedSlider.value)
+                                : mpvVideo.speed
+                            readonly property var tickMarks: [
+                                { value: 0.5, pos: 0.0 },
+                                { value: 1.0, pos: 0.2 },
+                                { value: 1.5, pos: 0.4 },
+                                { value: 2.0, pos: 0.6 },
+                                { value: 3.0, pos: 0.8 },
+                                { value: 5.0, pos: 1.0 }
+                            ]
+
+                            function applySpeed(nextSpeed) {
+                                var clamped = Math.max(0.5, Math.min(5.0, Math.round(nextSpeed * 20) / 20))
+                                mpvVideo.setSpeed(clamped)
+                                playerPage.revealControls()
+                            }
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.topMargin: 4
+                                anchors.bottomMargin: 2
+                                spacing: 12
+
+                                // Centered hero speed value with crisp - / + fine adjustment buttons
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 12
+
+                                    Button {
+                                        id: speedStepDownButton
+                                        implicitWidth: 32
+                                        implicitHeight: 32
+                                        padding: 0
+                                        hoverEnabled: true
+                                        enabled: speedSliderPanel.displayedSpeed > 0.505
+                                        opacity: enabled ? 1 : 0.35
+                                        scale: down ? 0.92 : 1
+                                        Accessible.name: "-0.05x"
+                                        Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                                        contentItem: Item {
+                                            Rectangle {
+                                                anchors.centerIn: parent
+                                                width: 11
+                                                height: 1.8
+                                                radius: 1
+                                                color: "#f5f5f7"
+                                            }
+                                        }
+
+                                        background: Rectangle {
+                                            radius: 16
+                                            color: speedStepDownButton.down ? "#3bffffff"
+                                                : speedStepDownButton.hovered ? "#24ffffff" : "#14ffffff"
+                                            Behavior on color { ColorAnimation { duration: 110 } }
+                                        }
+
+                                        onClicked: speedSliderPanel.applySpeed(speedSliderPanel.displayedSpeed - 0.05)
+                                    }
+
+                                    Item {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 36
+
+                                        Row {
+                                            anchors.centerIn: parent
+                                            spacing: 8
+
+                                            Label {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: playerPage.speedLabel(speedSliderPanel.displayedSpeed)
+                                                color: "#ffffff"
+                                                font.pixelSize: 26
+                                                font.weight: Font.DemiBold
+                                            }
+
+                                            Button {
+                                                id: speedResetButton
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                visible: Math.abs(speedSliderPanel.displayedSpeed - 1.0) >= 0.01
+                                                implicitWidth: speedResetLabel.implicitWidth + 14
+                                                implicitHeight: 22
+                                                padding: 0
+                                                hoverEnabled: true
+                                                Accessible.name: "1x"
+
+                                                contentItem: Label {
+                                                    id: speedResetLabel
+                                                    text: "1x"
+                                                    color: speedResetButton.hovered ? "#111114" : "#e6ffffff"
+                                                    font.pixelSize: 11
+                                                    font.weight: Font.DemiBold
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
+                                                }
+
+                                                background: Rectangle {
+                                                    radius: 11
+                                                    color: speedResetButton.hovered ? "#f2ffffff" : "#22ffffff"
+                                                    Behavior on color { ColorAnimation { duration: 110 } }
+                                                }
+
+                                                onClicked: speedSliderPanel.applySpeed(1.0)
+                                            }
+                                        }
+                                    }
+
+                                    Button {
+                                        id: speedStepUpButton
+                                        implicitWidth: 32
+                                        implicitHeight: 32
+                                        padding: 0
+                                        hoverEnabled: true
+                                        enabled: speedSliderPanel.displayedSpeed < 4.995
+                                        opacity: enabled ? 1 : 0.35
+                                        scale: down ? 0.92 : 1
+                                        Accessible.name: "+0.05x"
+                                        Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                                        contentItem: Item {
+                                            PlayerVectorIcon {
+                                                anchors.centerIn: parent
+                                                width: 14
+                                                height: 14
+                                                kind: "plus"
+                                                iconColor: "#f5f5f7"
+                                            }
+                                        }
+
+                                        background: Rectangle {
+                                            radius: 16
+                                            color: speedStepUpButton.down ? "#3bffffff"
+                                                : speedStepUpButton.hovered ? "#24ffffff" : "#14ffffff"
+                                            Behavior on color { ColorAnimation { duration: 110 } }
+                                        }
+
+                                        onClicked: speedSliderPanel.applySpeed(speedSliderPanel.displayedSpeed + 0.05)
+                                    }
+                                }
+
+                                // Precision Apple speed slider with subtle tick marks
                                 ColumnLayout {
                                     Layout.fillWidth: true
-                                    spacing: 3
-                                    Label {
+                                    spacing: 4
+
+                                    Slider {
+                                        id: speedSlider
                                         Layout.fillWidth: true
-                                        text: iptvStreamItem.modelData.label
-                                        color: "#ffffff"
-                                        font.bold: true
-                                        elide: Text.ElideRight
+                                        implicitHeight: 28
+                                        from: 0.0
+                                        to: 1.0
+                                        stepSize: 0.005
+                                        hoverEnabled: true
+                                        padding: 0
+                                        leftPadding: 9
+                                        rightPadding: 9
+
+                                        Binding {
+                                            target: speedSlider
+                                            property: "value"
+                                            value: playerPage.speedToSlider(mpvVideo.speed)
+                                            when: !speedSlider.pressed
+                                        }
+
+                                        onMoved: {
+                                            var target = playerPage.sliderToSpeed(value)
+                                            if (Math.abs(target - mpvVideo.speed) >= 0.01) {
+                                                mpvVideo.setSpeed(target)
+                                            }
+                                            playerPage.revealControls()
+                                        }
+
+                                        onPressedChanged: {
+                                            if (!pressed) {
+                                                speedSliderPanel.applySpeed(playerPage.sliderToSpeed(value))
+                                            }
+                                        }
+
+                                        background: Item {
+                                            x: speedSlider.leftPadding
+                                            y: speedSlider.topPadding + (speedSlider.availableHeight - height) / 2
+                                            width: speedSlider.availableWidth
+                                            height: 14
+
+                                            Rectangle {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: parent.width
+                                                height: speedSlider.hovered || speedSlider.pressed ? 6 : 5
+                                                radius: height / 2
+                                                color: "#2bffffff"
+
+                                                Behavior on height { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+
+                                                Rectangle {
+                                                    width: speedSlider.visualPosition * parent.width
+                                                    height: parent.height
+                                                    radius: parent.radius
+                                                    color: "#ffffff"
+                                                }
+                                            }
+
+                                            Repeater {
+                                                model: speedSliderPanel.tickMarks
+                                                delegate: Rectangle {
+                                                    required property var modelData
+                                                    x: Math.round(modelData.pos * parent.width - width / 2)
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: modelData.value === 1.0 ? 2 : 1.5
+                                                    height: modelData.value === 1.0 ? 12 : 9
+                                                    radius: width / 2
+                                                    color: modelData.value === 1.0 ? "#99ffffff" : "#42ffffff"
+                                                }
+                                            }
+                                        }
+
+                                        handle: Rectangle {
+                                            readonly property real knobSize: 18
+                                            x: speedSlider.leftPadding + speedSlider.visualPosition * speedSlider.availableWidth - knobSize / 2
+                                            y: speedSlider.topPadding + (speedSlider.availableHeight - knobSize) / 2
+                                            width: knobSize
+                                            height: knobSize
+                                            radius: knobSize / 2
+                                            color: "#ffffff"
+                                            scale: speedSlider.pressed ? 1.14 : speedSlider.hovered ? 1.06 : 1.0
+                                            Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                                        }
                                     }
-                                    Label {
+
+                                    // Aligned clickable scale labels beneath the slider ticks
+                                    Item {
                                         Layout.fillWidth: true
-                                        text: iptvStreamItem.modelData.detail
-                                        color: iptvStreamItem.modelData.failed ? "#e69b9b" : "#b7b7b7"
-                                        font.pixelSize: 11
-                                        elide: Text.ElideRight
+                                        Layout.leftMargin: 9
+                                        Layout.rightMargin: 9
+                                        Layout.preferredHeight: 20
+
+                                        Repeater {
+                                            model: speedSliderPanel.tickMarks
+                                            delegate: MouseArea {
+                                                id: tickLabelArea
+                                                required property var modelData
+                                                readonly property bool isCurrent: Math.abs(speedSliderPanel.displayedSpeed - modelData.value) < 0.03
+                                                width: Math.max(28, tickLabel.implicitWidth + 6)
+                                                height: 20
+                                                x: Math.max(0, Math.min(parent.width - width,
+                                                    modelData.pos * parent.width - width / 2))
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: speedSliderPanel.applySpeed(modelData.value)
+
+                                                Label {
+                                                    id: tickLabel
+                                                    anchors.centerIn: parent
+                                                    text: playerPage.speedLabel(tickLabelArea.modelData.value)
+                                                    color: tickLabelArea.isCurrent || tickLabelArea.containsMouse
+                                                        ? "#ffffff" : "#80ffffff"
+                                                    font.pixelSize: 11
+                                                    font.weight: tickLabelArea.isCurrent ? Font.DemiBold : Font.Normal
+                                                }
+                                            }
+                                        }
                                     }
                                 }
-                                Label {
-                                    visible: iptvStreamItem.modelData.current
-                                    text: t("player.current")
-                                    color: "#ffffff"
-                                    font.pixelSize: 11
-                                }
-                            }
-                            background: Rectangle {
-                                radius: 9
-                                color: iptvStreamItem.modelData.current ? "#ad3c3c3c"
-                                    : iptvStreamItem.down ? "#a0434343" : iptvStreamItem.hovered ? "#78313131" : "#12ffffff"
-                                border.width: iptvStreamItem.activeFocus ? 2 : 1
-                                border.color: iptvStreamItem.modelData.current ? "#8cffffff" : "#2affffff"
-                            }
-                            onClicked: {
-                                playerPage.selectIptvStream(modelData.id)
                             }
                         }
-                    }
 
-                    ListView {
-                        id: trackMenuList
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        visible: playerPage.trackMenuMode !== "speed" && playerPage.trackMenuMode !== "iptv"
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        spacing: 6
-                        cacheBuffer: 400
-                        reuseItems: true
-                        pixelAligned: true
-                        model: playerPage.trackMenuMode === "subtitle"
-                            ? mpvVideo.subtitleTracks
-                            : mpvVideo.audioTracks
-
-                        header: Button {
-                            id: subtitleOffItem
-                            width: trackMenuList.width
-                            height: playerPage.trackMenuMode === "subtitle" ? 46 : 0
-                            visible: playerPage.trackMenuMode === "subtitle"
-                            leftPadding: 12
-                            rightPadding: 12
-                            hoverEnabled: true
-
-                            contentItem: RowLayout {
-                                spacing: 10
-
-                                Rectangle {
-                                    Layout.preferredWidth: 20
-                                    Layout.preferredHeight: 20
+                        ListView {
+                            id: iptvStreamMenu
+                            objectName: "iptvStreamMenu"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            visible: playerPage.trackMenuMode === "iptv"
+                            clip: true
+                            spacing: 6
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: visible ? appViewModel.iptvPlaybackStreams : []
+                            delegate: Button {
+                                id: iptvStreamItem
+                                required property var modelData
+                                width: ListView.view.width
+                                height: 60
+                                hoverEnabled: true
+                                leftPadding: 12
+                                rightPadding: 12
+                                Accessible.name: modelData.label + " " + modelData.detail
+                                contentItem: RowLayout {
+                                    spacing: 10
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: iptvStreamItem.modelData.label
+                                            color: "#ffffff"
+                                            font.pixelSize: 13
+                                            font.weight: iptvStreamItem.modelData.current ? Font.DemiBold : Font.Medium
+                                            elide: Text.ElideRight
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: iptvStreamItem.modelData.detail
+                                            color: iptvStreamItem.modelData.failed ? "#ff9f9a" : "#9effffff"
+                                            font.pixelSize: 11
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                    PlayerVectorIcon {
+                                        visible: iptvStreamItem.modelData.current
+                                        Layout.preferredWidth: 16
+                                        Layout.preferredHeight: 16
+                                        kind: "check"
+                                        iconColor: theme.mediaAccent
+                                    }
+                                }
+                                background: Rectangle {
                                     radius: 10
-                                    color: "#78191919"
-                                    border.color: subtitleOffItem.hovered ? "#919191" : "#5e5e5e"
-
-                                    Rectangle {
-                                        anchors.centerIn: parent
-                                        width: 8
-                                        height: 2
-                                        radius: 1
-                                        color: "#aeaeae"
-                                    }
+                                    color: iptvStreamItem.modelData.current ? "#26ffffff"
+                                        : iptvStreamItem.down ? "#2effffff"
+                                        : iptvStreamItem.hovered ? "#1cffffff" : "#0effffff"
+                                    border.width: iptvStreamItem.activeFocus ? 2 : 0
+                                    border.color: "#b3ffffff"
+                                    Behavior on color { ColorAnimation { duration: 110 } }
                                 }
-
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: t("player.subtitleOff")
-                                    color: "#ffffff"
-                                    font.pixelSize: 14
-                                    elide: Text.ElideRight
-                                    verticalAlignment: Text.AlignVCenter
+                                onClicked: {
+                                    playerPage.selectIptvStream(modelData.id)
                                 }
-
-                                Rectangle {
-                                    Layout.preferredWidth: 42
-                                    Layout.preferredHeight: 22
-                                    radius: 6
-                                    color: "#78222222"
-                                    border.color: "#474747"
-
-                                    Label {
-                                        anchors.centerIn: parent
-                                        text: "OFF"
-                                        color: "#adadad"
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                    }
-                                }
-                            }
-
-                            background: Rectangle {
-                                radius: 9
-                                color: subtitleOffItem.down ? "#a0434343"
-                                    : subtitleOffItem.hovered ? "#78313131"
-                                    : "#12ffffff"
-                                border.color: subtitleOffItem.hovered ? "#707070" : "#2affffff"
-                            }
-
-                            onClicked: {
-                                mpvVideo.selectSubtitleTrack(-1)
-                                playerPage.closeTrackMenu()
                             }
                         }
 
-                        delegate: Button {
-                            id: trackMenuItem
-                            width: ListView.view.width
-                            height: 46
-                            leftPadding: 12
-                            rightPadding: 12
-                            hoverEnabled: true
-                            scale: down ? 0.985 : 1
-                            property int trackIndex: index
-                            property bool selectedTrack: model.selected
-                            property string trackTitle: model.displayName ? model.displayName : "--"
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            visible: playerPage.trackMenuMode !== "speed" && playerPage.trackMenuMode !== "iptv"
 
-                            Behavior on scale {
-                                NumberAnimation { duration: 80; easing.type: Easing.OutCubic }
-                            }
+                            ListView {
+                                id: trackMenuList
+                                anchors.fill: parent
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                spacing: 4
+                                cacheBuffer: 400
+                                reuseItems: true
+                                pixelAligned: true
+                                model: playerPage.trackMenuMode === "subtitle"
+                                    ? mpvVideo.subtitleTracks
+                                    : mpvVideo.audioTracks
 
-                            contentItem: RowLayout {
-                                spacing: 10
+                                header: Button {
+                                    id: subtitleOffItem
+                                    width: trackMenuList.width
+                                    height: playerPage.trackMenuMode === "subtitle" ? 40 : 0
+                                    visible: playerPage.trackMenuMode === "subtitle"
+                                    leftPadding: 12
+                                    rightPadding: 12
+                                    hoverEnabled: true
 
-                                Rectangle {
-                                    Layout.preferredWidth: 20
-                                    Layout.preferredHeight: 20
-                                    radius: 10
-                                    color: trackMenuItem.selectedTrack ? "#3fffffff" : "#78191919"
-                                    border.color: trackMenuItem.selectedTrack ? "#8cffffff"
-                                        : trackMenuItem.hovered ? "#919191" : "#5e5e5e"
+                                    contentItem: RowLayout {
+                                        spacing: 10
 
-                                    Rectangle {
-                                        anchors.centerIn: parent
-                                        width: 8
-                                        height: 8
-                                        radius: 4
-                                        visible: trackMenuItem.selectedTrack
-                                        color: "#ffffff"
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: t("player.subtitleOff")
+                                            color: "#ebffffff"
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                            elide: Text.ElideRight
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+
+                                        Rectangle {
+                                            Layout.preferredWidth: 36
+                                            Layout.preferredHeight: 20
+                                            radius: 6
+                                            color: "#18ffffff"
+
+                                            Label {
+                                                anchors.centerIn: parent
+                                                text: "OFF"
+                                                color: "#a8ffffff"
+                                                font.pixelSize: 10
+                                                font.weight: Font.DemiBold
+                                            }
+                                        }
+                                    }
+
+                                    background: Rectangle {
+                                        radius: 10
+                                        color: subtitleOffItem.down ? "#2effffff"
+                                            : subtitleOffItem.hovered ? "#1cffffff" : "transparent"
+                                        Behavior on color { ColorAnimation { duration: 110 } }
+                                    }
+
+                                    onClicked: {
+                                        mpvVideo.selectSubtitleTrack(-1)
+                                        playerPage.closeTrackMenu()
                                     }
                                 }
 
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: trackMenuItem.trackTitle
-                                    color: "#ffffff"
-                                    font.pixelSize: 14
-                                    font.bold: trackMenuItem.selectedTrack
-                                    elide: Text.ElideRight
-                                    verticalAlignment: Text.AlignVCenter
-                                }
+                                delegate: Button {
+                                    id: trackMenuItem
+                                    width: ListView.view.width
+                                    height: 40
+                                    leftPadding: 12
+                                    rightPadding: 12
+                                    hoverEnabled: true
+                                    scale: down ? 0.985 : 1
+                                    property int trackIndex: index
+                                    property bool selectedTrack: model.selected
+                                    property string trackTitle: model.displayName ? model.displayName : "--"
 
-                                Label {
-                                    visible: model.codec && model.codec.length > 0
-                                    text: model.codec ? model.codec.toUpperCase() : ""
-                                    color: trackMenuItem.selectedTrack ? "#ffffff" : "#a2a2a2"
-                                    font.pixelSize: 10
-                                    font.bold: true
-                                    verticalAlignment: Text.AlignVCenter
+                                    Behavior on scale {
+                                        NumberAnimation { duration: 80; easing.type: Easing.OutCubic }
+                                    }
+
+                                    contentItem: RowLayout {
+                                        spacing: 8
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: trackMenuItem.trackTitle
+                                            color: trackMenuItem.selectedTrack ? "#ffffff" : "#e0ffffff"
+                                            font.pixelSize: 13
+                                            font.weight: trackMenuItem.selectedTrack ? Font.DemiBold : Font.Normal
+                                            elide: Text.ElideRight
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+
+                                        Rectangle {
+                                            visible: model.codec && model.codec.length > 0
+                                            implicitWidth: trackCodecLabel.implicitWidth + 12
+                                            implicitHeight: 20
+                                            radius: 6
+                                            color: trackMenuItem.selectedTrack ? "#28ffffff" : "#16ffffff"
+
+                                            Label {
+                                                id: trackCodecLabel
+                                                anchors.centerIn: parent
+                                                text: model.codec ? model.codec.toUpperCase() : ""
+                                                color: trackMenuItem.selectedTrack ? "#ffffff" : "#a8ffffff"
+                                                font.pixelSize: 10
+                                                font.weight: Font.DemiBold
+                                            }
+                                        }
+
+                                        Item {
+                                            Layout.preferredWidth: 16
+                                            Layout.preferredHeight: 16
+
+                                            PlayerVectorIcon {
+                                                anchors.fill: parent
+                                                visible: trackMenuItem.selectedTrack
+                                                kind: "check"
+                                                iconColor: theme.mediaAccent
+                                            }
+                                        }
+                                    }
+
+                                    background: Rectangle {
+                                        radius: 10
+                                        color: trackMenuItem.selectedTrack
+                                            ? (trackMenuItem.down ? "#36ffffff" : "#24ffffff")
+                                            : trackMenuItem.down ? "#2effffff"
+                                            : trackMenuItem.hovered ? "#1affffff" : "transparent"
+                                        border.width: trackMenuItem.activeFocus ? 2 : 0
+                                        border.color: "#b3ffffff"
+                                        Behavior on color { ColorAnimation { duration: 110 } }
+                                    }
+
+                                    onClicked: {
+                                        if (playerPage.trackMenuMode === "subtitle") {
+                                            mpvVideo.selectSubtitleTrack(trackIndex)
+                                        } else {
+                                            mpvVideo.selectAudioTrack(trackIndex)
+                                        }
+                                        playerPage.closeTrackMenu()
+                                    }
                                 }
                             }
 
-                            background: Rectangle {
-                                radius: 9
-                                color: trackMenuItem.selectedTrack
-                                    ? trackMenuItem.down ? "#c44f4f4f" : trackMenuItem.hovered ? "#bd484848" : "#ad3c3c3c"
-                                    : trackMenuItem.down ? "#a0434343"
-                                    : trackMenuItem.hovered ? "#78313131" : "#12ffffff"
-                                border.width: trackMenuItem.activeFocus ? 2 : 1
-                                border.color: trackMenuItem.selectedTrack ? "#8cffffff"
-                                    : trackMenuItem.activeFocus || trackMenuItem.hovered ? "#707070"
-                                    : "#2affffff"
-                            }
-
-                            onClicked: {
-                                if (playerPage.trackMenuMode === "subtitle") {
-                                    mpvVideo.selectSubtitleTrack(trackIndex)
-                                } else {
-                                    mpvVideo.selectAudioTrack(trackIndex)
-                                }
-                                playerPage.closeTrackMenu()
-                            }
+                            MutedText {
+                                anchors.centerIn: parent
+                                visible: playerPage.trackMenuMode === "audio" && mpvVideo.audioTracks.count === 0
+                                text: t("player.noAudioTracks")
+                                color: "#9effffff"
                             }
                         }
                     }
@@ -15740,14 +16082,12 @@ ApplicationWindow {
                 function onIptvSelectedGroupChanged() { Qt.callLater(playerPage.positionCurrentIptvChannel) }
             }
 
-            Rectangle {
+            PlayerGlassPanel {
                 id: playerIptvChannelRoot
                 anchors.fill: parent
                 focus: true
-                radius: 10
-                color: "#f20f0f0f"
-                border.color: "#66868686"
-                clip: true
+                cornerRadius: 18
+                surfaceOpacity: 0.88
 
                 Keys.onPressed: function(event) {
                     if (event.key === Qt.Key_Escape) {
@@ -15779,39 +16119,27 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 text: t("iptv.playerChannels")
                                 color: "#ffffff"
-                                font.pixelSize: 19
-                                font.bold: true
+                                font.pixelSize: 16
+                                font.weight: Font.DemiBold
                                 elide: Text.ElideRight
                             }
 
                             MutedText {
                                 Layout.fillWidth: true
                                 text: appViewModel.iptvChannels.count + " " + t("iptv.channels")
-                                color: "#b7b7b7"
+                                color: "#9effffff"
+                                font.pixelSize: 11
                                 elide: Text.ElideRight
                             }
                         }
 
-                        Button {
+                        PlayerChromeButton {
                             id: closeIptvChannelsButton
-                            text: "X"
-                            implicitWidth: 34
-                            implicitHeight: 34
-                            leftPadding: 0
-                            rightPadding: 0
-                            contentItem: Label {
-                                text: closeIptvChannelsButton.text
-                                color: "#ffffff"
-                                font.pixelSize: 18
-                                font.bold: true
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                            background: Rectangle {
-                                radius: 8
-                                color: closeIptvChannelsButton.down ? "#4cffffff" : closeIptvChannelsButton.hovered ? "#404040" : "#2f2f2f"
-                                border.color: closeIptvChannelsButton.hovered ? "#8cffffff" : "#4e4e4e"
-                            }
+                            compact: true
+                            iconOnly: true
+                            glassRest: true
+                            iconKind: "close"
+                            Accessible.name: t("action.dismiss")
                             onClicked: playerPage.closeIptvChannelList()
                         }
                     }
@@ -15939,25 +16267,35 @@ ApplicationWindow {
                                         }
                                     }
 
-                                    Label {
+                                    Row {
                                         visible: iptvChannelItem.selectedChannel
-                                        text: t("iptv.nowPlaying")
-                                        color: "#ffffff"
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                        verticalAlignment: Text.AlignVCenter
+                                        spacing: 5
+                                        Rectangle {
+                                            width: 6
+                                            height: 6
+                                            radius: 3
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            color: "#ff453a"
+                                        }
+                                        Label {
+                                            text: t("iptv.nowPlaying")
+                                            color: "#ffffff"
+                                            font.pixelSize: 11
+                                            font.weight: Font.DemiBold
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
                                     }
                                 }
 
                                 background: Rectangle {
-                                    radius: 8
-                                    color: iptvChannelItem.down ? "#444444"
-                                        : iptvChannelItem.hovered ? "#313131"
-                                        : iptvChannelItem.selectedChannel ? "#363636"
-                                        : "#1a1a1a"
-                                    border.color: iptvChannelItem.selectedChannel ? "#8cffffff"
-                                        : iptvChannelItem.hovered ? "#5e5e5e"
-                                        : "#2f2f2f"
+                                    radius: 11
+                                    color: iptvChannelItem.down ? "#33ffffff"
+                                        : iptvChannelItem.selectedChannel ? "#26ffffff"
+                                        : iptvChannelItem.hovered ? "#1affffff"
+                                        : "#0cffffff"
+                                    border.width: iptvChannelItem.selectedChannel ? 1 : 0
+                                    border.color: "#33ffffff"
+                                    Behavior on color { ColorAnimation { duration: 110 } }
                                 }
 
                                 onClicked: {
@@ -15988,9 +16326,8 @@ ApplicationWindow {
             flags: Qt.FramelessWindowHint | Qt.Tool
             transientParent: root
             visible: playerPage.mainVideoVisible
-                && playerPage.traditionalLayout
-                && (playerPage.exitConfirmVisible
-                    || (!appViewModel.webDavAudioPlaybackActive && playerPage.controlsVisible))
+                && !appViewModel.webDavAudioPlaybackActive
+                && (playerPage.controlsVisible || playerPage.exitConfirmVisible)
 
             function syncChromeGeometry() {
                 if (playerPage.width <= 0 || playerPage.height <= 0) {
@@ -15998,7 +16335,7 @@ ApplicationWindow {
                 }
                 var origin = playerPage.mapToGlobal(0, 0)
                 if (playerPage.traditionalLayout) {
-                    var panelWidth = Math.min(Math.max(320, playerPage.width - 36), 560)
+                    var panelWidth = Math.min(Math.max(360, playerPage.width - 36), 600)
                     var panelHeight = playerPage.traditionalChromeHeight
                     var panelX = Math.max(18, (playerPage.width - panelWidth) / 2)
                     var panelY = Math.max(18, playerPage.height - panelHeight - playerPage.bottomChromeMargin)
@@ -16008,11 +16345,11 @@ ApplicationWindow {
                     height = Math.round(panelHeight)
                     return
                 }
-                var modernPanelWidth = Math.min(1040, Math.max(1, playerPage.width - 48))
-                var modernPanelX = Math.max(24, (playerPage.width - modernPanelWidth) / 2)
-                x = Math.round(origin.x + modernPanelX)
+                var edgeInset = 20
+                var topWidth = Math.max(1, playerPage.width - edgeInset * 2)
+                x = Math.round(origin.x + edgeInset)
                 y = Math.round(origin.y + playerPage.topChromeMargin)
-                width = Math.round(Math.min(modernPanelWidth, playerPage.width - modernPanelX * 2))
+                width = Math.round(topWidth)
                 height = playerPage.topChromeHeight
             }
 
@@ -16044,6 +16381,7 @@ ApplicationWindow {
                 target: playerPage
                 function onWidthChanged() { playerTopChromeWindow.syncChromeGeometry() }
                 function onHeightChanged() { playerTopChromeWindow.syncChromeGeometry() }
+                function onTraditionalLayoutChanged() { playerTopChromeWindow.syncChromeGeometry() }
             }
 
             Item {
@@ -16055,165 +16393,386 @@ ApplicationWindow {
                     playerPage.handlePlayerKey(event)
                 }
 
-                Rectangle {
+                // Infuse / Apple TV floating top HUD (split left & right capsules)
+                Item {
                     id: playerTopControls
                     anchors.fill: parent
                     visible: !playerPage.traditionalLayout
-                    radius: theme.panelRadius
-                    color: playerPage.chromePanelColor
-                    border.color: playerPage.chromeBorderColor
-                    clip: true
+                    opacity: playerTopChromeWindow.visible ? 1 : 0
+                    Behavior on opacity {
+                        enabled: appViewModel.pageTransitionsEnabled
+                        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                    }
+                    readonly property string eyebrow: playerPage.mediaEyebrowText()
+                    readonly property real macLeftPad: root.macTrafficLightsInset > 0
+                        ? Math.max(0, root.macTrafficLightsInset - 20) : 0
+
+                    DragHandler {
+                        target: null
+                        acceptedButtons: Qt.LeftButton
+                        enabled: root.usesCustomTitleBar && root.visibility !== Window.FullScreen
+                        onActiveChanged: {
+                            if (active && root.visibility !== Window.FullScreen) {
+                                windowAppearanceController.startSystemMove()
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: playerTopControls.macLeftPad
+                        spacing: 12
+
+                        // Left: circular frosted Back button + floating title / exit confirmation capsule
+                        RowLayout {
+                            Layout.alignment: Qt.AlignVCenter
+                            spacing: 10
+
+                            PlayerGlassPanel {
+                                Layout.preferredWidth: 38
+                                Layout.preferredHeight: 38
+                                cornerRadius: 19
+                                surfaceOpacity: 0.78
+
+                                HoverHandler {
+                                    onHoveredChanged: if (hovered) playerPage.revealControls()
+                                }
+
+                                Button {
+                                    id: topBackButton
+                                    anchors.fill: parent
+                                    padding: 0
+                                    hoverEnabled: true
+                                    scale: down ? 0.92 : 1
+                                    Accessible.name: t("action.exitPlayback")
+
+                                    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                                    contentItem: Item {
+                                        PlayerVectorIcon {
+                                            anchors.centerIn: parent
+                                            width: 18
+                                            height: 18
+                                            kind: "back"
+                                            iconColor: "#f5f5f7"
+                                        }
+                                    }
+
+                                    background: Rectangle {
+                                        radius: 19
+                                        color: topBackButton.down ? "#3dffffff"
+                                            : topBackButton.hovered ? "#22ffffff" : "transparent"
+                                        Behavior on color { ColorAnimation { duration: 110 } }
+                                    }
+
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 350
+                                    ToolTip.text: t("action.exitPlayback")
+                                    onClicked: playerPage.exitPlaybackImmediately()
+                                }
+                            }
+
+                            PlayerGlassPanel {
+                                id: topTitleCapsule
+                                readonly property bool twoLine: !playerPage.exitConfirmVisible
+                                    && playerTopControls.eyebrow.length > 0
+                                Layout.preferredHeight: twoLine ? 44 : 38
+                                Layout.preferredWidth: Math.min(
+                                    Math.max(180, playerTopControls.width * 0.52),
+                                    topTitleRow.implicitWidth + 28)
+                                cornerRadius: twoLine ? 16 : 19
+                                surfaceOpacity: 0.78
+
+                                HoverHandler {
+                                    onHoveredChanged: if (hovered) playerPage.revealControls()
+                                }
+
+                                RowLayout {
+                                    id: topTitleRow
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 14
+                                    anchors.rightMargin: 14
+                                    spacing: 10
+
+                                    Rectangle {
+                                        visible: !playerPage.exitConfirmVisible && appViewModel.iptvPlaybackActive
+                                        Layout.preferredWidth: 7
+                                        Layout.preferredHeight: 7
+                                        radius: 3.5
+                                        color: "#ff453a"
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+
+                                        Label {
+                                            visible: topTitleCapsule.twoLine
+                                            Layout.fillWidth: true
+                                            text: playerTopControls.eyebrow
+                                            color: "#b0ffffff"
+                                            font.pixelSize: 11
+                                            font.weight: Font.Medium
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: playerPage.exitConfirmVisible
+                                                ? t("dialog.exitPlaybackPrompt")
+                                                : appViewModel.selectedItemName
+                                            color: "#f5f5f7"
+                                            font.pixelSize: topTitleCapsule.twoLine ? 13 : 14
+                                            font.weight: Font.DemiBold
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    PlayerChromeButton {
+                                        visible: playerPage.exitConfirmVisible
+                                        compact: false
+                                        text: t("action.cancel")
+                                        implicitHeight: 28
+                                        Accessible.name: text
+                                        onClicked: playerPage.cancelExitPlayback()
+                                    }
+
+                                    PlayerChromeButton {
+                                        visible: playerPage.exitConfirmVisible
+                                        compact: false
+                                        danger: true
+                                        text: t("action.exitPlayback")
+                                        implicitHeight: 28
+                                        Accessible.name: text
+                                        onClicked: playerPage.confirmExitPlayback()
+                                    }
+                                }
+                            }
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        // Right: fixed-width live metrics capsule (FPS · Network Speed)
+                        PlayerGlassPanel {
+                            visible: !playerPage.exitConfirmVisible
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: 36
+                            Layout.preferredWidth: 184
+                            cornerRadius: 18
+                            surfaceOpacity: 0.78
+
+                            HoverHandler {
+                                onHoveredChanged: if (hovered) playerPage.revealControls()
+                            }
+
+                            Button {
+                                id: topMetricsChip
+                                anchors.fill: parent
+                                padding: 0
+                                hoverEnabled: true
+                                Accessible.name: t("player.videoInfo")
+
+                                contentItem: RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 0
+
+                                    Label {
+                                        Layout.preferredWidth: 68
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: playerPage.liveFrameRateText(mpvVideo.currentFrameRate)
+                                        color: topMetricsChip.hovered || playerPage.videoInfoVisible
+                                            ? "#ffffff" : "#d4ffffff"
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        horizontalAlignment: Text.AlignRight
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Label {
+                                        Layout.preferredWidth: 14
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: "\u00B7"
+                                        color: "#73ffffff"
+                                        font.pixelSize: 12
+                                        font.weight: Font.Bold
+                                        horizontalAlignment: Text.AlignHCenter
+                                    }
+
+                                    Label {
+                                        Layout.preferredWidth: 78
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: playerPage.networkSpeedText(mpvVideo.networkSpeedBytesPerSecond)
+                                        color: topMetricsChip.hovered || playerPage.videoInfoVisible
+                                            ? "#ffffff" : "#d4ffffff"
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        horizontalAlignment: Text.AlignLeft
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                background: Rectangle {
+                                    radius: 18
+                                    color: playerPage.videoInfoVisible ? "#26ffffff"
+                                        : topMetricsChip.down ? "#33ffffff"
+                                        : topMetricsChip.hovered ? "#1affffff" : "transparent"
+                                    Behavior on color { ColorAnimation { duration: 110 } }
+                                }
+
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 350
+                                ToolTip.text: t("player.videoInfo")
+                                onClicked: {
+                                    playerPage.closeIptvChannelList(false)
+                                    playerPage.videoInfoVisible = !playerPage.videoInfoVisible
+                                    playerPage.revealControls()
+                                    Qt.callLater(playerPage.raiseChromeWindows)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Traditional compact single-bar HUD (upgraded to glass material + vector icons)
+                PlayerGlassPanel {
+                    id: traditionalPlayerControls
+                    visible: playerPage.traditionalLayout
+                    anchors.fill: parent
+                    cornerRadius: 18
+                    surfaceOpacity: 0.85
 
                     HoverHandler {
                         onHoveredChanged: if (hovered) playerPage.revealControls()
                     }
 
-                    RowLayout {
+                    ColumnLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 20
-                        anchors.rightMargin: 20
-                        spacing: 12
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        anchors.topMargin: 8
+                        anchors.bottomMargin: 8
+                        spacing: 5
 
-                        ModernButton {
-                            text: t("action.exitPlayback")
-                            danger: true
-                            onClicked: playerPage.exitPlaybackImmediately()
-                        }
-
-                        BodyText {
+                        RowLayout {
                             Layout.fillWidth: true
-                            text: playerPage.exitConfirmVisible ? t("dialog.exitPlaybackPrompt") : appViewModel.selectedItemName
-                            color: "#ffffff"
-                            elide: Text.ElideRight
+                            spacing: 6
+
+                            PlayerChromeButton {
+                                id: traditionalExitButton
+                                compact: true
+                                iconOnly: true
+                                iconKind: "back"
+                                danger: hovered
+                                Accessible.name: t("action.exitPlayback")
+                                onClicked: playerPage.exitPlaybackImmediately()
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: playerPage.exitConfirmVisible
+                                    ? t("dialog.exitPlaybackPrompt") : appViewModel.selectedItemName
+                                color: "#f5f5f7"
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideMiddle
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+
+                            MutedText {
+                                visible: !playerPage.exitConfirmVisible
+                                Layout.preferredWidth: 132
+                                text: playerPage.playbackMetricsText()
+                                color: "#b8ffffff"
+                                font.pixelSize: 10
+                                horizontalAlignment: Text.AlignRight
+                                elide: Text.ElideRight
+                            }
+
+                            PlayerChromeButton {
+                                objectName: "traditionalMiniPlayerButton"
+                                visible: !playerPage.exitConfirmVisible && mpvVideo.pictureInPictureSupported
+                                compact: true
+                                iconOnly: true
+                                iconKind: "pip"
+                                Accessible.name: t("action.pictureInPicture")
+                                onClicked: playerPage.openMiniPlayer()
+                            }
+
+                            PlayerChromeButton {
+                                id: traditionalFullscreenButton
+                                compact: true
+                                iconOnly: true
+                                visible: !playerPage.exitConfirmVisible
+                                iconKind: playerPage.immersive ? "exitFullscreen" : "fullscreen"
+                                Accessible.name: playerPage.immersive ? t("action.exitFullscreen") : t("action.fullscreen")
+                                onClicked: playerPage.toggleFullscreen()
+                            }
+
+                            PlayerChromeButton {
+                                id: traditionalCancelExitButton
+                                compact: true
+                                iconOnly: true
+                                visible: playerPage.exitConfirmVisible
+                                iconKind: "close"
+                                Accessible.name: t("action.cancel")
+                                onClicked: playerPage.cancelExitPlayback()
+                            }
+
+                            PlayerChromeButton {
+                                id: traditionalConfirmExitButton
+                                compact: true
+                                iconOnly: true
+                                visible: playerPage.exitConfirmVisible
+                                iconKind: "check"
+                                danger: true
+                                Accessible.name: t("action.exitPlayback")
+                                onClicked: playerPage.confirmExitPlayback()
+                            }
                         }
 
-                        ModernButton {
-                            visible: playerPage.exitConfirmVisible
-                            text: t("action.cancel")
-                            onClicked: playerPage.cancelExitPlayback()
-                        }
-
-                        ModernButton {
-                            visible: playerPage.exitConfirmVisible
-                            text: t("action.exitPlayback")
-                            danger: true
-                            onClicked: playerPage.confirmExitPlayback()
-                        }
-
-                        ModernButton {
-                            visible: !playerPage.exitConfirmVisible
-                            text: playerPage.immersive ? t("action.exitFullscreen") : t("action.fullscreen")
-                            onClicked: playerPage.toggleFullscreen()
-                        }
-                    }
-                }
-
-                Rectangle {
-                    id: traditionalPlayerControls
-                    visible: playerPage.traditionalLayout
-                    anchors.fill: parent
-                    radius: theme.controlRadius
-                    color: "#eb141417"
-                    border.color: playerPage.chromeBorderColor
-
-                        HoverHandler {
-                            onHoveredChanged: if (hovered) playerPage.revealControls()
-                        }
-
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 10
-                            anchors.topMargin: 8
-                            anchors.bottomMargin: 8
-                            spacing: 5
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 40
 
                             RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 7
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 4
 
                                 PlayerChromeButton {
-                                    id: traditionalExitButton
                                     compact: true
-                                    iconText: "<"
-                                    danger: true
-                                    Accessible.name: t("action.exitPlayback")
-                                    onClicked: playerPage.exitPlaybackImmediately()
+                                    iconOnly: true
+                                    iconKind: playerPage.volumeIconKind()
+                                    Accessible.name: t("player.volume")
+                                    onClicked: playerPage.toggleMute()
                                 }
 
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: playerPage.exitConfirmVisible
-                                        ? t("dialog.exitPlaybackPrompt") : appViewModel.selectedItemName
-                                    color: "#ededed"
-                                    font.pixelSize: 12
-                                    elide: Text.ElideMiddle
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-
-                                MutedText {
-                                    visible: !playerPage.exitConfirmVisible
-                                    text: playerPage.playbackMetricsText()
-                                    color: "#c6c6c6"
-                                    font.pixelSize: 10
-                                    horizontalAlignment: Text.AlignRight
-                                }
-
-                                PlayerChromeButton {
-                                    objectName: "traditionalMiniPlayerButton"
-                                    visible: !playerPage.exitConfirmVisible && mpvVideo.pictureInPictureSupported
-                                    compact: true
-                                    iconKind: "pip"
-                                    Accessible.name: t("action.pictureInPicture")
-                                    onClicked: playerPage.openMiniPlayer()
-                                }
-
-                                PlayerChromeButton {
-                                    id: traditionalFullscreenButton
-                                    compact: true
-                                    visible: !playerPage.exitConfirmVisible
-                                    iconText: playerPage.immersive ? "[]" : "[ ]"
-                                    Accessible.name: playerPage.immersive ? t("action.exitFullscreen") : t("action.fullscreen")
-                                    onClicked: playerPage.toggleFullscreen()
-                                }
-
-                                PlayerChromeButton {
-                                    id: traditionalCancelExitButton
-                                    compact: true
-                                    visible: playerPage.exitConfirmVisible
-                                    iconText: "X"
-                                    Accessible.name: t("action.cancel")
-                                    onClicked: playerPage.cancelExitPlayback()
-                                }
-
-                                PlayerChromeButton {
-                                    id: traditionalConfirmExitButton
-                                    compact: true
-                                    visible: playerPage.exitConfirmVisible
-                                    iconText: "OK"
-                                    danger: true
-                                    Accessible.name: t("action.exitPlayback")
-                                    onClicked: playerPage.confirmExitPlayback()
+                                ModernSlider {
+                                    id: traditionalVolumeSlider
+                                    onMedia: true
+                                    compactHandle: true
+                                    fillColor: "#ffffff"
+                                    Layout.preferredWidth: 68
+                                    from: 0
+                                    to: 100
+                                    value: mpvVideo.volume
+                                    onMoved: mpvVideo.setVolume(value)
                                 }
                             }
 
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
-
-                                MutedText {
-                                    text: playerPage.exitConfirmVisible ? "" : "1/1"
-                                    color: "#bcbcbc"
-                                    font.pixelSize: 10
-                                }
-
-                                Item { Layout.fillWidth: true }
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 6
 
                                 PlayerTransportButton {
                                     id: traditionalRewindButton
-                                    iconKind: "previous"
-                                    badgeText: "15"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    implicitWidth: 34
+                                    implicitHeight: 34
+                                    iconKind: "rewind15"
                                     Accessible.name: t("action.rewind15")
                                     onClicked: {
                                         mpvVideo.seekRelative(-15)
@@ -16225,6 +16784,9 @@ ApplicationWindow {
 
                                 PlayerTransportButton {
                                     id: traditionalPauseButton
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    implicitWidth: 38
+                                    implicitHeight: 38
                                     primaryAction: true
                                     iconKind: mpvVideo.paused ? "play" : "pause"
                                     Accessible.name: mpvVideo.paused ? t("action.resume") : t("action.pause")
@@ -16237,8 +16799,10 @@ ApplicationWindow {
 
                                 PlayerTransportButton {
                                     id: traditionalForwardButton
-                                    iconKind: "next"
-                                    badgeText: "15"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    implicitWidth: 34
+                                    implicitHeight: 34
+                                    iconKind: "forward15"
                                     Accessible.name: t("action.forward15")
                                     onClicked: {
                                         mpvVideo.seekRelative(15)
@@ -16247,13 +16811,35 @@ ApplicationWindow {
                                         playerPage.revealControls()
                                     }
                                 }
+                            }
 
-                                Item { Layout.fillWidth: true }
+                            RowLayout {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 3
+
+                                PlayerChromeButton {
+                                    id: traditionalIptvStreamButton
+                                    objectName: "traditionalIptvStreamButton"
+                                    compact: true
+                                    iconOnly: true
+                                    visible: appViewModel.iptvPlaybackActive
+                                    iconKind: "streamQuality"
+                                    active: playerPage.trackMenuVisible && playerPage.trackMenuMode === "iptv"
+                                    enabled: appViewModel.iptvPlaybackStreams.length > 0
+                                    Accessible.name: t("iptv.playbackStreams")
+                                    onClicked: {
+                                        playerPage.openTrackMenu("iptv", traditionalIptvStreamButton)
+                                        playerPage.revealControls()
+                                    }
+                                }
 
                                 PlayerChromeButton {
                                     id: traditionalSubtitleButton
                                     compact: true
-                                    iconText: "CC"
+                                    iconOnly: true
+                                    iconKind: "subtitles"
+                                    active: playerPage.trackMenuVisible && playerPage.trackMenuMode === "subtitle"
                                     Accessible.name: t("player.subtitles")
                                     onClicked: {
                                         playerPage.openTrackMenu("subtitle", traditionalSubtitleButton)
@@ -16264,8 +16850,10 @@ ApplicationWindow {
                                 PlayerChromeButton {
                                     id: traditionalAudioButton
                                     compact: true
-                                    iconText: "A"
-                                    enabled: mpvVideo.audioTracks.count > 1
+                                    iconOnly: true
+                                    iconKind: "audioTrack"
+                                    active: playerPage.trackMenuVisible && playerPage.trackMenuMode === "audio"
+                                    enabled: mpvVideo.audioTracks.count > 0
                                     Accessible.name: t("player.audio")
                                     onClicked: {
                                         playerPage.openTrackMenu("audio", traditionalAudioButton)
@@ -16275,8 +16863,15 @@ ApplicationWindow {
 
                                 PlayerChromeButton {
                                     id: traditionalSpeedButton
-                                    compact: true
-                                    iconText: playerPage.speedLabel(mpvVideo.speed)
+                                    compact: false
+                                    iconOnly: false
+                                    implicitWidth: 44
+                                    implicitHeight: 28
+                                    leftPadding: 6
+                                    rightPadding: 6
+                                    text: playerPage.speedLabel(mpvVideo.speed)
+                                    active: (playerPage.trackMenuVisible && playerPage.trackMenuMode === "speed")
+                                        || Math.abs(mpvVideo.speed - 1.0) >= 0.01
                                     Accessible.name: t("player.currentSpeed") + " " + playerPage.speedLabel(mpvVideo.speed)
                                     onClicked: {
                                         playerPage.openTrackMenu("speed", traditionalSpeedButton)
@@ -16285,23 +16880,11 @@ ApplicationWindow {
                                 }
 
                                 PlayerChromeButton {
-                                    id: traditionalIptvStreamButton
-                                    objectName: "traditionalIptvStreamButton"
-                                    compact: true
-                                    visible: appViewModel.iptvPlaybackActive
-                                    iconText: "HD"
-                                    enabled: appViewModel.iptvPlaybackStreams.length > 0
-                                    Accessible.name: t("iptv.playbackStreams")
-                                    onClicked: {
-                                        playerPage.openTrackMenu("iptv", traditionalIptvStreamButton)
-                                        playerPage.revealControls()
-                                    }
-                                }
-
-                                PlayerChromeButton {
                                     id: traditionalInfoButton
                                     compact: true
-                                    iconText: "i"
+                                    iconOnly: true
+                                    iconKind: "info"
+                                    active: playerPage.videoInfoVisible
                                     Accessible.name: t("player.info")
                                     onClicked: {
                                         playerPage.closeIptvChannelList(false)
@@ -16310,64 +16893,52 @@ ApplicationWindow {
                                         Qt.callLater(playerPage.raiseChromeWindows)
                                     }
                                 }
-
-                                MutedText {
-                                    text: t("player.volume")
-                                    color: "#bcbcbc"
-                                    font.pixelSize: 10
-                                }
-
-                                ModernSlider {
-                                    id: traditionalVolumeSlider
-                                    onMedia: true
-                                    Layout.preferredWidth: 62
-                                    from: 0
-                                    to: 100
-                                    value: mpvVideo.volume
-                                    onMoved: mpvVideo.setVolume(value)
-                                }
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 7
-
-                                MutedText {
-                                    text: playerPage.formatTime(playerPage.displayedPlaybackPosition)
-                                    color: "#dbdbdb"
-                                    font.pixelSize: 10
-                                }
-
-                                ModernSlider {
-                                    id: traditionalProgressSlider
-                                    onMedia: true
-                                    fillColor: theme.mediaAccent
-                                    Layout.fillWidth: true
-                                    implicitHeight: 16
-                                    from: 0
-                                    to: Math.max(1, mpvVideo.duration)
-                                    value: playerPage.displayedPlaybackPosition
-                                    onPressedChanged: {
-                                        if (pressed) {
-                                            playerPage.beginProgressSeek(value)
-                                        } else {
-                                            playerPage.commitProgressSeek()
-                                        }
-                                    }
-                                    onMoved: playerPage.updateProgressSeek(value)
-                                }
-
-                                MutedText {
-                                    text: "-" + playerPage.formatTime(Math.max(0, mpvVideo.duration - playerPage.displayedPlaybackPosition))
-                                    color: "#dbdbdb"
-                                    font.pixelSize: 10
-                                }
                             }
                         }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            MutedText {
+                                text: playerPage.formatTime(playerPage.displayedPlaybackPosition)
+                                color: "#e0ffffff"
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                            }
+
+                            ModernSlider {
+                                id: traditionalProgressSlider
+                                onMedia: true
+                                fillColor: "#ffffff"
+                                Layout.fillWidth: true
+                                implicitHeight: 16
+                                from: 0
+                                to: Math.max(1, mpvVideo.duration)
+                                value: playerPage.displayedPlaybackPosition
+                                onPressedChanged: {
+                                    if (pressed) {
+                                        playerPage.beginProgressSeek(value)
+                                    } else {
+                                        playerPage.commitProgressSeek()
+                                    }
+                                }
+                                onMoved: playerPage.updateProgressSeek(value)
+                            }
+
+                            MutedText {
+                                text: "-" + playerPage.formatTime(Math.max(0, mpvVideo.duration - playerPage.displayedPlaybackPosition))
+                                color: "#e0ffffff"
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                            }
+                        }
+                    }
                 }
             }
         }
 
+        // Infuse / Apple TV floating bottom frosted glass control capsule
         PlayerOverlayWindow {
             id: playerBottomChromeWindow
             color: "transparent"
@@ -16382,13 +16953,14 @@ ApplicationWindow {
                 if (playerPage.width <= 0 || playerPage.height <= 0) {
                     return
                 }
-                var panelWidth = Math.min(1040, Math.max(1, playerPage.width - 48))
-                var panelX = Math.max(24, (playerPage.width - panelWidth) / 2)
+                var panelWidth = Math.min(920, Math.max(580, playerPage.width - 48))
+                panelWidth = Math.min(panelWidth, Math.max(1, playerPage.width - 24))
+                var panelX = Math.max(12, (playerPage.width - panelWidth) / 2)
                 var panelY = playerPage.height - playerPage.bottomChromeHeight - playerPage.bottomChromeMargin
                 var origin = playerPage.mapToGlobal(panelX, panelY)
                 x = Math.round(origin.x)
                 y = Math.round(origin.y)
-                width = Math.round(Math.min(panelWidth, playerPage.width - panelX * 2))
+                width = Math.round(panelWidth)
                 height = playerPage.bottomChromeHeight
             }
 
@@ -16429,264 +17001,369 @@ ApplicationWindow {
                     playerPage.handlePlayerKey(event)
                 }
 
-                Rectangle {
+                PlayerGlassPanel {
                     id: playerBottomControls
                     anchors.fill: parent
-                    radius: theme.panelRadius
-                    color: playerPage.chromePanelColor
-                    border.color: playerPage.chromeBorderColor
-                    clip: true
+                    cornerRadius: 22
+                    surfaceOpacity: 0.78
+                    opacity: playerBottomChromeWindow.visible ? 1 : 0
+                    Behavior on opacity {
+                        enabled: appViewModel.pageTransitionsEnabled
+                        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                    }
 
                     HoverHandler {
                         onHoveredChanged: if (hovered) playerPage.revealControls()
                     }
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 20
-                anchors.rightMargin: 20
-                anchors.topMargin: 12
-                anchors.bottomMargin: 14
-                spacing: 10
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 20
+                        anchors.rightMargin: 20
+                        anchors.topMargin: 12
+                        anchors.bottomMargin: 12
+                        spacing: 8
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 10
+                        // Row 1: Precision Apple media scrubber with elapsed & clickable remaining/total time
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 34
 
-                    PlayerChromeButton {
-                        id: bottomExitButton
-                        iconText: "X"
-                        text: t("action.exitPlayback")
-                        danger: true
-                        Accessible.name: text
-                        onClicked: playerPage.exitPlaybackImmediately()
-                    }
+                            RowLayout {
+                                id: scrubberRow
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                height: 24
+                                spacing: 12
 
-                    BodyText {
-                        Layout.fillWidth: true
-                        text: playerPage.exitConfirmVisible
-                            ? t("dialog.exitPlaybackPrompt") : appViewModel.selectedItemName
-                        color: "#ffffff"
-                        elide: Text.ElideRight
-                        horizontalAlignment: Text.AlignHCenter
-                    }
+                                Label {
+                                    Layout.preferredWidth: mpvVideo.duration >= 3600 ? 54 : 42
+                                    text: playerPage.formatTime(playerPage.displayedPlaybackPosition)
+                                    color: "#ebffffff"
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    horizontalAlignment: Text.AlignRight
+                                    verticalAlignment: Text.AlignVCenter
+                                }
 
-                    MutedText {
-                        visible: !playerPage.exitConfirmVisible
-                        text: playerPage.playbackMetricsText()
-                        color: "#cfcfcf"
-                        font.pixelSize: 11
-                        horizontalAlignment: Text.AlignRight
-                    }
+                                Item {
+                                    id: progressTrackContainer
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 24
 
-                    PlayerChromeButton {
-                        visible: playerPage.exitConfirmVisible
-                        iconText: "X"
-                        text: t("action.cancel")
-                        Accessible.name: text
-                        onClicked: playerPage.cancelExitPlayback()
-                    }
+                                    readonly property bool seekable: mpvVideo.duration > 0
+                                    readonly property real hoverRatio: width > 0
+                                        ? Math.max(0, Math.min(1, progressHover.point.position.x / width)) : 0
+                                    readonly property real hoverSeconds: hoverRatio * mpvVideo.duration
 
-                    PlayerChromeButton {
-                        visible: playerPage.exitConfirmVisible
-                        iconText: "OK"
-                        text: t("action.exitPlayback")
-                        danger: true
-                        Accessible.name: text
-                        onClicked: playerPage.confirmExitPlayback()
-                    }
+                                    ModernSlider {
+                                        id: progressSlider
+                                        anchors.fill: parent
+                                        onMedia: true
+                                        fillColor: "#ffffff"
+                                        from: 0
+                                        to: Math.max(1, mpvVideo.duration)
+                                        value: playerPage.displayedPlaybackPosition
+                                        onPressedChanged: {
+                                            if (pressed) {
+                                                playerPage.beginProgressSeek(value)
+                                            } else {
+                                                playerPage.commitProgressSeek()
+                                            }
+                                        }
+                                        onMoved: playerPage.updateProgressSeek(value)
+                                    }
 
-                    PlayerChromeButton {
-                        objectName: "miniPlayerButton"
-                        visible: !playerPage.exitConfirmVisible && mpvVideo.pictureInPictureSupported
-                        iconKind: "pip"
-                        text: t("action.pictureInPicture")
-                        Accessible.name: text
-                        onClicked: playerPage.openMiniPlayer()
-                    }
+                                    HoverHandler {
+                                        id: progressHover
+                                        onHoveredChanged: if (hovered) playerPage.revealControls()
+                                    }
 
-                    PlayerChromeButton {
-                        visible: !playerPage.exitConfirmVisible
-                        iconText: "[ ]"
-                        text: playerPage.immersive ? t("action.exitFullscreen") : t("action.fullscreen")
-                        Accessible.name: text
-                        onClicked: playerPage.toggleFullscreen()
-                    }
-                }
+                                    Rectangle {
+                                        visible: progressTrackContainer.seekable
+                                            && (progressHover.hovered || progressSlider.pressed)
+                                        x: Math.max(0, Math.min(progressTrackContainer.width - width,
+                                            (progressSlider.pressed ? progressSlider.visualPosition : progressTrackContainer.hoverRatio)
+                                            * progressTrackContainer.width - width / 2))
+                                        y: -15
+                                        width: hoverTimeText.implicitWidth + 12
+                                        height: 18
+                                        radius: 6
+                                        color: "#eb14151a"
+                                        border.width: 1
+                                        border.color: "#29ffffff"
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 12
+                                        Label {
+                                            id: hoverTimeText
+                                            anchors.centerIn: parent
+                                            text: playerPage.formatTime(progressSlider.pressed
+                                                ? playerPage.displayedPlaybackPosition
+                                                : progressTrackContainer.hoverSeconds)
+                                            color: "#ffffff"
+                                            font.pixelSize: 10
+                                            font.weight: Font.DemiBold
+                                        }
+                                    }
+                                }
 
-                    MutedText {
-                        text: playerPage.formatTime(playerPage.displayedPlaybackPosition)
-                        color: "#cfcfcf"
-                    }
+                                // Right time readout: live pill for IPTV or clickable remaining/total time
+                                Rectangle {
+                                    visible: appViewModel.iptvPlaybackActive && mpvVideo.duration <= 0
+                                    implicitWidth: liveTagRow.implicitWidth + 12
+                                    implicitHeight: 20
+                                    radius: 10
+                                    color: "#2eff453a"
 
-                    ModernSlider {
-                        id: progressSlider
-                        onMedia: true
-                        fillColor: theme.mediaAccent
-                        Layout.fillWidth: true
-                        from: 0
-                        to: Math.max(1, mpvVideo.duration)
-                        value: playerPage.displayedPlaybackPosition
-                        onPressedChanged: {
-                            if (pressed) {
-                                playerPage.beginProgressSeek(value)
-                            } else {
-                                playerPage.commitProgressSeek()
+                                    Row {
+                                        id: liveTagRow
+                                        anchors.centerIn: parent
+                                        spacing: 5
+                                        Rectangle {
+                                            width: 6
+                                            height: 6
+                                            radius: 3
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            color: "#ff453a"
+                                        }
+                                        Label {
+                                            text: "LIVE"
+                                            color: "#ffffff"
+                                            font.pixelSize: 10
+                                            font.weight: Font.Bold
+                                        }
+                                    }
+                                }
+
+                                Button {
+                                    id: remainingTimeToggle
+                                    visible: !(appViewModel.iptvPlaybackActive && mpvVideo.duration <= 0)
+                                    padding: 0
+                                    leftPadding: 4
+                                    rightPadding: 4
+                                    Layout.preferredWidth: mpvVideo.duration >= 3600 ? 64 : 52
+                                    implicitHeight: 22
+                                    hoverEnabled: true
+
+                                    contentItem: Label {
+                                        id: remainingTimeLabel
+                                        text: playerPage.showRemainingTime && mpvVideo.duration > 0
+                                            ? "-" + playerPage.formatTime(Math.max(0, mpvVideo.duration - playerPage.displayedPlaybackPosition))
+                                            : playerPage.formatTime(mpvVideo.duration)
+                                        color: remainingTimeToggle.hovered ? "#ffffff" : "#ccffffff"
+                                        font.pixelSize: 12
+                                        font.weight: Font.DemiBold
+                                        horizontalAlignment: Text.AlignLeft
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+
+                                    background: Rectangle {
+                                        radius: 6
+                                        color: remainingTimeToggle.hovered ? "#1affffff" : "transparent"
+                                    }
+
+                                    onClicked: {
+                                        playerPage.showRemainingTime = !playerPage.showRemainingTime
+                                        playerPage.revealControls()
+                                    }
+                                }
                             }
                         }
-                        onMoved: playerPage.updateProgressSeek(value)
-                    }
 
-                    MutedText {
-                        text: playerPage.formatTime(mpvVideo.duration)
-                        color: "#cfcfcf"
+                        // Row 2: Balanced 3-zone Apple control strip (Left: Volume | Center: Transport | Right: Tools)
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 46
+
+                            // Left: Speaker mute button + sleek volume slider
+                            RowLayout {
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 6
+
+                                PlayerChromeButton {
+                                    iconOnly: true
+                                    iconKind: playerPage.volumeIconKind()
+                                    Accessible.name: t("player.volume")
+                                    onClicked: playerPage.toggleMute()
+                                }
+
+                                ModernSlider {
+                                    Layout.preferredWidth: 92
+                                    onMedia: true
+                                    compactHandle: true
+                                    fillColor: "#ffffff"
+                                    from: 0
+                                    to: 100
+                                    value: mpvVideo.volume
+                                    onMoved: mpvVideo.setVolume(value)
+                                }
+                            }
+
+                            // Center: True optically centered transport cluster
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 14
+
+                                PlayerTransportButton {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    iconKind: "rewind15"
+                                    Accessible.name: t("action.rewind15")
+                                    onClicked: {
+                                        mpvVideo.seekRelative(-15)
+                                        playerPage.beginSeekLoading()
+                                        appViewModel.reportPlaybackProgress(Math.max(0, mpvVideo.position - 15), mpvVideo.duration, mpvVideo.paused)
+                                        playerPage.revealControls()
+                                    }
+                                }
+
+                                PlayerTransportButton {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    primaryAction: true
+                                    iconKind: mpvVideo.paused ? "play" : "pause"
+                                    Accessible.name: mpvVideo.paused ? t("action.resume") : t("action.pause")
+                                    onClicked: {
+                                        mpvVideo.togglePause()
+                                        appViewModel.reportPlaybackProgress(mpvVideo.position, mpvVideo.duration, mpvVideo.paused)
+                                        playerPage.revealControls()
+                                    }
+                                }
+
+                                PlayerTransportButton {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    iconKind: "forward15"
+                                    Accessible.name: t("action.forward15")
+                                    onClicked: {
+                                        mpvVideo.seekRelative(15)
+                                        playerPage.beginSeekLoading()
+                                        appViewModel.reportPlaybackProgress(mpvVideo.position + 15, mpvVideo.duration, mpvVideo.paused)
+                                        playerPage.revealControls()
+                                    }
+                                }
+                            }
+
+                            // Right: Clean icon-first Infuse toolbar (Tracks · Speed · Info | PiP · Fullscreen)
+                            RowLayout {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 3
+
+                                PlayerChromeButton {
+                                    visible: appViewModel.iptvPlaybackActive
+                                    iconOnly: true
+                                    implicitWidth: 34
+                                    iconKind: "channels"
+                                    active: playerPage.iptvChannelListVisible
+                                    Accessible.name: t("iptv.playerChannels")
+                                    onClicked: {
+                                        playerPage.openIptvChannelList()
+                                        playerPage.revealControls()
+                                    }
+                                }
+
+                                PlayerChromeButton {
+                                    id: iptvStreamButton
+                                    objectName: "iptvStreamButton"
+                                    visible: appViewModel.iptvPlaybackActive
+                                    iconOnly: true
+                                    implicitWidth: 34
+                                    iconKind: "streamQuality"
+                                    active: playerPage.trackMenuVisible && playerPage.trackMenuMode === "iptv"
+                                    enabled: appViewModel.iptvPlaybackStreams.length > 0
+                                    Accessible.name: t("iptv.playbackStreams")
+                                    onClicked: {
+                                        playerPage.openTrackMenu("iptv", iptvStreamButton)
+                                        playerPage.revealControls()
+                                    }
+                                }
+
+                                PlayerChromeButton {
+                                    id: subtitleTrackButton
+                                    iconOnly: true
+                                    implicitWidth: 34
+                                    iconKind: "subtitles"
+                                    active: playerPage.trackMenuVisible && playerPage.trackMenuMode === "subtitle"
+                                    Accessible.name: t("player.subtitles")
+                                    onClicked: {
+                                        playerPage.openTrackMenu("subtitle", subtitleTrackButton)
+                                        playerPage.revealControls()
+                                    }
+                                }
+
+                                PlayerChromeButton {
+                                    id: audioTrackButton
+                                    iconOnly: true
+                                    implicitWidth: 34
+                                    iconKind: "audioTrack"
+                                    active: playerPage.trackMenuVisible && playerPage.trackMenuMode === "audio"
+                                    enabled: mpvVideo.audioTracks.count > 0
+                                    Accessible.name: t("player.audio")
+                                    onClicked: {
+                                        playerPage.openTrackMenu("audio", audioTrackButton)
+                                        playerPage.revealControls()
+                                    }
+                                }
+
+                                PlayerChromeButton {
+                                    id: speedButton
+                                    iconOnly: false
+                                    implicitWidth: 48
+                                    leftPadding: 8
+                                    rightPadding: 8
+                                    text: playerPage.speedLabel(mpvVideo.speed)
+                                    active: (playerPage.trackMenuVisible && playerPage.trackMenuMode === "speed")
+                                        || Math.abs(mpvVideo.speed - 1.0) >= 0.01
+                                    Accessible.name: t("player.currentSpeed") + " " + playerPage.speedLabel(mpvVideo.speed)
+                                    onClicked: {
+                                        playerPage.openTrackMenu("speed", speedButton)
+                                        playerPage.revealControls()
+                                    }
+                                }
+
+                                PlayerChromeButton {
+                                    id: infoTrackButton
+                                    iconOnly: true
+                                    implicitWidth: 34
+                                    iconKind: "info"
+                                    active: playerPage.videoInfoVisible
+                                    Accessible.name: t("player.info")
+                                    onClicked: {
+                                        playerPage.closeIptvChannelList(false)
+                                        playerPage.videoInfoVisible = !playerPage.videoInfoVisible
+                                        playerPage.revealControls()
+                                        Qt.callLater(playerPage.raiseChromeWindows)
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.preferredWidth: 1
+                                    Layout.preferredHeight: 16
+                                    Layout.leftMargin: 3
+                                    Layout.rightMargin: 3
+                                    color: "#24ffffff"
+                                }
+
+                                PlayerChromeButton {
+                                    objectName: "miniPlayerButton"
+                                    visible: mpvVideo.pictureInPictureSupported
+                                    iconOnly: true
+                                    implicitWidth: 34
+                                    iconKind: "pip"
+                                    Accessible.name: t("action.pictureInPicture")
+                                    onClicked: playerPage.openMiniPlayer()
+                                }
+
+                                PlayerChromeButton {
+                                    iconOnly: true
+                                    implicitWidth: 34
+                                    iconKind: playerPage.immersive ? "exitFullscreen" : "fullscreen"
+                                    Accessible.name: playerPage.immersive ? t("action.exitFullscreen") : t("action.fullscreen")
+                                    onClicked: playerPage.toggleFullscreen()
+                                }
+                            }
+                        }
                     }
                 }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 10
-
-                    PlayerTransportButton {
-                        iconKind: "previous"
-                        badgeText: "15"
-                        Accessible.name: t("action.rewind15")
-                        onClicked: {
-                            mpvVideo.seekRelative(-15)
-                            playerPage.beginSeekLoading()
-                            appViewModel.reportPlaybackProgress(Math.max(0, mpvVideo.position - 15), mpvVideo.duration, mpvVideo.paused)
-                            playerPage.revealControls()
-                        }
-                    }
-
-                    PlayerTransportButton {
-                        primaryAction: true
-                        iconKind: mpvVideo.paused ? "play" : "pause"
-                        Accessible.name: mpvVideo.paused ? t("action.resume") : t("action.pause")
-                        onClicked: {
-                            mpvVideo.togglePause()
-                            appViewModel.reportPlaybackProgress(mpvVideo.position, mpvVideo.duration, mpvVideo.paused)
-                            playerPage.revealControls()
-                        }
-                    }
-
-                    PlayerTransportButton {
-                        iconKind: "next"
-                        badgeText: "15"
-                        Accessible.name: t("action.forward15")
-                        onClicked: {
-                            mpvVideo.seekRelative(15)
-                            playerPage.beginSeekLoading()
-                            appViewModel.reportPlaybackProgress(mpvVideo.position + 15, mpvVideo.duration, mpvVideo.paused)
-                            playerPage.revealControls()
-                        }
-                    }
-
-                    PlayerChromeButton {
-                        id: speedButton
-                        iconText: playerPage.speedLabel(mpvVideo.speed)
-                        text: t("player.speed")
-                        Accessible.name: t("player.currentSpeed") + " " + playerPage.speedLabel(mpvVideo.speed)
-                        onClicked: {
-                            playerPage.openTrackMenu("speed", speedButton)
-                            playerPage.revealControls()
-                        }
-                    }
-
-                    PlayerChromeButton {
-                        visible: appViewModel.iptvPlaybackActive
-                        iconText: "CH"
-                        text: t("iptv.playerChannels")
-                        Accessible.name: text
-                        onClicked: {
-                            playerPage.openIptvChannelList()
-                            playerPage.revealControls()
-                        }
-                    }
-
-                    PlayerChromeButton {
-                        id: iptvStreamButton
-                        objectName: "iptvStreamButton"
-                        visible: appViewModel.iptvPlaybackActive
-                        iconText: "HD"
-                        text: t("iptv.playbackStreams")
-                        enabled: appViewModel.iptvPlaybackStreams.length > 0
-                        Accessible.name: text
-                        onClicked: {
-                            playerPage.openTrackMenu("iptv", iptvStreamButton)
-                            playerPage.revealControls()
-                        }
-                    }
-
-                    PlayerChromeButton {
-                        id: subtitleTrackButton
-                        iconText: "CC"
-                        text: t("player.subtitles")
-                        Accessible.name: text
-                        onClicked: {
-                            playerPage.openTrackMenu("subtitle", subtitleTrackButton)
-                            playerPage.revealControls()
-                        }
-                    }
-
-                    PlayerChromeButton {
-                        id: audioTrackButton
-                        iconText: "A"
-                        text: t("player.audio")
-                        enabled: mpvVideo.audioTracks.count > 1
-                        Accessible.name: text
-                        onClicked: {
-                            playerPage.openTrackMenu("audio", audioTrackButton)
-                            playerPage.revealControls()
-                        }
-                    }
-
-                    PlayerChromeButton {
-                        iconText: "i"
-                        text: t("player.info")
-                        Accessible.name: text
-                        onClicked: {
-                            playerPage.closeIptvChannelList(false)
-                            playerPage.videoInfoVisible = !playerPage.videoInfoVisible
-                            playerPage.revealControls()
-                            Qt.callLater(playerPage.raiseChromeWindows)
-                        }
-                    }
-
-                    PlayerChromeButton {
-                        iconText: "C"
-                        text: t("player.cacheShort") + " " + playerPage.cacheDurationText(mpvVideo.cacheDurationSeconds)
-                        Accessible.name: text
-                        onClicked: {
-                            playerPage.closeIptvChannelList(false)
-                            playerPage.videoInfoVisible = true
-                            playerPage.revealControls()
-                            Qt.callLater(playerPage.raiseChromeWindows)
-                        }
-                    }
-
-                    BodyText {
-                        text: t("player.volume")
-                        color: "#ffffff"
-                    }
-
-                    ModernSlider {
-                        Layout.preferredWidth: 130
-                        onMedia: true
-                        from: 0
-                        to: 100
-                        value: mpvVideo.volume
-                        onMoved: mpvVideo.setVolume(value)
-                    }
-
-                    Item { Layout.fillWidth: true }
-                }
-            }
-        }
             }
         }
     }

@@ -96,11 +96,8 @@ ViewModel models and commands.
 
 The player layout can be selected independently from the media home layout:
 
-- `trendy`: a centered, inset bottom chrome panel with a matching rounded,
-  semi-transparent surface that keeps space from the window edges.
-- `traditional`: a compact, semi-transparent control strip centered near the
-  bottom of the video with a bottom margin, containing transport controls,
-  progress, volume, tracks, speed, information, fullscreen, and exit actions.
+- `trendy`: an Apple TV / Infuse-inspired split frosted-glass HUD (`PlayerGlassPanel` + `PlayerVectorIcon`) with floating top-left back/title and fixed-width top-right live metrics capsules plus a centered bottom playback capsule with hover-preview scrubbing, balanced 3-zone controls (including PiP and fullscreen), and a tabbed playback settings popover (see `PlayerGlassChrome.md`).
+- `traditional`: a compact, frosted-glass single control strip centered near the bottom of the video using vector icons for transport controls, progress, volume, tracks, speed, information, PiP, fullscreen, and exit actions.
 
 `AppViewModel::playerLayout` validates the value and
 `SessionRepository` persists it under `appearance/playerLayout`. Both layouts
