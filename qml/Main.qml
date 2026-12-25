@@ -13264,11 +13264,15 @@ ApplicationWindow {
         property Item infoAnchorItem: null
         property real infoAnchorGlobalX: -1
         property bool infoFromTop: false
+        readonly property bool effectiveInfoFromTop: playerInfoWindow.switching
+            ? playerInfoWindow.pendingFromTop : infoFromTop
         property bool trackMenuVisible: false
         onTrackMenuVisibleChanged: appViewModel.setIptvStreamMenuVisible(trackMenuVisible && trackMenuMode === "iptv")
         onTrackMenuModeChanged: appViewModel.setIptvStreamMenuVisible(trackMenuVisible && trackMenuMode === "iptv")
         property bool iptvChannelListVisible: false
         property string trackMenuMode: "subtitle"
+        readonly property string effectiveTrackMenuMode: playerTrackMenuWindow.switching
+            ? playerTrackMenuWindow.pendingMode : trackMenuMode
         property Item trackMenuAnchorItem: null
         property real trackMenuAnchorGlobalX: -1
         property real trackMenuAnchorGlobalY: -1
@@ -13531,11 +13535,19 @@ ApplicationWindow {
                 playerBottomChromeWindow.syncChromeGeometry()
                 playerBottomChromeWindow.raise()
             }
-            if (playerInfoWindow.visible) {
+            if (playerInfoWindow.visible && playerInfoWindow.closing) {
                 playerInfoWindow.syncInfoGeometry()
                 playerInfoWindow.raise()
             }
-            if (playerTrackMenuWindow.visible) {
+            if (playerTrackMenuWindow.visible && playerTrackMenuWindow.closing) {
+                playerTrackMenuWindow.syncTrackMenuGeometry()
+                playerTrackMenuWindow.raise()
+            }
+            if (playerInfoWindow.visible && !playerInfoWindow.closing) {
+                playerInfoWindow.syncInfoGeometry()
+                playerInfoWindow.raise()
+            }
+            if (playerTrackMenuWindow.visible && !playerTrackMenuWindow.closing) {
                 playerTrackMenuWindow.syncTrackMenuGeometry()
                 playerTrackMenuWindow.raise()
             }
@@ -13662,13 +13674,7 @@ ApplicationWindow {
             return "audioTrack"
         }
 
-        function openVideoInfo(anchorItem, fromTop) {
-            if (videoInfoVisible && infoAnchorItem === anchorItem) {
-                closeVideoInfo()
-                return
-            }
-            closeTrackMenu(false)
-            closeIptvChannelList(false)
+        function applyVideoInfoTarget(anchorItem, fromTop) {
             infoAnchorItem = anchorItem || null
             infoFromTop = !!fromTop
             if (anchorItem) {
@@ -13677,10 +13683,40 @@ ApplicationWindow {
             } else {
                 infoAnchorGlobalX = -1
             }
-            videoInfoVisible = true
+            playerInfoWindow.syncInfoGeometry()
+        }
+
+        function openVideoInfo(anchorItem, fromTop) {
+            var targetAnchor = anchorItem || null
+            var targetFromTop = !!fromTop
+            var currentTargetAnchor = playerInfoWindow.switching
+                ? playerInfoWindow.pendingAnchorItem
+                : infoAnchorItem
+            if (videoInfoVisible && currentTargetAnchor === targetAnchor) {
+                closeVideoInfo()
+                return
+            }
+            closeTrackMenu(false)
+            closeIptvChannelList(false)
             controlsVisible = true
             controlsHideTimer.stop()
+
+            var shouldSwitchTransition = playerInfoWindow.visible
+                && (videoInfoVisible
+                    || (playerInfoWindow.closing
+                        && (infoAnchorItem !== targetAnchor || infoFromTop !== targetFromTop)))
+            if (shouldSwitchTransition) {
+                videoInfoVisible = true
+                playerInfoWindow.beginSwitch(targetAnchor, targetFromTop)
+                return
+            }
+
+            applyVideoInfoTarget(targetAnchor, targetFromTop)
+            videoInfoVisible = true
             Qt.callLater(function() {
+                if (!playerPage.videoInfoVisible || playerInfoWindow.closing || playerInfoWindow.switching) {
+                    return
+                }
                 playerInfoWindow.beginOpen()
                 raiseChromeWindows()
             })
@@ -13698,15 +13734,9 @@ ApplicationWindow {
             revealControls()
         }
 
-        function openTrackMenu(mode, anchorItem) {
-            if (trackMenuVisible && trackMenuMode === mode) {
-                closeTrackMenu()
-                return
-            }
-            closeIptvChannelList(false)
-            closeVideoInfo(false)
+        function applyTrackMenuTarget(mode, anchorItem) {
             trackMenuMode = mode
-            trackMenuAnchorItem = anchorItem
+            trackMenuAnchorItem = anchorItem || null
             if (anchorItem) {
                 var anchorGlobal = anchorItem.mapToGlobal(anchorItem.width / 2, anchorItem.height / 2)
                 trackMenuAnchorGlobalX = anchorGlobal.x
@@ -13715,10 +13745,39 @@ ApplicationWindow {
                 trackMenuAnchorGlobalX = -1
                 trackMenuAnchorGlobalY = -1
             }
-            trackMenuVisible = true
+            playerTrackMenuWindow.syncTrackMenuGeometry()
+        }
+
+        function openTrackMenu(mode, anchorItem) {
+            var targetAnchor = anchorItem || null
+            var currentTargetMode = playerTrackMenuWindow.switching
+                ? playerTrackMenuWindow.pendingMode
+                : trackMenuMode
+            if (trackMenuVisible && currentTargetMode === mode) {
+                closeTrackMenu()
+                return
+            }
+            closeIptvChannelList(false)
+            closeVideoInfo(false)
             controlsVisible = true
             controlsHideTimer.stop()
+
+            var shouldSwitchTransition = playerTrackMenuWindow.visible
+                && (trackMenuVisible
+                    || (playerTrackMenuWindow.closing
+                        && (trackMenuMode !== mode || trackMenuAnchorItem !== targetAnchor)))
+            if (shouldSwitchTransition) {
+                trackMenuVisible = true
+                playerTrackMenuWindow.beginSwitch(mode, targetAnchor)
+                return
+            }
+
+            applyTrackMenuTarget(mode, targetAnchor)
+            trackMenuVisible = true
             Qt.callLater(function() {
+                if (!playerPage.trackMenuVisible || playerTrackMenuWindow.closing || playerTrackMenuWindow.switching) {
+                    return
+                }
                 playerTrackMenuWindow.beginOpen()
                 raiseChromeWindows()
             })
@@ -14999,23 +15058,82 @@ ApplicationWindow {
             flags: Qt.FramelessWindowHint | Qt.Tool
             transientParent: root
             property bool closing: false
+            property bool switching: false
+            property Item pendingAnchorItem: null
+            property bool pendingFromTop: false
             visible: playerPage.mainVideoVisible && (playerPage.videoInfoVisible || closing)
+
+            function clearPendingSwitch() {
+                switching = false
+                pendingAnchorItem = null
+                pendingFromTop = false
+            }
+
+            function applyPendingSwitchAndOpen() {
+                var targetAnchor = pendingAnchorItem
+                var targetFromTop = pendingFromTop
+                clearPendingSwitch()
+                if (!playerPage.videoInfoVisible) {
+                    return
+                }
+                playerPage.applyVideoInfoTarget(targetAnchor, targetFromTop)
+                Qt.callLater(function() {
+                    if (!playerPage.videoInfoVisible || playerInfoWindow.closing || playerInfoWindow.switching) {
+                        return
+                    }
+                    playerInfoWindow.beginOpen()
+                    playerPage.raiseChromeWindows()
+                })
+            }
+
+            function beginSwitch(anchorItem, fromTop) {
+                pendingAnchorItem = anchorItem || null
+                pendingFromTop = !!fromTop
+                closing = false
+                infoOpenAnimation.stop()
+                infoCloseAnimation.stop()
+                if (!appViewModel.pageTransitionsEnabled || !visible || playerInfoRoot.revealProgress <= 0.01) {
+                    applyPendingSwitchAndOpen()
+                    return
+                }
+                switching = true
+                if (!infoSwitchOutAnimation.running) {
+                    infoSwitchOutAnimation.duration = Math.max(45, Math.round(130 * playerInfoRoot.revealProgress))
+                    infoSwitchOutAnimation.restart()
+                }
+            }
 
             function beginOpen() {
                 if (!visible) {
                     return
                 }
                 closing = false
+                clearPendingSwitch()
                 infoCloseAnimation.stop()
-                infoOpenAnimation.restart()
+                infoSwitchOutAnimation.stop()
+                if (!appViewModel.pageTransitionsEnabled) {
+                    infoOpenAnimation.stop()
+                    playerInfoRoot.revealProgress = 1
+                    return
+                }
+                if (playerInfoRoot.revealProgress < 1 && !infoOpenAnimation.running) {
+                    infoOpenAnimation.restart()
+                }
             }
 
             function beginClose() {
+                clearPendingSwitch()
+                infoSwitchOutAnimation.stop()
                 if (!visible || closing) {
                     return
                 }
-                closing = true
                 infoOpenAnimation.stop()
+                if (!appViewModel.pageTransitionsEnabled) {
+                    closing = false
+                    playerInfoRoot.revealProgress = 0
+                    return
+                }
+                closing = true
                 infoCloseAnimation.restart()
             }
 
@@ -15058,8 +15176,10 @@ ApplicationWindow {
                     playerInfoRoot.forceActiveFocus()
                 } else {
                     closing = false
+                    clearPendingSwitch()
                     infoOpenAnimation.stop()
                     infoCloseAnimation.stop()
+                    infoSwitchOutAnimation.stop()
                     playerInfoRoot.revealProgress = 0
                 }
             }
@@ -15093,6 +15213,20 @@ ApplicationWindow {
                 to: 1
                 duration: 210
                 easing.type: Easing.OutCubic
+            }
+
+            NumberAnimation {
+                id: infoSwitchOutAnimation
+                target: playerInfoRoot
+                property: "revealProgress"
+                to: 0
+                duration: 130
+                easing.type: Easing.InOutCubic
+                onFinished: {
+                    if (playerInfoWindow.switching) {
+                        Qt.callLater(playerInfoWindow.applyPendingSwitchAndOpen)
+                    }
+                }
             }
 
             NumberAnimation {
@@ -15356,24 +15490,116 @@ ApplicationWindow {
             flags: Qt.FramelessWindowHint | Qt.Tool
             transientParent: root
             property bool closing: false
+            property bool switching: false
+            property string pendingMode: ""
+            property Item pendingAnchorItem: null
             visible: playerPage.mainVideoVisible
                 && (playerPage.trackMenuVisible || closing)
+
+            function tabIndexForMode(mode) {
+                if (mode === "subtitle") return 0
+                if (mode === "audio") return 1
+                if (mode === "speed") return 2
+                if (mode === "iptv") return 3
+                return 0
+            }
+
+            function clearPendingSwitch() {
+                switching = false
+                pendingMode = ""
+                pendingAnchorItem = null
+            }
+
+            function applyPendingSwitchAndOpen() {
+                var targetMode = pendingMode
+                var targetAnchor = pendingAnchorItem
+                clearPendingSwitch()
+                if (!playerPage.trackMenuVisible || !targetMode) {
+                    return
+                }
+                playerPage.applyTrackMenuTarget(targetMode, targetAnchor)
+                Qt.callLater(function() {
+                    if (!playerPage.trackMenuVisible || playerTrackMenuWindow.closing || playerTrackMenuWindow.switching) {
+                        return
+                    }
+                    playerTrackMenuWindow.beginOpen()
+                    playerPage.raiseChromeWindows()
+                })
+            }
+
+            function beginSwitch(mode, anchorItem) {
+                pendingMode = mode
+                pendingAnchorItem = anchorItem || null
+                closing = false
+                trackMenuOpenAnimation.stop()
+                trackMenuCloseAnimation.stop()
+                trackContentTransition.stop()
+                if (!appViewModel.pageTransitionsEnabled || !visible || playerTrackMenuRoot.revealProgress <= 0.01) {
+                    applyPendingSwitchAndOpen()
+                    return
+                }
+                switching = true
+                if (!trackMenuSwitchOutAnimation.running) {
+                    trackMenuSwitchOutAnimation.duration = Math.max(45, Math.round(130 * playerTrackMenuRoot.revealProgress))
+                    trackMenuSwitchOutAnimation.restart()
+                }
+            }
+
+            function switchTab(nextMode) {
+                if (closing || switching || playerPage.trackMenuMode === nextMode) {
+                    return
+                }
+                var prevIndex = tabIndexForMode(playerPage.trackMenuMode)
+                var nextIndex = tabIndexForMode(nextMode)
+                var direction = nextIndex >= prevIndex ? 1 : -1
+                playerPage.trackMenuMode = nextMode
+                playerPage.revealControls()
+                trackContentTransition.stop()
+                if (appViewModel.pageTransitionsEnabled) {
+                    playerTrackMenuRoot.contentSlideOffset = direction * 20
+                    playerTrackMenuRoot.contentFadeOpacity = 0.0
+                    trackContentTransition.restart()
+                } else {
+                    playerTrackMenuRoot.contentSlideOffset = 0
+                    playerTrackMenuRoot.contentFadeOpacity = 1.0
+                }
+            }
 
             function beginOpen() {
                 if (!visible) {
                     return
                 }
                 closing = false
+                clearPendingSwitch()
                 trackMenuCloseAnimation.stop()
-                trackMenuOpenAnimation.restart()
+                trackMenuSwitchOutAnimation.stop()
+                trackContentTransition.stop()
+                playerTrackMenuRoot.contentSlideOffset = 0
+                playerTrackMenuRoot.contentFadeOpacity = 1.0
+                if (!appViewModel.pageTransitionsEnabled) {
+                    trackMenuOpenAnimation.stop()
+                    playerTrackMenuRoot.revealProgress = 1
+                    return
+                }
+                if (playerTrackMenuRoot.revealProgress < 1 && !trackMenuOpenAnimation.running) {
+                    trackMenuOpenAnimation.restart()
+                }
             }
 
             function beginClose() {
+                clearPendingSwitch()
+                trackMenuSwitchOutAnimation.stop()
+                trackContentTransition.stop()
                 if (!visible || closing) {
                     return
                 }
-                closing = true
                 trackMenuOpenAnimation.stop()
+                if (!appViewModel.pageTransitionsEnabled) {
+                    closing = false
+                    playerTrackMenuRoot.revealProgress = 0
+                    return
+                }
+                closing = true
                 trackMenuCloseAnimation.restart()
             }
 
@@ -15391,9 +15617,9 @@ ApplicationWindow {
                     : iptvMenu ? Math.max(1, appViewModel.iptvPlaybackStreams.length)
                     : Math.max(1, mpvVideo.audioTracks.count)
                 var panelHeight = speedMenu ? 248
-                    : subtitleMenu ? Math.min(436, 192 + rowCount * 44)
+                    : subtitleMenu ? Math.min(436, Math.max(248, 192 + rowCount * 44))
                     : iptvMenu ? Math.min(440, 148 + rowCount * 66)
-                    : Math.min(410, 148 + rowCount * 44)
+                    : Math.min(410, Math.max(248, 148 + rowCount * 44))
                 var margin = 20
                 var minimumY = playerPage.topChromeMargin + playerPage.topChromeHeight + 12
                 // Keep the entire menu above the native control window, not
@@ -15430,9 +15656,14 @@ ApplicationWindow {
                     playerTrackMenuRoot.forceActiveFocus()
                 } else {
                     closing = false
+                    clearPendingSwitch()
                     trackMenuOpenAnimation.stop()
                     trackMenuCloseAnimation.stop()
+                    trackMenuSwitchOutAnimation.stop()
+                    trackContentTransition.stop()
                     playerTrackMenuRoot.revealProgress = 0
+                    playerTrackMenuRoot.contentSlideOffset = 0
+                    playerTrackMenuRoot.contentFadeOpacity = 1.0
                 }
             }
 
@@ -15483,6 +15714,40 @@ ApplicationWindow {
             }
 
             NumberAnimation {
+                id: trackMenuSwitchOutAnimation
+                target: playerTrackMenuRoot
+                property: "revealProgress"
+                to: 0
+                duration: 130
+                easing.type: Easing.InOutCubic
+                onFinished: {
+                    if (playerTrackMenuWindow.switching) {
+                        Qt.callLater(playerTrackMenuWindow.applyPendingSwitchAndOpen)
+                    }
+                }
+            }
+
+            ParallelAnimation {
+                id: trackContentTransition
+
+                NumberAnimation {
+                    target: playerTrackMenuRoot
+                    property: "contentSlideOffset"
+                    to: 0
+                    duration: 210
+                    easing.type: Easing.OutCubic
+                }
+
+                NumberAnimation {
+                    target: playerTrackMenuRoot
+                    property: "contentFadeOpacity"
+                    to: 1.0
+                    duration: 190
+                    easing.type: Easing.OutCubic
+                }
+            }
+
+            NumberAnimation {
                 id: trackMenuCloseAnimation
                 target: playerTrackMenuRoot
                 property: "revealProgress"
@@ -15517,6 +15782,8 @@ ApplicationWindow {
                     height: playerTrackMenuWindow.height
                     anchors.bottom: parent.bottom
                     property real revealProgress: 0
+                    property real contentSlideOffset: 0
+                    property real contentFadeOpacity: 1.0
                     focus: true
                     cornerRadius: 18
                     surfaceOpacity: 0.88
@@ -15559,6 +15826,7 @@ ApplicationWindow {
                                 Layout.preferredHeight: 30
                                 radius: 15
                                 color: "#1cffffff"
+                                opacity: 0.35 + playerTrackMenuRoot.contentFadeOpacity * 0.65
 
                                 PlayerVectorIcon {
                                     anchors.centerIn: parent
@@ -15572,6 +15840,7 @@ ApplicationWindow {
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 1
+                                opacity: 0.35 + playerTrackMenuRoot.contentFadeOpacity * 0.65
 
                                 Label {
                                     Layout.fillWidth: true
@@ -15604,6 +15873,7 @@ ApplicationWindow {
 
                         // Infuse-style segmented tab switcher inside the popover
                         Rectangle {
+                            id: popoverTabBar
                             Layout.fillWidth: true
                             Layout.preferredHeight: 34
                             radius: 10
@@ -15611,56 +15881,89 @@ ApplicationWindow {
                             border.width: 1
                             border.color: "#18ffffff"
 
-                            RowLayout {
+                            readonly property var tabEntries: appViewModel.iptvPlaybackActive
+                                ? [
+                                    { mode: "subtitle", label: t("player.subtitles") },
+                                    { mode: "audio", label: t("player.audio") },
+                                    { mode: "speed", label: t("player.speed") },
+                                    { mode: "iptv", label: t("iptv.playbackStreams") }
+                                ]
+                                : [
+                                    { mode: "subtitle", label: t("player.subtitles") },
+                                    { mode: "audio", label: t("player.audio") },
+                                    { mode: "speed", label: t("player.speed") }
+                                ]
+                            readonly property int activeTabIndex: playerTrackMenuWindow.tabIndexForMode(playerPage.trackMenuMode)
+
+                            Item {
+                                id: popoverTabTrack
                                 anchors.fill: parent
                                 anchors.margins: 3
-                                spacing: 3
 
-                                Repeater {
-                                    model: appViewModel.iptvPlaybackActive
-                                        ? [
-                                            { mode: "subtitle", label: t("player.subtitles") },
-                                            { mode: "audio", label: t("player.audio") },
-                                            { mode: "speed", label: t("player.speed") },
-                                            { mode: "iptv", label: t("iptv.playbackStreams") }
-                                        ]
-                                        : [
-                                            { mode: "subtitle", label: t("player.subtitles") },
-                                            { mode: "audio", label: t("player.audio") },
-                                            { mode: "speed", label: t("player.speed") }
-                                        ]
+                                readonly property int tabCount: Math.max(1, popoverTabBar.tabEntries.length)
+                                readonly property real slotSpacing: 3
+                                readonly property real slotWidth: Math.max(0, (width - slotSpacing * (tabCount - 1)) / tabCount)
 
-                                    delegate: Button {
-                                        id: popoverTabButton
-                                        required property var modelData
-                                        readonly property bool selectedTab: playerPage.trackMenuMode === modelData.mode
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
-                                        padding: 0
-                                        hoverEnabled: true
-                                        Accessible.name: modelData.label
+                                Rectangle {
+                                    id: popoverTabThumb
+                                    y: 0
+                                    height: parent.height
+                                    width: popoverTabTrack.slotWidth
+                                    x: Math.min(popoverTabTrack.tabCount - 1, Math.max(0, popoverTabBar.activeTabIndex))
+                                        * (popoverTabTrack.slotWidth + popoverTabTrack.slotSpacing)
+                                    radius: 7
+                                    color: "#f2ffffff"
 
-                                        contentItem: Label {
-                                            text: popoverTabButton.modelData.label
-                                            color: popoverTabButton.selectedTab ? "#111114"
-                                                : popoverTabButton.hovered ? "#ffffff" : "#c4ffffff"
-                                            font.pixelSize: 12
-                                            font.weight: popoverTabButton.selectedTab ? Font.DemiBold : Font.Medium
-                                            horizontalAlignment: Text.AlignHCenter
-                                            verticalAlignment: Text.AlignVCenter
-                                            elide: Text.ElideRight
-                                        }
+                                    Behavior on x {
+                                        enabled: appViewModel.pageTransitionsEnabled
+                                            && playerTrackMenuWindow.visible
+                                            && !playerTrackMenuWindow.switching
+                                            && playerTrackMenuRoot.revealProgress > 0.95
+                                        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                                    }
+                                }
 
-                                        background: Rectangle {
-                                            radius: 7
-                                            color: popoverTabButton.selectedTab ? "#f2ffffff"
-                                                : popoverTabButton.hovered ? "#1affffff" : "transparent"
-                                            Behavior on color { ColorAnimation { duration: 120 } }
-                                        }
+                                Row {
+                                    anchors.fill: parent
+                                    spacing: popoverTabTrack.slotSpacing
 
-                                        onClicked: {
-                                            playerPage.trackMenuMode = modelData.mode
-                                            playerPage.revealControls()
+                                    Repeater {
+                                        model: popoverTabBar.tabEntries
+
+                                        delegate: Button {
+                                            id: popoverTabButton
+                                            required property var modelData
+                                            readonly property bool selectedTab: playerPage.trackMenuMode === modelData.mode
+                                            width: popoverTabTrack.slotWidth
+                                            height: popoverTabTrack.height
+                                            padding: 0
+                                            hoverEnabled: true
+                                            Accessible.name: modelData.label
+
+                                            contentItem: Label {
+                                                text: popoverTabButton.modelData.label
+                                                color: popoverTabButton.selectedTab ? "#111114"
+                                                    : popoverTabButton.hovered ? "#ffffff" : "#c4ffffff"
+                                                font.pixelSize: 12
+                                                font.weight: popoverTabButton.selectedTab ? Font.DemiBold : Font.Medium
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                                elide: Text.ElideRight
+
+                                                Behavior on color {
+                                                    enabled: appViewModel.pageTransitionsEnabled
+                                                    ColorAnimation { duration: 150 }
+                                                }
+                                            }
+
+                                            background: Rectangle {
+                                                radius: 7
+                                                color: !popoverTabButton.selectedTab && popoverTabButton.hovered
+                                                    ? "#1affffff" : "transparent"
+                                                Behavior on color { ColorAnimation { duration: 110 } }
+                                            }
+
+                                            onClicked: playerTrackMenuWindow.switchTab(modelData.mode)
                                         }
                                     }
                                 }
@@ -15673,8 +15976,23 @@ ApplicationWindow {
                             color: "#1affffff"
                         }
 
-                        Button {
-                            id: loadSubtitleButton
+                        Item {
+                            id: trackContentClip
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+
+                            ColumnLayout {
+                                id: trackContentStage
+                                x: playerTrackMenuRoot.contentSlideOffset
+                                y: 0
+                                width: parent.width
+                                height: parent.height
+                                spacing: 10
+                                opacity: playerTrackMenuRoot.contentFadeOpacity
+
+                                Button {
+                                    id: loadSubtitleButton
                             Layout.fillWidth: true
                             Layout.preferredHeight: 38
                             visible: playerPage.trackMenuMode === "subtitle"
@@ -16221,6 +16539,8 @@ ApplicationWindow {
                                 visible: playerPage.trackMenuMode === "audio" && mpvVideo.audioTracks.count === 0
                                 text: t("player.noAudioTracks")
                                 color: "#9effffff"
+                            }
+                        }
                             }
                         }
                     }
@@ -16883,7 +17203,7 @@ ApplicationWindow {
 
                                 background: Rectangle {
                                     radius: 18
-                                    color: playerPage.videoInfoVisible && playerPage.infoFromTop ? "#26ffffff"
+                                    color: playerPage.videoInfoVisible && playerPage.effectiveInfoFromTop ? "#26ffffff"
                                         : topMetricsChip.down ? "#33ffffff"
                                         : topMetricsChip.hovered ? "#1affffff" : "transparent"
                                     Behavior on color { ColorAnimation { duration: 110 } }
@@ -17098,7 +17418,7 @@ ApplicationWindow {
                                     iconOnly: true
                                     visible: appViewModel.iptvPlaybackActive
                                     iconKind: "streamQuality"
-                                    active: playerPage.trackMenuVisible && playerPage.trackMenuMode === "iptv"
+                                    active: playerPage.trackMenuVisible && playerPage.effectiveTrackMenuMode === "iptv"
                                     enabled: appViewModel.iptvPlaybackStreams.length > 0
                                     Accessible.name: t("iptv.playbackStreams")
                                     onClicked: {
@@ -17112,7 +17432,7 @@ ApplicationWindow {
                                     compact: true
                                     iconOnly: true
                                     iconKind: "subtitles"
-                                    active: playerPage.trackMenuVisible && playerPage.trackMenuMode === "subtitle"
+                                    active: playerPage.trackMenuVisible && playerPage.effectiveTrackMenuMode === "subtitle"
                                     Accessible.name: t("player.subtitles")
                                     onClicked: {
                                         playerPage.openTrackMenu("subtitle", traditionalSubtitleButton)
@@ -17125,7 +17445,7 @@ ApplicationWindow {
                                     compact: true
                                     iconOnly: true
                                     iconKind: "audioTrack"
-                                    active: playerPage.trackMenuVisible && playerPage.trackMenuMode === "audio"
+                                    active: playerPage.trackMenuVisible && playerPage.effectiveTrackMenuMode === "audio"
                                     enabled: mpvVideo.audioTracks.count > 0
                                     Accessible.name: t("player.audio")
                                     onClicked: {
@@ -17146,7 +17466,7 @@ ApplicationWindow {
                                     rightPadding: customSpeed ? 6 : 0
                                     iconKind: customSpeed ? "" : "speed"
                                     text: customSpeed ? playerPage.speedLabel(mpvVideo.speed) : ""
-                                    active: (playerPage.trackMenuVisible && playerPage.trackMenuMode === "speed") || customSpeed
+                                    active: (playerPage.trackMenuVisible && playerPage.effectiveTrackMenuMode === "speed") || customSpeed
                                     Accessible.name: t("player.currentSpeed") + " " + playerPage.speedLabel(mpvVideo.speed)
                                     onClicked: {
                                         playerPage.openTrackMenu("speed", traditionalSpeedButton)
@@ -17543,7 +17863,7 @@ ApplicationWindow {
                                     iconOnly: true
                                     implicitWidth: 34
                                     iconKind: "streamQuality"
-                                    active: playerPage.trackMenuVisible && playerPage.trackMenuMode === "iptv"
+                                    active: playerPage.trackMenuVisible && playerPage.effectiveTrackMenuMode === "iptv"
                                     enabled: appViewModel.iptvPlaybackStreams.length > 0
                                     Accessible.name: t("iptv.playbackStreams")
                                     onClicked: {
@@ -17557,7 +17877,7 @@ ApplicationWindow {
                                     iconOnly: true
                                     implicitWidth: 34
                                     iconKind: "subtitles"
-                                    active: playerPage.trackMenuVisible && playerPage.trackMenuMode === "subtitle"
+                                    active: playerPage.trackMenuVisible && playerPage.effectiveTrackMenuMode === "subtitle"
                                     Accessible.name: t("player.subtitles")
                                     onClicked: {
                                         playerPage.openTrackMenu("subtitle", subtitleTrackButton)
@@ -17570,7 +17890,7 @@ ApplicationWindow {
                                     iconOnly: true
                                     implicitWidth: 34
                                     iconKind: "audioTrack"
-                                    active: playerPage.trackMenuVisible && playerPage.trackMenuMode === "audio"
+                                    active: playerPage.trackMenuVisible && playerPage.effectiveTrackMenuMode === "audio"
                                     enabled: mpvVideo.audioTracks.count > 0
                                     Accessible.name: t("player.audio")
                                     onClicked: {
@@ -17589,7 +17909,7 @@ ApplicationWindow {
                                     rightPadding: customSpeed ? 6 : 0
                                     iconKind: customSpeed ? "" : "speed"
                                     text: customSpeed ? playerPage.speedLabel(mpvVideo.speed) : ""
-                                    active: (playerPage.trackMenuVisible && playerPage.trackMenuMode === "speed") || customSpeed
+                                    active: (playerPage.trackMenuVisible && playerPage.effectiveTrackMenuMode === "speed") || customSpeed
                                     Accessible.name: t("player.currentSpeed") + " " + playerPage.speedLabel(mpvVideo.speed)
                                     onClicked: {
                                         playerPage.openTrackMenu("speed", speedButton)
@@ -17602,7 +17922,7 @@ ApplicationWindow {
                                     iconOnly: true
                                     implicitWidth: 34
                                     iconKind: "info"
-                                    active: playerPage.videoInfoVisible && !playerPage.infoFromTop
+                                    active: playerPage.videoInfoVisible && !playerPage.effectiveInfoFromTop
                                     Accessible.name: t("player.info")
                                     onClicked: playerPage.openVideoInfo(infoTrackButton, false)
                                 }
