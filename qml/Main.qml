@@ -13199,6 +13199,7 @@ ApplicationWindow {
         required property Item audioPalette
         readonly property alias coverSample: audioCoverSample
         property bool controlsVisible: true
+        property real controlsReveal: 1.0
         property bool exitConfirmVisible: false
         property real exitPositionSeconds: 0
         property bool immersive: root.playerImmersive
@@ -13206,6 +13207,17 @@ ApplicationWindow {
         readonly property bool traditionalLayout: root.useTraditionalPlayer
         readonly property bool mainVideoVisible: appViewModel.currentView === "player" && root.visible
             && root.visibility !== Window.Minimized && !pip.presented
+        readonly property bool controlsPinnedOpen: exitConfirmVisible || trackMenuVisible
+            || iptvChannelListVisible || videoInfoVisible || progressSeekDragging || chromeHoverActive
+        readonly property bool controlsShouldBeVisible: controlsVisible || exitConfirmVisible
+            || trackMenuVisible || iptvChannelListVisible || videoInfoVisible
+        readonly property bool chromeWindowActive: mainVideoVisible
+            && !appViewModel.webDavAudioPlaybackActive
+            && (controlsShouldBeVisible || controlsReveal > 0.005)
+        readonly property bool chromeHoverActive: topBackHover.hovered || topTitleHover.hovered
+            || topMetricsHover.hovered || bottomChromeHover.hovered || traditionalChromeHover.hovered
+        property int topChromeSlidePad: 12
+        property int bottomChromeSlidePad: 14
         property int traditionalChromeHeight: 132
         property int topChromeHeight: traditionalLayout ? 1 : 54
         property int topChromeMargin: traditionalLayout ? 0 : 16
@@ -13279,15 +13291,61 @@ ApplicationWindow {
             return mm + ":" + ss
         }
 
+        onControlsShouldBeVisibleChanged: {
+            controlsShowAnimation.stop()
+            controlsHideAnimation.stop()
+            if (controlsShouldBeVisible) {
+                if (appViewModel.pageTransitionsEnabled) {
+                    controlsShowAnimation.restart()
+                } else {
+                    controlsReveal = 1.0
+                }
+            } else {
+                if (appViewModel.pageTransitionsEnabled) {
+                    controlsHideAnimation.restart()
+                } else {
+                    controlsReveal = 0.0
+                }
+            }
+        }
+
+        onChromeHoverActiveChanged: {
+            if (chromeHoverActive) {
+                controlsHideTimer.stop()
+            } else if (controlsVisible && !controlsPinnedOpen) {
+                controlsHideTimer.restart()
+            }
+        }
+
+        NumberAnimation {
+            id: controlsShowAnimation
+            target: playerPage
+            property: "controlsReveal"
+            to: 1.0
+            duration: 240
+            easing.type: Easing.OutCubic
+        }
+
+        NumberAnimation {
+            id: controlsHideAnimation
+            target: playerPage
+            property: "controlsReveal"
+            to: 0.0
+            duration: 280
+            easing.type: Easing.InOutCubic
+        }
+
         function revealControls() {
-            var wasVisible = controlsVisible
+            var wasWindowShown = chromeWindowActive
             controlsVisible = true
             // Pointer movement only extends visibility. Raising every native
             // Tool window again changes their stacking order during rendering.
-            if (!wasVisible) {
+            if (!wasWindowShown) {
                 Qt.callLater(raiseChromeWindows)
             }
-            if (!exitConfirmVisible && !trackMenuVisible && !iptvChannelListVisible && !videoInfoVisible) {
+            if (controlsPinnedOpen) {
+                controlsHideTimer.stop()
+            } else {
                 controlsHideTimer.restart()
             }
         }
@@ -14593,11 +14651,27 @@ ApplicationWindow {
         }
 
         MouseArea {
+            id: videoPointerArea
             anchors.fill: mpvVideo
             visible: !appViewModel.webDavAudioPlaybackActive
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onPositionChanged: playerPage.revealControls()
+            cursorShape: playerPage.controlsShouldBeVisible ? Qt.ArrowCursor : Qt.BlankCursor
+            property real lastPointerX: -1
+            property real lastPointerY: -1
+            onPositionChanged: function(mouse) {
+                var movedEnough = lastPointerX < 0
+                    || Math.abs(mouse.x - lastPointerX) + Math.abs(mouse.y - lastPointerY) >= 2
+                lastPointerX = mouse.x
+                lastPointerY = mouse.y
+                if (playerPage.controlsVisible || movedEnough) {
+                    playerPage.revealControls()
+                }
+            }
+            onExited: {
+                lastPointerX = -1
+                lastPointerY = -1
+            }
             onClicked: {
                 playerPage.closeTrackMenu(false)
                 playerPage.closeIptvChannelList(false)
@@ -14640,7 +14714,7 @@ ApplicationWindow {
             id: controlsHideTimer
             interval: 2800
             repeat: false
-            onTriggered: if (!playerPage.exitConfirmVisible && !playerPage.trackMenuVisible && !playerPage.iptvChannelListVisible && !playerPage.videoInfoVisible) playerPage.controlsVisible = false
+            onTriggered: if (!playerPage.controlsPinnedOpen) playerPage.controlsVisible = false
         }
 
         Timer {
@@ -16473,11 +16547,9 @@ ApplicationWindow {
         PlayerOverlayWindow {
             id: playerTopChromeWindow
             color: "transparent"
-            flags: Qt.FramelessWindowHint | Qt.Tool
+            flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
             transientParent: root
-            visible: playerPage.mainVideoVisible
-                && !appViewModel.webDavAudioPlaybackActive
-                && (playerPage.controlsVisible || playerPage.exitConfirmVisible)
+            visible: playerPage.chromeWindowActive
 
             function syncChromeGeometry() {
                 if (playerPage.width <= 0 || playerPage.height <= 0) {
@@ -16492,26 +16564,26 @@ ApplicationWindow {
                     x = Math.round(origin.x + panelX)
                     y = Math.round(origin.y + panelY)
                     width = Math.round(Math.min(panelWidth, playerPage.width - panelX * 2))
-                    height = Math.round(panelHeight)
+                    height = Math.round(panelHeight + playerPage.bottomChromeSlidePad)
                     return
                 }
                 var edgeInset = 20
                 var topWidth = Math.max(1, playerPage.width - edgeInset * 2)
+                var topPad = Math.min(playerPage.topChromeMargin, playerPage.topChromeSlidePad)
                 x = Math.round(origin.x + edgeInset)
-                y = Math.round(origin.y + playerPage.topChromeMargin)
+                y = Math.round(origin.y + playerPage.topChromeMargin - topPad)
                 width = Math.round(topWidth)
-                height = playerPage.topChromeHeight
+                height = playerPage.topChromeHeight + topPad
             }
 
             onVisibleChanged: {
-                syncChromeGeometry()
                 if (visible) {
+                    syncChromeGeometry()
                     if (playerLoadingWindow.visible) {
                         playerLoadingWindow.syncLoadingGeometry()
                         playerLoadingWindow.raise()
                     }
                     raise()
-                    playerTopChromeRoot.forceActiveFocus()
                 }
             }
 
@@ -16546,16 +16618,24 @@ ApplicationWindow {
                 // Infuse / Apple TV floating top HUD (split left & right capsules)
                 Item {
                     id: playerTopControls
-                    anchors.fill: parent
+                    readonly property real topPad: Math.min(playerPage.topChromeMargin, playerPage.topChromeSlidePad)
+                    x: 0
+                    y: topPad - (1.0 - playerPage.controlsReveal) * 10
+                    width: parent.width
+                    height: playerPage.topChromeHeight
                     visible: !playerPage.traditionalLayout
-                    opacity: playerTopChromeWindow.visible ? 1 : 0
-                    Behavior on opacity {
-                        enabled: appViewModel.pageTransitionsEnabled
-                        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
-                    }
+                    enabled: playerPage.controlsShouldBeVisible
+                    opacity: Math.min(1.0, playerPage.controlsReveal * 1.15)
                     readonly property string eyebrow: playerPage.mediaEyebrowText()
                     readonly property real macLeftPad: root.macTrafficLightsInset > 0
                         ? Math.max(0, root.macTrafficLightsInset - 20) : 0
+
+                    transform: Scale {
+                        origin.x: playerTopControls.width / 2
+                        origin.y: 0
+                        xScale: 0.985 + 0.015 * playerPage.controlsReveal
+                        yScale: 0.985 + 0.015 * playerPage.controlsReveal
+                    }
 
                     DragHandler {
                         target: null
@@ -16585,7 +16665,8 @@ ApplicationWindow {
                                 surfaceOpacity: 0.78
 
                                 HoverHandler {
-                                    onHoveredChanged: if (hovered) playerPage.revealControls()
+                                    id: topBackHover
+                                    onPointChanged: playerPage.revealControls()
                                 }
 
                                 Button {
@@ -16631,7 +16712,8 @@ ApplicationWindow {
                                 surfaceOpacity: 0.78
 
                                 HoverHandler {
-                                    onHoveredChanged: if (hovered) playerPage.revealControls()
+                                    id: topTitleHover
+                                    onPointChanged: playerPage.revealControls()
                                 }
 
                                 RowLayout {
@@ -16709,7 +16791,8 @@ ApplicationWindow {
                             surfaceOpacity: 0.78
 
                             HoverHandler {
-                                onHoveredChanged: if (hovered) playerPage.revealControls()
+                                id: topMetricsHover
+                                onPointChanged: playerPage.revealControls()
                             }
 
                             Button {
@@ -16816,12 +16899,25 @@ ApplicationWindow {
                 PlayerGlassPanel {
                     id: traditionalPlayerControls
                     visible: playerPage.traditionalLayout
-                    anchors.fill: parent
+                    enabled: playerPage.controlsShouldBeVisible
+                    x: 0
+                    y: (1.0 - playerPage.controlsReveal) * playerPage.bottomChromeSlidePad
+                    width: parent.width
+                    height: playerPage.traditionalChromeHeight
                     cornerRadius: 18
                     surfaceOpacity: 0.85
+                    opacity: playerPage.controlsReveal
+
+                    transform: Scale {
+                        origin.x: traditionalPlayerControls.width / 2
+                        origin.y: traditionalPlayerControls.height
+                        xScale: 0.97 + 0.03 * playerPage.controlsReveal
+                        yScale: 0.97 + 0.03 * playerPage.controlsReveal
+                    }
 
                     HoverHandler {
-                        onHoveredChanged: if (hovered) playerPage.revealControls()
+                        id: traditionalChromeHover
+                        onPointChanged: playerPage.revealControls()
                     }
 
                     ColumnLayout {
@@ -17116,12 +17212,9 @@ ApplicationWindow {
         PlayerOverlayWindow {
             id: playerBottomChromeWindow
             color: "transparent"
-            flags: Qt.FramelessWindowHint | Qt.Tool
+            flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
             transientParent: root
-            visible: playerPage.mainVideoVisible
-                && !appViewModel.webDavAudioPlaybackActive
-                && !playerPage.traditionalLayout
-                && (playerPage.controlsVisible || playerPage.exitConfirmVisible)
+            visible: playerPage.chromeWindowActive && !playerPage.traditionalLayout
 
             function syncChromeGeometry() {
                 if (playerPage.width <= 0 || playerPage.height <= 0) {
@@ -17135,12 +17228,12 @@ ApplicationWindow {
                 x = Math.round(origin.x)
                 y = Math.round(origin.y)
                 width = Math.round(panelWidth)
-                height = playerPage.bottomChromeHeight
+                height = playerPage.bottomChromeHeight + playerPage.bottomChromeSlidePad
             }
 
             onVisibleChanged: {
-                syncChromeGeometry()
                 if (visible) {
+                    syncChromeGeometry()
                     if (playerLoadingWindow.visible) {
                         playerLoadingWindow.syncLoadingGeometry()
                         playerLoadingWindow.raise()
@@ -17177,17 +17270,25 @@ ApplicationWindow {
 
                 PlayerGlassPanel {
                     id: playerBottomControls
-                    anchors.fill: parent
+                    x: 0
+                    y: (1.0 - playerPage.controlsReveal) * playerPage.bottomChromeSlidePad
+                    width: parent.width
+                    height: playerPage.bottomChromeHeight
+                    enabled: playerPage.controlsShouldBeVisible
                     cornerRadius: 22
                     surfaceOpacity: 0.78
-                    opacity: playerBottomChromeWindow.visible ? 1 : 0
-                    Behavior on opacity {
-                        enabled: appViewModel.pageTransitionsEnabled
-                        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                    opacity: playerPage.controlsReveal
+
+                    transform: Scale {
+                        origin.x: playerBottomControls.width / 2
+                        origin.y: playerBottomControls.height
+                        xScale: 0.97 + 0.03 * playerPage.controlsReveal
+                        yScale: 0.97 + 0.03 * playerPage.controlsReveal
                     }
 
                     HoverHandler {
-                        onHoveredChanged: if (hovered) playerPage.revealControls()
+                        id: bottomChromeHover
+                        onPointChanged: playerPage.revealControls()
                     }
 
                     ColumnLayout {
