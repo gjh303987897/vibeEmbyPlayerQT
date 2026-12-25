@@ -6,6 +6,7 @@
 
 - `qml/PlayerVectorIcon.qml`：面向视频播放器的 SF Symbols 风格矢量图标组件。
 - `qml/PlayerGlassPanel.qml`：面向视频画面之上的 Apple 风格深色磨砂玻璃容器组件。
+- `qml/SplitFlapText.qml`：机场大屏风格机械翻页数字/单位显示组件（双半页折叠 + 光影过渡，仅变动字符翻页，支持固定槽位右对齐与单翻页词牌模式）。
 
 两者均在 `CMakeLists.txt` 中同时注册到主程序（`vibePlayerQT` 的 `qt_add_qml_module`）与集成测试（`app_viewmodel_state_test` 的 `test_desktop_qml` 资源），确保 Windows、macOS、Linux 与软件渲染测试环境下表现一致。
 
@@ -54,12 +55,12 @@
 1. **顶部悬浮条（`playerTopChromeWindow`，高度 `54px`，顶边距 `16px`）**
    - 窗口背景透明，仅绘制左右两侧悬浮磨砂胶囊，中间完整留空不遮挡视频。
    - 左侧自动避让 macOS 红绿灯区域（`root.macTrafficLightsInset`）；包含圆形返回按钮 + 片名/剧集双行信息胶囊（`selectedItemSeriesName · selectedItemSeasonEpisode` + `selectedItemName`，IPTV 时附带红色直播圆点；按下 Esc 触发退出确认时就地变形为内联确认胶囊）。
-   - 右侧固定宽度实时指标胶囊（`184×36`，左右两栏等宽对齐并围绕固定居中的 `·` 分隔符展示帧率与实时网速，数值变动时胶囊整体与分隔点均不抖动，点击可切换视频信息卡）。
+   - 右侧固定宽度实时指标胶囊（`204×36`，整体右对齐，采用 `SplitFlapText` 实现机场大屏机械翻页数字与单位切换动效，外框与分隔点位置完全固定，点击从顶部锚点向下弹出视频信息卡）。
    - Windows 自定义标题栏非全屏状态下，顶部中间空白区域支持直接拖拽移动窗口。
 
 2. **底部悬浮控制胶囊（`playerBottomChromeWindow`，高度 `114px`，底边距 `22px`，最大宽 `920px`）**
    - 第一行：全宽苹果风进度条，两侧固定宽度时间戳避免跳秒引起滑块微抖，悬停或拖动时在光标上方显示时间预览气泡；右侧时间支持点击在「剩余时间 `-MM:SS`」与「总时长」之间切换（无时长的 IPTV 直播流显示 `● LIVE` 胶囊）。
-   - 第二行三段式对称布局：左侧静音切换图标 + 精简音量条；正中绝对居中的 `rewind15` / 白色圆形 `play-pause` / `forward15` 播控组；右侧纯图标快捷栏（IPTV 频道、IPTV 线路 `objectName: "iptvStreamButton"`、字幕、音轨、固定宽度倍速胶囊、视频信息，分割线后接画中画 `objectName: "miniPlayerButton"` 与全屏切换）。
+   - 第二行三段式对称布局：左侧静音切换图标 + 精简音量条；正中绝对居中的 `rewind15` / 白色圆形 `play-pause` / `forward15` 播控组；右侧纯图标快捷栏（IPTV 频道、IPTV 线路 `objectName: "iptvStreamButton"`、字幕、音轨、倍速按钮——`1x` 时以 `speed` 矢量仪表盘图标与邻近按钮完全统一，非 `1x` 时显示居中数值激活胶囊、视频信息——点击从该按钮正上方弹出并共用平滑展开动效，分割线后接画中画 `objectName: "miniPlayerButton"` 与全屏切换）。所有播放器控制按钮均不显示原生悬停黄框 ToolTip（保留无障碍 `Accessible.name`）。
 
 3. **Infuse 风格标签化设置弹层（`playerTrackMenuWindow`）**
    - 保留 `playerTrackMenuRoot.revealProgress` 展开动效与 `iptvStreamMenu` 对象名。
