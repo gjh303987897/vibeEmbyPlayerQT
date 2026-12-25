@@ -9,14 +9,22 @@ Window {
     required property bool animationsEnabled
     property bool pinned: true
     onPinnedChanged: if (presented) Qt.callLater(keepControlsAbove)
+    property bool locked: false
+    property bool lockShown: false
+    property bool lockHovered: false
     property bool presented: false
     property bool controlsShown: true
+    property bool loadingActive: false
+    property Component loadingOverlay: null
+    property Component lockControl: null
     readonly property bool controlsVisible: transport.visible
+    readonly property bool lockButtonVisible: locked ? (lockShown || lockHovered) : controlsShown
     property int previousVisibility: Window.Windowed
     property real aspectRatio: 16 / 9
     signal stopRequested()
     signal restored()
     signal transferFailed()
+    signal seekInitiated()
 
     // An owned Tool window would disappear with the minimized main window.
     transientParent: null
@@ -27,6 +35,10 @@ Window {
 
     function open() {
         if (presented) return
+        locked = false
+        lockShown = false
+        lockHovered = false
+        lockFadeDelay.stop()
         previousVisibility = playerWindow.visibility
         screen = playerWindow.screen
         const dimensions = video.videoResolution.split(" x ")
@@ -73,6 +85,10 @@ Window {
 
     function restore() {
         if (!presented) return
+        locked = false
+        lockShown = false
+        lockHovered = false
+        lockFadeDelay.stop()
         if (Qt.platform.os === "windows") {
             presented = false
             fadeDelay.stop()
@@ -104,17 +120,57 @@ Window {
         restored()
     }
 
+    onLockHoveredChanged: {
+        if (locked) {
+            if (lockHovered) lockFadeDelay.stop()
+            else if (lockShown) lockFadeDelay.restart()
+        } else {
+            if (lockHovered) fadeDelay.stop()
+            else if (controlsShown) fadeDelay.restart()
+        }
+    }
+
+    function revealLock() {
+        lockShown = true
+        if (lockHovered) lockFadeDelay.stop()
+        else lockFadeDelay.restart()
+    }
+
+    function setLocked(nextLocked) {
+        const next = !!nextLocked
+        if (locked === next) return
+        locked = next
+        if (locked) {
+            fadeDelay.stop()
+            controlsShown = false
+            revealLock()
+        } else {
+            lockFadeDelay.stop()
+            lockShown = false
+            reveal()
+        }
+    }
+
     function reveal() {
+        if (locked) {
+            revealLock()
+            return
+        }
         controlsShown = true
-        fadeDelay.restart()
+        if (lockHovered) fadeDelay.stop()
+        else fadeDelay.restart()
     }
 
     function handleKey(event) {
         if (event.key === Qt.Key_Escape) restore()
         else if (event.key === Qt.Key_Space) video.togglePause()
-        else if (event.key === Qt.Key_Left && video.duration > 0) video.seekRelative(-15)
-        else if (event.key === Qt.Key_Right && video.duration > 0) video.seekRelative(15)
-        else return
+        else if (event.key === Qt.Key_Left && video.duration > 0) {
+            video.seekRelative(-15)
+            seekInitiated()
+        } else if (event.key === Qt.Key_Right && video.duration > 0) {
+            video.seekRelative(15)
+            seekInitiated()
+        } else return
         event.accepted = true
         reveal()
     }
@@ -162,8 +218,15 @@ Window {
         id: fadeDelay
         interval: 2000
         onTriggered: {
-            if (pointer.pressed || pip.video.seeking || transport.item?.seeking) restart()
+            if (pointer.pressed || pip.lockHovered || pip.video.seeking || transport.item?.seeking) restart()
             else pip.controlsShown = false
+        }
+    }
+    Timer {
+        id: lockFadeDelay
+        interval: 2000
+        onTriggered: {
+            if (pip.locked && !pip.lockHovered) pip.lockShown = false
         }
     }
 
@@ -191,7 +254,23 @@ Window {
             focus: true
             Keys.onPressed: event => pip.handleKey(event)
             HoverHandler {
-                onPointChanged: pip.reveal()
+                property real lastX: -1
+                property real lastY: -1
+                onPointChanged: {
+                    const p = point.position
+                    const movedEnough = lastX < 0 || Math.abs(p.x - lastX) + Math.abs(p.y - lastY) >= 2
+                    lastX = p.x
+                    lastY = p.y
+                    if (movedEnough || (pip.locked ? pip.lockShown : pip.controlsShown)) {
+                        pip.reveal()
+                    }
+                }
+                onHoveredChanged: {
+                    if (!hovered) {
+                        lastX = -1
+                        lastY = -1
+                    }
+                }
             }
             MouseArea {
                 id: pointer
@@ -199,18 +278,32 @@ Window {
                 property point origin
                 property point windowOrigin
                 onPressed: function(mouse) {
+                    if (pip.locked) {
+                        pip.revealLock()
+                        return
+                    }
                     pip.reveal()
                     origin = mapToGlobal(mouse.x, mouse.y)
                     windowOrigin = Qt.point(pip.x, pip.y)
                 }
                 onPositionChanged: function(mouse) {
-                    if (!pressed) return
+                    if (!pressed || pip.locked) return
                     const position = mapToGlobal(mouse.x, mouse.y)
                     pip.x = windowOrigin.x + position.x - origin.x
                     pip.y = windowOrigin.y + position.y - origin.y
                 }
-                onDoubleClicked: pip.restore()
+                onDoubleClicked: {
+                    if (pip.locked) {
+                        pip.revealLock()
+                        return
+                    }
+                    pip.restore()
+                }
                 onWheel: function(wheel) {
+                    if (pip.locked) {
+                        pip.revealLock()
+                        return
+                    }
                     pip.video.setVolume(pip.video.volume + Math.sign(wheel.angleDelta.y) * 5)
                     pip.reveal()
                 }
@@ -221,9 +314,34 @@ Window {
                 active: pip.presented
                 sourceComponent: pip.controls
                 visible: opacity > 0
-                enabled: pip.controlsShown
-                opacity: pip.controlsShown ? 1 : 0
+                enabled: pip.controlsShown && !pip.locked
+                opacity: pip.controlsShown && !pip.locked ? 1 : 0
                 Behavior on opacity {
+                    NumberAnimation { duration: pip.animationsEnabled ? 160 : 0; easing.type: Easing.OutCubic }
+                }
+            }
+            Loader {
+                id: loadingLayer
+                anchors.fill: parent
+                active: pip.presented && pip.loadingOverlay !== null && pip.loadingActive
+                sourceComponent: pip.loadingOverlay
+                visible: active
+            }
+            Loader {
+                id: lockLayer
+                anchors.left: parent.left
+                anchors.leftMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                active: pip.presented && pip.lockControl !== null
+                sourceComponent: pip.lockControl
+                visible: active && opacity > 0.005
+                enabled: pip.lockButtonVisible
+                opacity: pip.lockButtonVisible ? 1 : 0
+                scale: pip.lockButtonVisible ? 1.0 : 0.90
+                Behavior on opacity {
+                    NumberAnimation { duration: pip.animationsEnabled ? 160 : 0; easing.type: Easing.OutCubic }
+                }
+                Behavior on scale {
                     NumberAnimation { duration: pip.animationsEnabled ? 160 : 0; easing.type: Easing.OutCubic }
                 }
             }
@@ -237,6 +355,7 @@ Window {
                 model: 4
                 MouseArea {
                     required property int index
+                    enabled: !pip.locked
                     readonly property bool horizontal: index < 2
                     readonly property bool leading: index % 2 === 0
                     property point start
@@ -267,6 +386,7 @@ Window {
                 model: 4
                 MouseArea {
                     required property int index
+                    enabled: !pip.locked
                     readonly property bool leftCorner: index % 2 === 0
                     readonly property bool topCorner: index < 2
                     property point start

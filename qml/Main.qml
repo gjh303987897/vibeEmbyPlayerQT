@@ -14378,6 +14378,8 @@ ApplicationWindow {
             playerWindow: root
             video: mpvVideo
             animationsEnabled: appViewModel.pageTransitionsEnabled
+            loadingActive: playerPage.playbackLoadingVisible
+            onSeekInitiated: playerPage.beginSeekLoading()
             onRestored: {
                 playerPage.forceActiveFocus()
                 playerPage.revealControls()
@@ -14387,6 +14389,170 @@ ApplicationWindow {
                 playerPage.exitPlaybackImmediately()
             }
             onTransferFailed: appViewModel.reportPlaybackError(t("player.windowMoveFailed"))
+
+            loadingOverlay: Item {
+                anchors.fill: parent
+
+                PlayerGlassPanel {
+                    id: pipLoadingCard
+                    objectName: "pipLoadingCard"
+                    readonly property bool determinateProgress: mpvVideo.buffering
+                        && mpvVideo.bufferingProgress > 0 && mpvVideo.bufferingProgress < 100
+                    readonly property real normalizedProgress: Math.max(0,
+                        Math.min(1, mpvVideo.bufferingProgress / 100))
+
+                    anchors.centerIn: parent
+                    width: Math.min(Math.max(150, parent.width - 96), 220)
+                    height: 58
+                    cornerRadius: 16
+                    surfaceOpacity: 0.84
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        anchors.topMargin: 9
+                        anchors.bottomMargin: 9
+                        spacing: 7
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 9
+
+                            ThumbnailLoadingIcon {
+                                Layout.preferredWidth: 22
+                                Layout.preferredHeight: 22
+                                iconSize: 22
+                                running: pip.presented && pip.loadingActive
+                                accentColor: "#ffffff"
+                                backgroundVisible: false
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: playerPage.playbackLoadingTitle()
+                                    color: "#ffffff"
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideRight
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    visible: mpvVideo.buffering
+                                    text: playerPage.networkSpeedText(mpvVideo.networkSpeedBytesPerSecond)
+                                    color: "#b8ffffff"
+                                    font.pixelSize: 10
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            Label {
+                                visible: pipLoadingCard.determinateProgress
+                                text: Math.round(mpvVideo.bufferingProgress) + "%"
+                                color: "#f5f5f7"
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                            }
+                        }
+
+                        Rectangle {
+                            id: pipLoadingTrack
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 3
+                            radius: 1.5
+                            color: "#26ffffff"
+                            clip: true
+
+                            Rectangle {
+                                visible: pipLoadingCard.determinateProgress
+                                x: 0
+                                width: pipLoadingTrack.width * pipLoadingCard.normalizedProgress
+                                height: parent.height
+                                radius: parent.radius
+                                color: "#ffffff"
+                            }
+
+                            Rectangle {
+                                id: pipLoadingSweep
+                                visible: !pipLoadingCard.determinateProgress
+                                x: 0
+                                width: Math.max(36, pipLoadingTrack.width * 0.30)
+                                height: parent.height
+                                radius: parent.radius
+                                color: "#e6ffffff"
+
+                                NumberAnimation on x {
+                                    running: pip.presented && pip.loadingActive
+                                        && !pipLoadingCard.determinateProgress
+                                    from: -pipLoadingSweep.width
+                                    to: pipLoadingTrack.width
+                                    duration: 1100
+                                    loops: Animation.Infinite
+                                    easing.type: Easing.InOutSine
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            lockControl: PlayerGlassPanel {
+                width: 30
+                height: 30
+                cornerRadius: 15
+                surfaceOpacity: pip.locked ? 0.84 : 0.76
+                rimColor: pip.locked ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.16)
+
+                Behavior on surfaceOpacity { NumberAnimation { duration: 140 } }
+                Behavior on rimColor { ColorAnimation { duration: 140 } }
+
+                HoverHandler {
+                    onHoveredChanged: pip.lockHovered = hovered
+                    onPointChanged: pip.reveal()
+                }
+
+                Button {
+                    id: pipLockButton
+                    objectName: "pipLockButton"
+                    anchors.fill: parent
+                    padding: 0
+                    hoverEnabled: true
+                    scale: down ? 0.92 : 1.0
+                    Accessible.name: pip.locked
+                        ? t("player.unlockControls") : t("player.lockControls")
+
+                    Behavior on scale {
+                        enabled: appViewModel.pageTransitionsEnabled
+                        NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                    }
+
+                    contentItem: Item {
+                        PlayerVectorIcon {
+                            anchors.centerIn: parent
+                            width: 15
+                            height: 15
+                            kind: pip.locked ? "lock" : "unlock"
+                            iconColor: pip.locked ? "#ffffff" : "#f5f5f7"
+                        }
+                    }
+
+                    background: Rectangle {
+                        radius: 15
+                        color: pipLockButton.down ? "#3dffffff"
+                            : pip.locked
+                                ? (pipLockButton.hovered ? "#2effffff" : "#1cffffff")
+                                : (pipLockButton.hovered ? "#22ffffff" : "transparent")
+                        Behavior on color { ColorAnimation { duration: 110 } }
+                    }
+
+                    onClicked: pip.setLocked(!pip.locked)
+                }
+            }
 
             controls: Rectangle {
                 readonly property bool seeking: playerPage.progressSeekDragging
@@ -14433,6 +14599,7 @@ ApplicationWindow {
                 }
                 Rectangle {
                     anchors.centerIn: parent
+                    visible: !playerPage.playbackLoadingVisible
                     width: pipTransport.implicitWidth + 12
                     height: pipTransport.implicitHeight + 10
                     radius: height / 2
@@ -14447,7 +14614,10 @@ ApplicationWindow {
                             visible: mpvVideo.duration > 0
                             iconKind: "rewind15"
                             Accessible.name: t("action.rewind15")
-                            onClicked: mpvVideo.seekRelative(-15)
+                            onClicked: {
+                                mpvVideo.seekRelative(-15)
+                                playerPage.beginSeekLoading()
+                            }
                         }
                         PlayerTransportButton {
                             primaryAction: true
@@ -14460,7 +14630,10 @@ ApplicationWindow {
                             visible: mpvVideo.duration > 0
                             iconKind: "forward15"
                             Accessible.name: t("action.forward15")
-                            onClicked: mpvVideo.seekRelative(15)
+                            onClicked: {
+                                mpvVideo.seekRelative(15)
+                                playerPage.beginSeekLoading()
+                            }
                         }
                     }
                 }
@@ -15176,7 +15349,11 @@ ApplicationWindow {
                 playerPage.playbackLoadingVisible = !appViewModel.webDavAudioPlaybackActive
                     && playerPage.rawPlaybackLoading && appViewModel.currentView === "player"
                 if (playerPage.playbackLoadingVisible) {
-                    Qt.callLater(playerPage.raiseChromeWindows)
+                    if (pip.presented) {
+                        Qt.callLater(pip.keepControlsAbove)
+                    } else {
+                        Qt.callLater(playerPage.raiseChromeWindows)
+                    }
                 }
             }
         }

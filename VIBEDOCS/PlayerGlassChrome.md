@@ -89,6 +89,6 @@
 
 ### 次级浮层
 
-- `playerLoadingWindow`：精简为 `320×76` 居中悬浮磨砂胶囊，底部附 3px 细进度/流光条。
+- `playerLoadingWindow`：精简为 `320×76` 居中悬浮磨砂胶囊，底部附 3px 细进度/流光条；画中画模式（`PictureInPicture.qml`）通过 `loadingOverlay` 在小窗覆盖层内同步展示紧凑型磨砂加载进度胶囊（`pipLoadingCard`），缓冲/跳转期间不依赖主窗口显示。
 - `playerInfoWindow`：顶部增加分辨率 / 编码 / 源帧率规格徽标条，下方采用右对齐数值两栏指标表（包含 CPU 与 GPU 实时占用率，并在窗口可见时自动激活 `SystemPerformanceMonitor` 采样）。
-- `playerIptvChannelWindow`、`playerLockWindow` 与 `videoOutputNotice`：统一改用 `PlayerGlassPanel` 与 `PlayerVectorIcon`；其中 `playerLockWindow`（`objectName: "playerLockButton"`）悬浮于播放器左侧居中位置（`40×40` 圆形磨砂按钮），点击锁定后自动隐藏并屏蔽其余播放器控件的鼠标唤醒，移动/点击鼠标仅拉起该锁按钮用于解锁。
+- `playerIptvChannelWindow`、`playerLockWindow` 与 `videoOutputNotice`：统一改用 `PlayerGlassPanel` 与 `PlayerVectorIcon`；其中 `playerLockWindow`（`objectName: "playerLockButton"`）悬浮于播放器左侧居中位置（`40×40` 圆形磨砂按钮），点击锁定后自动隐藏并屏蔽其余播放器控件的鼠标唤醒，移动/点击鼠标仅拉起该锁按钮用于解锁。画中画模式（`PictureInPicture.qml`）左侧居中同样提供 `30×30` 锁按钮（`objectName: "pipLockButton"`），锁定后隐藏其余小窗控件并屏蔽拖拽、缩放、滚轮调音与双击还原，仅在鼠标移动时唤起锁按钮用于解锁。
