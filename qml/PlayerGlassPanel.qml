@@ -17,7 +17,8 @@ Rectangle {
     Rectangle {
         z: -2
         anchors.fill: parent
-        radius: glass.radius
+        anchors.margins: 1
+        radius: Math.max(0, glass.radius - 1)
         gradient: Gradient {
             GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.11 * glass.specularStrength) }
             GradientStop { position: 0.28; color: Qt.rgba(1, 1, 1, 0.025 * glass.specularStrength) }
@@ -28,14 +29,18 @@ Rectangle {
 
     Rectangle {
         z: -1
-        anchors.top: parent.top
-        anchors.topMargin: 1
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.leftMargin: Math.min(width * 0.35, Math.max(10, glass.radius * 0.65))
-        anchors.rightMargin: Math.min(width * 0.35, Math.max(10, glass.radius * 0.65))
+        readonly property real topEdgeInset: Math.max(glass.radius, 12)
+        x: topEdgeInset
+        y: 1
+        width: Math.max(0, glass.width - topEdgeInset * 2)
         height: 1
-        visible: glass.specularStrength > 0 && glass.width > 36
-        color: Qt.rgba(1, 1, 1, 0.22 * glass.specularStrength)
+        visible: glass.specularStrength > 0 && glass.width > topEdgeInset * 2 + 8
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.0) }
+            GradientStop { position: 0.12; color: Qt.rgba(1, 1, 1, 0.20 * glass.specularStrength) }
+            GradientStop { position: 0.88; color: Qt.rgba(1, 1, 1, 0.20 * glass.specularStrength) }
+            GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
+        }
     }
 }
