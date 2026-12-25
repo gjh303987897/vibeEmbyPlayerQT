@@ -13408,7 +13408,7 @@ ApplicationWindow {
             id: hudClockTimer
             interval: 1000
             repeat: true
-            running: playerPage.chromeWindowActive && appViewModel.playerHudMetricEnabled("clock")
+            running: playerTopMetricsWindow.visible && appViewModel.playerHudMetricEnabled("clock")
             onTriggered: playerPage.currentClockText = Qt.formatTime(new Date(), "HH:mm")
             onRunningChanged: if (running) playerPage.currentClockText = Qt.formatTime(new Date(), "HH:mm")
         }
@@ -13664,6 +13664,10 @@ ApplicationWindow {
             if (playerTopChromeWindow.visible) {
                 playerTopChromeWindow.syncChromeGeometry()
                 playerTopChromeWindow.raise()
+            }
+            if (playerTopMetricsWindow.visible) {
+                playerTopMetricsWindow.syncMetricsGeometry()
+                playerTopMetricsWindow.raise()
             }
             if (playerBottomChromeWindow.visible) {
                 playerBottomChromeWindow.syncChromeGeometry()
@@ -15363,6 +15367,9 @@ ApplicationWindow {
                 var panelHeight = 368
                 var margin = 20
                 var minimumY = playerPage.topChromeMargin + playerPage.topChromeHeight + 12
+                if (playerPage.infoFromTop && playerTopMetricsWindow.visible) {
+                    minimumY = Math.max(minimumY, 25 + 36 + 12)
+                }
                 var menuBottom = playerPage.height - playerPage.bottomChromeHeight
                     - playerPage.bottomChromeMargin - 12
                 panelHeight = Math.min(panelHeight, Math.max(180, menuBottom - minimumY))
@@ -16831,6 +16838,42 @@ ApplicationWindow {
                                             }
                                         }
                                     }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Layout.topMargin: 4
+                                        spacing: 8
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 1
+
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: t("player.hudAlwaysVisible")
+                                                color: "#ebffffff"
+                                                font.pixelSize: 13
+                                                font.weight: Font.Medium
+                                            }
+
+                                            MutedText {
+                                                Layout.fillWidth: true
+                                                text: t("player.hudAlwaysVisibleHint")
+                                                color: "#6effffff"
+                                                font.pixelSize: 11
+                                            }
+                                        }
+
+                                        PlayerGlassSwitch {
+                                            objectName: "playerHudAlwaysVisibleSwitch"
+                                            checked: appViewModel.playerHudAlwaysVisible
+                                            Accessible.name: t("player.hudAlwaysVisible")
+                                            onClicked: {
+                                                appViewModel.playerHudAlwaysVisible = !appViewModel.playerHudAlwaysVisible
+                                                playerPage.revealControls()
+                                            }
+                                        }
+                                    }
                                 }
 
                                 Rectangle {
@@ -17798,7 +17841,9 @@ ApplicationWindow {
                     return
                 }
                 var edgeInset = 20
-                var topWidth = Math.max(1, playerPage.width - edgeInset * 2)
+                var rightReserve = playerTopMetricsWindow.visible
+                    ? Math.round(topMetricsCapsule.computedWidth) + 12 : 0
+                var topWidth = Math.max(1, playerPage.width - edgeInset * 2 - rightReserve)
                 var topPad = Math.min(playerPage.topChromeMargin, playerPage.topChromeSlidePad)
                 x = Math.round(origin.x + edgeInset)
                 y = Math.round(origin.y + playerPage.topChromeMargin - topPad)
@@ -17936,7 +17981,8 @@ ApplicationWindow {
                                     && playerTopControls.eyebrow.length > 0
                                 Layout.preferredHeight: twoLine ? 44 : 38
                                 Layout.preferredWidth: Math.min(
-                                    Math.max(180, playerTopControls.width * 0.52),
+                                    Math.max(120, playerTopControls.width - playerTopControls.macLeftPad - 52),
+                                    Math.max(180, playerPage.width * 0.52),
                                     topTitleRow.implicitWidth + 28)
                                 cornerRadius: twoLine ? 16 : 19
                                 surfaceOpacity: 0.78
@@ -18010,279 +18056,6 @@ ApplicationWindow {
                         }
 
                         Item { Layout.fillWidth: true }
-
-                        // Right: customizable fixed-slot right-aligned airport split-flap live metrics capsule
-                        PlayerGlassPanel {
-                            id: topMetricsCapsule
-                            readonly property var enabledMetrics: appViewModel.playerHudMetrics
-                            readonly property real computedWidth: {
-                                var list = enabledMetrics
-                                if (!list || list.length === 0) return 0
-                                var total = 24
-                                for (var i = 0; i < list.length; ++i) {
-                                    total += playerPage.hudMetricSlotWidth(list[i])
-                                    if (i > 0) total += 17
-                                }
-                                return Math.min(Math.max(120, playerPage.width - 280), total)
-                            }
-                            visible: !playerPage.exitConfirmVisible && enabledMetrics.length > 0
-                            Layout.alignment: Qt.AlignVCenter
-                            Layout.preferredHeight: 36
-                            Layout.preferredWidth: computedWidth
-                            cornerRadius: 18
-                            surfaceOpacity: 0.78
-
-                            Behavior on Layout.preferredWidth {
-                                enabled: appViewModel.pageTransitionsEnabled && playerTopChromeWindow.visible
-                                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
-                            }
-
-                            HoverHandler {
-                                id: topMetricsHover
-                                onPointChanged: playerPage.revealControls()
-                            }
-
-                            Button {
-                                id: topMetricsChip
-                                anchors.fill: parent
-                                padding: 0
-                                hoverEnabled: true
-                                Accessible.name: t("player.videoInfo")
-                                readonly property var netParts: playerPage.networkSpeedParts(mpvVideo.networkSpeedBytesPerSecond)
-                                readonly property var cacheParts: playerPage.cacheDurationParts(mpvVideo.cacheDurationSeconds)
-                                readonly property var bitParts: playerPage.bitrateParts(mpvVideo.videoBitrate)
-
-                                contentItem: Item {
-                                    anchors.fill: parent
-                                    clip: true
-
-                                    Row {
-                                        anchors.right: parent.right
-                                        anchors.rightMargin: 12
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        spacing: 6
-
-                                        Repeater {
-                                            model: topMetricsCapsule.enabledMetrics
-
-                                            delegate: Row {
-                                                id: hudMetricSlot
-                                                required property string modelData
-                                                required property int index
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                spacing: 6
-
-                                                Label {
-                                                    visible: hudMetricSlot.index > 0
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    text: "\u00B7"
-                                                    color: "#66ffffff"
-                                                    font.pixelSize: 12
-                                                    font.weight: Font.Bold
-                                                }
-
-                                                Item {
-                                                    width: playerPage.hudMetricSlotWidth(hudMetricSlot.modelData)
-                                                    height: 20
-                                                    anchors.verticalCenter: parent.verticalCenter
-
-                                                    // FPS
-                                                    Row {
-                                                        visible: hudMetricSlot.modelData === "fps"
-                                                        anchors.right: parent.right
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        spacing: 4
-
-                                                        SplitFlapText {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: playerPage.liveFrameRateDigits(mpvVideo.currentFrameRate)
-                                                            slotCount: 4
-                                                            cellWidth: 11
-                                                            cellHeight: 20
-                                                            fontSize: 11
-                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
-                                                        }
-
-                                                        Label {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: "FPS"
-                                                            color: "#99ffffff"
-                                                            font.pixelSize: 10
-                                                            font.weight: Font.DemiBold
-                                                        }
-                                                    }
-
-                                                    // Network speed
-                                                    Row {
-                                                        visible: hudMetricSlot.modelData === "network"
-                                                        anchors.right: parent.right
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        spacing: 3
-
-                                                        SplitFlapText {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: topMetricsChip.netParts.value
-                                                            slotCount: 4
-                                                            cellWidth: 11
-                                                            cellHeight: 20
-                                                            fontSize: 11
-                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
-                                                        }
-
-                                                        SplitFlapText {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            visible: topMetricsChip.netParts.unit.length > 0
-                                                            text: topMetricsChip.netParts.unit
-                                                            singleFlap: true
-                                                            cellWidth: 32
-                                                            cellHeight: 20
-                                                            fontSize: 10
-                                                            textColor: "#b8ffffff"
-                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
-                                                        }
-                                                    }
-
-                                                    // CPU usage
-                                                    Row {
-                                                        visible: hudMetricSlot.modelData === "cpu"
-                                                        anchors.right: parent.right
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        spacing: 3
-
-                                                        SplitFlapText {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: playerPage.percentDigits(appViewModel.systemCpuUsagePercent)
-                                                            slotCount: 3
-                                                            cellWidth: 11
-                                                            cellHeight: 20
-                                                            fontSize: 11
-                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
-                                                        }
-
-                                                        Label {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: "% CPU"
-                                                            color: "#99ffffff"
-                                                            font.pixelSize: 10
-                                                            font.weight: Font.DemiBold
-                                                        }
-                                                    }
-
-                                                    // GPU usage
-                                                    Row {
-                                                        visible: hudMetricSlot.modelData === "gpu"
-                                                        anchors.right: parent.right
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        spacing: 3
-
-                                                        SplitFlapText {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: playerPage.percentDigits(appViewModel.systemGpuUsagePercent)
-                                                            slotCount: 3
-                                                            cellWidth: 11
-                                                            cellHeight: 20
-                                                            fontSize: 11
-                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
-                                                        }
-
-                                                        Label {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: "% GPU"
-                                                            color: "#99ffffff"
-                                                            font.pixelSize: 10
-                                                            font.weight: Font.DemiBold
-                                                        }
-                                                    }
-
-                                                    // Cached buffer duration
-                                                    Row {
-                                                        visible: hudMetricSlot.modelData === "cache"
-                                                        anchors.right: parent.right
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        spacing: 3
-
-                                                        SplitFlapText {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: topMetricsChip.cacheParts.value
-                                                            slotCount: 3
-                                                            cellWidth: 11
-                                                            cellHeight: 20
-                                                            fontSize: 11
-                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
-                                                        }
-
-                                                        Label {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: topMetricsChip.cacheParts.unit
-                                                            color: "#99ffffff"
-                                                            font.pixelSize: 10
-                                                            font.weight: Font.DemiBold
-                                                        }
-                                                    }
-
-                                                    // Video bitrate
-                                                    Row {
-                                                        visible: hudMetricSlot.modelData === "bitrate"
-                                                        anchors.right: parent.right
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        spacing: 3
-
-                                                        SplitFlapText {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: topMetricsChip.bitParts.value
-                                                            slotCount: 4
-                                                            cellWidth: 11
-                                                            cellHeight: 20
-                                                            fontSize: 11
-                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
-                                                        }
-
-                                                        SplitFlapText {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            visible: topMetricsChip.bitParts.unit.length > 0
-                                                            text: topMetricsChip.bitParts.unit
-                                                            singleFlap: true
-                                                            cellWidth: 32
-                                                            cellHeight: 20
-                                                            fontSize: 10
-                                                            textColor: "#b8ffffff"
-                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
-                                                        }
-                                                    }
-
-                                                    // Current system clock
-                                                    Row {
-                                                        visible: hudMetricSlot.modelData === "clock"
-                                                        anchors.right: parent.right
-                                                        anchors.verticalCenter: parent.verticalCenter
-
-                                                        SplitFlapText {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: playerPage.currentClockText
-                                                            slotCount: 5
-                                                            cellWidth: 11
-                                                            cellHeight: 20
-                                                            fontSize: 11
-                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                background: Rectangle {
-                                    radius: 18
-                                    color: playerPage.videoInfoVisible && playerPage.effectiveInfoFromTop ? "#26ffffff"
-                                        : topMetricsChip.down ? "#33ffffff"
-                                        : topMetricsChip.hovered ? "#1affffff" : "transparent"
-                                    Behavior on color { ColorAnimation { duration: 110 } }
-                                }
-
-                                onClicked: playerPage.openVideoInfo(topMetricsChip, true)
-                            }
-                        }
                     }
                 }
 
@@ -18608,6 +18381,379 @@ ApplicationWindow {
                                 font.weight: Font.Medium
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // Dedicated tight-fitting top-right live metrics overlay (can stay pinned after controls hide)
+        PlayerOverlayWindow {
+            id: playerTopMetricsWindow
+            objectName: "playerTopMetricsWindow"
+            color: "transparent"
+            flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
+            transientParent: root
+            readonly property bool metricsAvailable: playerPage.mainVideoVisible
+                && !appViewModel.webDavAudioPlaybackActive
+                && !playerPage.exitConfirmVisible
+                && appViewModel.playerHudMetrics.length > 0
+            readonly property bool pinnedAlwaysVisible: appViewModel.playerHudAlwaysVisible
+            readonly property real effectiveReveal: pinnedAlwaysVisible ? 1.0 : playerPage.controlsReveal
+            visible: metricsAvailable
+                && (pinnedAlwaysVisible
+                    || (!playerPage.traditionalLayout
+                        && (playerPage.controlsShouldBeVisible || playerPage.controlsReveal > 0.005)))
+
+            function syncMetricsGeometry() {
+                if (playerPage.width <= 0 || playerPage.height <= 0) {
+                    return
+                }
+                var capsuleW = Math.max(1, Math.round(topMetricsCapsule.computedWidth))
+                var edgeInset = 20
+                var topPad = playerPage.topChromeSlidePad
+                var restingY = 25
+                var origin = playerPage.mapToGlobal(0, 0)
+                x = Math.round(origin.x + Math.max(edgeInset, playerPage.width - edgeInset - capsuleW))
+                y = Math.round(origin.y + restingY - topPad)
+                width = capsuleW
+                height = 36 + topPad
+            }
+
+            onVisibleChanged: {
+                if (visible) {
+                    syncMetricsGeometry()
+                    raise()
+                    if (playerInfoWindow.visible || playerTrackMenuWindow.visible || playerIptvChannelWindow.visible) {
+                        Qt.callLater(playerPage.raiseChromeWindows)
+                    }
+                }
+                if (playerTopChromeWindow.visible) {
+                    playerTopChromeWindow.syncChromeGeometry()
+                }
+            }
+
+            Component.onCompleted: syncMetricsGeometry()
+
+            Connections {
+                target: root
+                function onXChanged() { playerTopMetricsWindow.syncMetricsGeometry() }
+                function onYChanged() { playerTopMetricsWindow.syncMetricsGeometry() }
+                function onWidthChanged() { playerTopMetricsWindow.syncMetricsGeometry() }
+                function onHeightChanged() { playerTopMetricsWindow.syncMetricsGeometry() }
+                function onVisibilityChanged() { playerTopMetricsWindow.syncMetricsGeometry() }
+                function onPlayerImmersiveChanged() { playerTopMetricsWindow.syncMetricsGeometry() }
+            }
+
+            Connections {
+                target: playerPage
+                function onWidthChanged() { playerTopMetricsWindow.syncMetricsGeometry() }
+                function onHeightChanged() { playerTopMetricsWindow.syncMetricsGeometry() }
+                function onTraditionalLayoutChanged() { playerTopMetricsWindow.syncMetricsGeometry() }
+            }
+
+            Item {
+                id: playerTopMetricsRoot
+                anchors.fill: parent
+                focus: true
+
+                Keys.onPressed: function(event) {
+                    playerPage.handlePlayerKey(event)
+                }
+
+                // Customizable fixed-slot right-aligned airport split-flap live metrics capsule
+                PlayerGlassPanel {
+                    id: topMetricsCapsule
+                    objectName: "topMetricsCapsule"
+                    readonly property var enabledMetrics: appViewModel.playerHudMetrics
+                    readonly property real computedWidth: {
+                        var list = enabledMetrics
+                        if (!list || list.length === 0) return 0
+                        var total = 24
+                        for (var i = 0; i < list.length; ++i) {
+                            total += playerPage.hudMetricSlotWidth(list[i])
+                            if (i > 0) total += 17
+                        }
+                        return Math.min(Math.max(120, playerPage.width - 280), total)
+                    }
+                    onComputedWidthChanged: {
+                        if (playerTopMetricsWindow.visible) {
+                            playerTopMetricsWindow.syncMetricsGeometry()
+                            if (playerTopChromeWindow.visible) {
+                                playerTopChromeWindow.syncChromeGeometry()
+                            }
+                        }
+                    }
+                    x: 0
+                    y: playerPage.topChromeSlidePad - (1.0 - playerTopMetricsWindow.effectiveReveal) * 10
+                    width: parent.width
+                    height: 36
+                    cornerRadius: 18
+                    property real pinnedAmbientOpacity: playerTopMetricsWindow.pinnedAlwaysVisible
+                        && !playerPage.controlsShouldBeVisible && !topMetricsHover.hovered ? 0.88 : 1.0
+                    Behavior on pinnedAmbientOpacity {
+                        enabled: appViewModel.pageTransitionsEnabled
+                        NumberAnimation { duration: 220; easing.type: Easing.InOutCubic }
+                    }
+                    surfaceOpacity: playerPage.controlsShouldBeVisible || topMetricsHover.hovered ? 0.78 : 0.60
+                    opacity: Math.min(1.0, playerTopMetricsWindow.effectiveReveal * 1.15) * pinnedAmbientOpacity
+                    enabled: playerTopMetricsWindow.pinnedAlwaysVisible || playerPage.controlsShouldBeVisible
+
+                    Behavior on surfaceOpacity {
+                        enabled: appViewModel.pageTransitionsEnabled
+                        NumberAnimation { duration: 220; easing.type: Easing.InOutCubic }
+                    }
+
+                    transform: Scale {
+                        origin.x: topMetricsCapsule.width / 2
+                        origin.y: 0
+                        xScale: 0.985 + 0.015 * playerTopMetricsWindow.effectiveReveal
+                        yScale: 0.985 + 0.015 * playerTopMetricsWindow.effectiveReveal
+                    }
+
+                    HoverHandler {
+                        id: topMetricsHover
+                        onPointChanged: playerPage.revealControls()
+                    }
+
+                    Button {
+                        id: topMetricsChip
+                        anchors.fill: parent
+                        padding: 0
+                        hoverEnabled: true
+                        Accessible.name: t("player.videoInfo")
+                        readonly property var netParts: playerPage.networkSpeedParts(mpvVideo.networkSpeedBytesPerSecond)
+                        readonly property var cacheParts: playerPage.cacheDurationParts(mpvVideo.cacheDurationSeconds)
+                        readonly property var bitParts: playerPage.bitrateParts(mpvVideo.videoBitrate)
+
+                        contentItem: Item {
+                            anchors.fill: parent
+                            clip: true
+
+                            Row {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 6
+
+                                Repeater {
+                                    model: topMetricsCapsule.enabledMetrics
+
+                                    delegate: Row {
+                                        id: hudMetricSlot
+                                        required property string modelData
+                                        required property int index
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 6
+
+                                        Label {
+                                            visible: hudMetricSlot.index > 0
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "\u00B7"
+                                            color: "#66ffffff"
+                                            font.pixelSize: 12
+                                            font.weight: Font.Bold
+                                        }
+
+                                        Item {
+                                            width: playerPage.hudMetricSlotWidth(hudMetricSlot.modelData)
+                                            height: 20
+                                            anchors.verticalCenter: parent.verticalCenter
+
+                                            // FPS
+                                            Row {
+                                                visible: hudMetricSlot.modelData === "fps"
+                                                anchors.right: parent.right
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                spacing: 4
+
+                                                SplitFlapText {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: playerPage.liveFrameRateDigits(mpvVideo.currentFrameRate)
+                                                    slotCount: 4
+                                                    cellWidth: 11
+                                                    cellHeight: 20
+                                                    fontSize: 11
+                                                    animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                }
+
+                                                Label {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: "FPS"
+                                                    color: "#99ffffff"
+                                                    font.pixelSize: 10
+                                                    font.weight: Font.DemiBold
+                                                }
+                                            }
+
+                                            // Network speed
+                                            Row {
+                                                visible: hudMetricSlot.modelData === "network"
+                                                anchors.right: parent.right
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                spacing: 3
+
+                                                SplitFlapText {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: topMetricsChip.netParts.value
+                                                    slotCount: 4
+                                                    cellWidth: 11
+                                                    cellHeight: 20
+                                                    fontSize: 11
+                                                    animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                }
+
+                                                SplitFlapText {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    visible: topMetricsChip.netParts.unit.length > 0
+                                                    text: topMetricsChip.netParts.unit
+                                                    singleFlap: true
+                                                    cellWidth: 32
+                                                    cellHeight: 20
+                                                    fontSize: 10
+                                                    textColor: "#b8ffffff"
+                                                    animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                }
+                                            }
+
+                                            // CPU usage
+                                            Row {
+                                                visible: hudMetricSlot.modelData === "cpu"
+                                                anchors.right: parent.right
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                spacing: 3
+
+                                                SplitFlapText {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: playerPage.percentDigits(appViewModel.systemCpuUsagePercent)
+                                                    slotCount: 3
+                                                    cellWidth: 11
+                                                    cellHeight: 20
+                                                    fontSize: 11
+                                                    animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                }
+
+                                                Label {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: "% CPU"
+                                                    color: "#99ffffff"
+                                                    font.pixelSize: 10
+                                                    font.weight: Font.DemiBold
+                                                }
+                                            }
+
+                                            // GPU usage
+                                            Row {
+                                                visible: hudMetricSlot.modelData === "gpu"
+                                                anchors.right: parent.right
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                spacing: 3
+
+                                                SplitFlapText {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: playerPage.percentDigits(appViewModel.systemGpuUsagePercent)
+                                                    slotCount: 3
+                                                    cellWidth: 11
+                                                    cellHeight: 20
+                                                    fontSize: 11
+                                                    animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                }
+
+                                                Label {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: "% GPU"
+                                                    color: "#99ffffff"
+                                                    font.pixelSize: 10
+                                                    font.weight: Font.DemiBold
+                                                }
+                                            }
+
+                                            // Cached buffer duration
+                                            Row {
+                                                visible: hudMetricSlot.modelData === "cache"
+                                                anchors.right: parent.right
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                spacing: 3
+
+                                                SplitFlapText {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: topMetricsChip.cacheParts.value
+                                                    slotCount: 3
+                                                    cellWidth: 11
+                                                    cellHeight: 20
+                                                    fontSize: 11
+                                                    animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                }
+
+                                                Label {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: topMetricsChip.cacheParts.unit
+                                                    color: "#99ffffff"
+                                                    font.pixelSize: 10
+                                                    font.weight: Font.DemiBold
+                                                }
+                                            }
+
+                                            // Video bitrate
+                                            Row {
+                                                visible: hudMetricSlot.modelData === "bitrate"
+                                                anchors.right: parent.right
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                spacing: 3
+
+                                                SplitFlapText {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: topMetricsChip.bitParts.value
+                                                    slotCount: 4
+                                                    cellWidth: 11
+                                                    cellHeight: 20
+                                                    fontSize: 11
+                                                    animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                }
+
+                                                SplitFlapText {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    visible: topMetricsChip.bitParts.unit.length > 0
+                                                    text: topMetricsChip.bitParts.unit
+                                                    singleFlap: true
+                                                    cellWidth: 32
+                                                    cellHeight: 20
+                                                    fontSize: 10
+                                                    textColor: "#b8ffffff"
+                                                    animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                }
+                                            }
+
+                                            // Current system clock
+                                            Row {
+                                                visible: hudMetricSlot.modelData === "clock"
+                                                anchors.right: parent.right
+                                                anchors.verticalCenter: parent.verticalCenter
+
+                                                SplitFlapText {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: playerPage.currentClockText
+                                                    slotCount: 5
+                                                    cellWidth: 11
+                                                    cellHeight: 20
+                                                    fontSize: 11
+                                                    animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        background: Rectangle {
+                            radius: 18
+                            color: playerPage.videoInfoVisible && playerPage.effectiveInfoFromTop ? "#26ffffff"
+                                : topMetricsChip.down ? "#33ffffff"
+                                : topMetricsChip.hovered ? "#1affffff" : "transparent"
+                            Behavior on color { ColorAnimation { duration: 110 } }
+                        }
+
+                        onClicked: playerPage.openVideoInfo(topMetricsChip, true)
                     }
                 }
             }

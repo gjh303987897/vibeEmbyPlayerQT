@@ -1361,6 +1361,8 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("player.hudMetricBitrate"), QStringLiteral("Bitrate") },
         { QStringLiteral("player.hudMetricClock"), QStringLiteral("Clock") },
         { QStringLiteral("player.hudMetricsReset"), QStringLiteral("Reset") },
+        { QStringLiteral("player.hudAlwaysVisible"), QStringLiteral("Always show top-right stats") },
+        { QStringLiteral("player.hudAlwaysVisibleHint"), QStringLiteral("Keep visible after controls auto-hide") },
         { QStringLiteral("player.playbackSection"), QStringLiteral("Video & Playback") },
         { QStringLiteral("player.aspectMode"), QStringLiteral("Aspect / Fill") },
         { QStringLiteral("player.aspectFit"), QStringLiteral("Fit") },
@@ -2207,6 +2209,8 @@ const QHash<QString, QString>& chineseTexts()
         { QStringLiteral("player.hudMetricBitrate"), QStringLiteral("视频码率") },
         { QStringLiteral("player.hudMetricClock"), QStringLiteral("当前时间") },
         { QStringLiteral("player.hudMetricsReset"), QStringLiteral("恢复默认") },
+        { QStringLiteral("player.hudAlwaysVisible"), QStringLiteral("常驻显示右上角信息") },
+        { QStringLiteral("player.hudAlwaysVisibleHint"), QStringLiteral("控制栏隐藏后仍保持显示") },
         { QStringLiteral("player.playbackSection"), QStringLiteral("画面与播放") },
         { QStringLiteral("player.aspectMode"), QStringLiteral("画面比例") },
         { QStringLiteral("player.aspectFit"), QStringLiteral("适应") },
@@ -4620,6 +4624,20 @@ void AppViewModel::togglePlayerHudMetric(const QString& key)
 void AppViewModel::resetPlayerHudMetrics()
 {
     setPlayerHudMetrics({ QStringLiteral("fps"), QStringLiteral("network") });
+}
+
+bool AppViewModel::playerHudAlwaysVisible() const
+{
+    return m_repository.playerHudAlwaysVisible();
+}
+
+void AppViewModel::setPlayerHudAlwaysVisible(bool enabled)
+{
+    if (playerHudAlwaysVisible() == enabled) {
+        return;
+    }
+    m_repository.setPlayerHudAlwaysVisible(enabled);
+    emit playerSettingsChanged();
 }
 
 bool AppViewModel::playerHardwareDecoding() const

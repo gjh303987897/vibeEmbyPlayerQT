@@ -1181,6 +1181,7 @@ private slots:
         QVERIFY(vm.playerSmoothInterpolation());
         QCOMPARE(vm.playerSubtitleScale(), 1.0);
         QVERIFY(vm.playerShowRemainingTime());
+        QVERIFY(!vm.playerHudAlwaysVisible());
 
         // Toggle metrics in arbitrary order; stored list follows canonical order and persists.
         QSignalSpy hudSpy(&vm, &AppViewModel::playerHudMetricsChanged);
@@ -1203,7 +1204,8 @@ private slots:
         vm.setPlayerSmoothInterpolation(false);
         vm.setPlayerSubtitleScale(1.45);
         vm.setPlayerShowRemainingTime(false);
-        QCOMPARE(settingsSpy.count(), 4);
+        vm.setPlayerHudAlwaysVisible(true);
+        QCOMPARE(settingsSpy.count(), 5);
 
         {
             AppViewModel reopened(nullptr, path);
@@ -1212,6 +1214,7 @@ private slots:
             QVERIFY(!reopened.playerSmoothInterpolation());
             QCOMPARE(reopened.playerSubtitleScale(), 1.45);
             QVERIFY(!reopened.playerShowRemainingTime());
+            QVERIFY(reopened.playerHudAlwaysVisible());
 
             // Clearing all HUD metrics must persist an empty list (not revert to default).
             reopened.setPlayerHudMetrics({});

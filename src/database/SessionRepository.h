@@ -148,6 +148,8 @@ public:
     void setVideoOutputMemory(const QString& memory);
     QStringList playerHudMetrics() const;
     void setPlayerHudMetrics(const QStringList& metrics);
+    bool playerHudAlwaysVisible() const;
+    void setPlayerHudAlwaysVisible(bool enabled);
     bool playerHardwareDecoding() const;
     void setPlayerHardwareDecoding(bool enabled);
     bool playerSmoothInterpolation() const;

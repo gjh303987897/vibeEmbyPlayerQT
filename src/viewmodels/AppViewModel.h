@@ -224,6 +224,7 @@ class AppViewModel final : public QObject {
     Q_PROPERTY(bool preferVulkanVideoOutput READ preferVulkanVideoOutput WRITE setPreferVulkanVideoOutput NOTIFY preferVulkanVideoOutputChanged)
     Q_PROPERTY(QString videoOutputMemory READ videoOutputMemory WRITE setVideoOutputMemory NOTIFY videoOutputMemoryChanged)
     Q_PROPERTY(QStringList playerHudMetrics READ playerHudMetrics WRITE setPlayerHudMetrics NOTIFY playerHudMetricsChanged)
+    Q_PROPERTY(bool playerHudAlwaysVisible READ playerHudAlwaysVisible WRITE setPlayerHudAlwaysVisible NOTIFY playerSettingsChanged)
     Q_PROPERTY(bool playerHardwareDecoding READ playerHardwareDecoding WRITE setPlayerHardwareDecoding NOTIFY playerSettingsChanged)
     Q_PROPERTY(bool playerSmoothInterpolation READ playerSmoothInterpolation WRITE setPlayerSmoothInterpolation NOTIFY playerSettingsChanged)
     Q_PROPERTY(double playerSubtitleScale READ playerSubtitleScale WRITE setPlayerSubtitleScale NOTIFY playerSettingsChanged)
@@ -555,6 +556,8 @@ public:
     Q_INVOKABLE bool playerHudMetricEnabled(const QString& key) const;
     Q_INVOKABLE void togglePlayerHudMetric(const QString& key);
     Q_INVOKABLE void resetPlayerHudMetrics();
+    bool playerHudAlwaysVisible() const;
+    void setPlayerHudAlwaysVisible(bool enabled);
     bool playerHardwareDecoding() const;
     void setPlayerHardwareDecoding(bool enabled);
     bool playerSmoothInterpolation() const;

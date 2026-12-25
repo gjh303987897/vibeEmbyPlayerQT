@@ -2000,6 +2000,16 @@ void SessionRepository::setPlayerHudMetrics(const QStringList& metrics)
     m_settings.setValue(QStringLiteral("playback/hudMetrics"), encoded);
 }
 
+bool SessionRepository::playerHudAlwaysVisible() const
+{
+    return m_settings.value(QStringLiteral("playback/hudAlwaysVisible"), false).toBool();
+}
+
+void SessionRepository::setPlayerHudAlwaysVisible(bool enabled)
+{
+    m_settings.setValue(QStringLiteral("playback/hudAlwaysVisible"), enabled);
+}
+
 bool SessionRepository::playerHardwareDecoding() const
 {
     return m_settings.value(QStringLiteral("playback/hardwareDecoding"), true).toBool();
