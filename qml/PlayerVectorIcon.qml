@@ -399,6 +399,36 @@ Canvas {
             return
         }
 
+        if (kind === "lock" || kind === "unlock") {
+            var bodyR = Math.max(2.2, w * 0.11)
+            ctx.beginPath()
+            ctx.roundedRect(w * 0.21, h * 0.46, w * 0.58, h * 0.38, bodyR, bodyR)
+            ctx.stroke()
+
+            ctx.beginPath()
+            if (kind === "lock") {
+                ctx.moveTo(w * 0.32, h * 0.46)
+                ctx.lineTo(w * 0.32, h * 0.34)
+                ctx.arc(w * 0.50, h * 0.34, w * 0.18, Math.PI, 0, false)
+                ctx.lineTo(w * 0.68, h * 0.46)
+            } else {
+                ctx.moveTo(w * 0.32, h * 0.46)
+                ctx.lineTo(w * 0.32, h * 0.30)
+                ctx.arc(w * 0.50, h * 0.30, w * 0.18, Math.PI, -0.22, false)
+            }
+            ctx.stroke()
+
+            ctx.beginPath()
+            ctx.arc(w * 0.50, h * 0.62, Math.max(1.2, w * 0.055), 0, Math.PI * 2)
+            ctx.fill()
+            ctx.beginPath()
+            ctx.moveTo(w * 0.50, h * 0.64)
+            ctx.lineTo(w * 0.50, h * 0.72)
+            ctx.stroke()
+            ctx.restore()
+            return
+        }
+
         if (kind === "pin" || kind === "pinned") {
             ctx.beginPath()
             ctx.moveTo(w * 0.28, h * 0.16)

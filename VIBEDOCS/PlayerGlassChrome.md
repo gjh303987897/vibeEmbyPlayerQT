@@ -27,7 +27,7 @@
 
 - 导航与窗口：`back`、`close`、`chevronRight`、`plus`、`check`、`pip`、`restore`、`pin`、`pinned`、`fullscreen`、`exitFullscreen`
 - 播放控制：`play`、`pause`、`rewind15`、`forward15`、`previous`、`next`
-- 音量与媒体设置：`volumeHigh`、`volumeLow`、`volumeMute`、`subtitles`、`audioTrack`、`speed`、`settings`、`info`、`channels`、`streamQuality`
+- 音量与媒体设置：`volumeHigh`、`volumeLow`、`volumeMute`、`subtitles`、`audioTrack`、`speed`、`settings`、`lock`、`unlock`、`info`、`channels`、`streamQuality`
 
 ## `PlayerGlassPanel`
 
@@ -91,4 +91,4 @@
 
 - `playerLoadingWindow`：精简为 `320×76` 居中悬浮磨砂胶囊，底部附 3px 细进度/流光条。
 - `playerInfoWindow`：顶部增加分辨率 / 编码 / 源帧率规格徽标条，下方采用右对齐数值两栏指标表（包含 CPU 与 GPU 实时占用率，并在窗口可见时自动激活 `SystemPerformanceMonitor` 采样）。
-- `playerIptvChannelWindow` 与 `videoOutputNotice`：统一改用 `PlayerGlassPanel` 与 `PlayerVectorIcon`。
+- `playerIptvChannelWindow`、`playerLockWindow` 与 `videoOutputNotice`：统一改用 `PlayerGlassPanel` 与 `PlayerVectorIcon`；其中 `playerLockWindow`（`objectName: "playerLockButton"`）悬浮于播放器左侧居中位置（`40×40` 圆形磨砂按钮），点击锁定后自动隐藏并屏蔽其余播放器控件的鼠标唤醒，移动/点击鼠标仅拉起该锁按钮用于解锁。

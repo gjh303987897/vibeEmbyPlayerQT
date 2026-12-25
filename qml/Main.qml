@@ -13324,6 +13324,9 @@ ApplicationWindow {
         readonly property alias coverSample: audioCoverSample
         property bool controlsVisible: true
         property real controlsReveal: 1.0
+        property bool controlsLocked: false
+        property bool lockButtonVisible: false
+        property real lockedControlsReveal: 0.0
         property bool exitConfirmVisible: false
         property real exitPositionSeconds: 0
         property bool immersive: root.playerImmersive
@@ -13333,13 +13336,21 @@ ApplicationWindow {
             && root.visibility !== Window.Minimized && !pip.presented
         readonly property bool controlsPinnedOpen: exitConfirmVisible || trackMenuVisible
             || iptvChannelListVisible || videoInfoVisible || progressSeekDragging || chromeHoverActive
-        readonly property bool controlsShouldBeVisible: controlsVisible || exitConfirmVisible
-            || trackMenuVisible || iptvChannelListVisible || videoInfoVisible
+        readonly property bool controlsShouldBeVisible: !controlsLocked
+            && (controlsVisible || exitConfirmVisible
+                || trackMenuVisible || iptvChannelListVisible || videoInfoVisible)
+        readonly property bool lockShouldBeVisible: controlsLocked
+            ? (lockButtonVisible || lockButtonHover.hovered)
+            : controlsShouldBeVisible
+        readonly property real effectiveLockReveal: controlsLocked
+            ? lockedControlsReveal
+            : Math.max(controlsReveal, lockedControlsReveal)
         readonly property bool chromeWindowActive: mainVideoVisible
             && !appViewModel.webDavAudioPlaybackActive
             && (controlsShouldBeVisible || controlsReveal > 0.005)
         readonly property bool chromeHoverActive: topBackHover.hovered || topTitleHover.hovered
             || topMetricsHover.hovered || bottomChromeHover.hovered || traditionalChromeHover.hovered
+            || lockButtonHover.hovered
         property int topChromeSlidePad: 12
         property int bottomChromeSlidePad: 14
         property int traditionalChromeHeight: 132
@@ -13448,10 +13459,40 @@ ApplicationWindow {
         }
 
         onChromeHoverActiveChanged: {
+            if (controlsLocked) {
+                return
+            }
             if (chromeHoverActive) {
                 controlsHideTimer.stop()
             } else if (controlsVisible && !controlsPinnedOpen) {
                 controlsHideTimer.restart()
+            }
+        }
+
+        onControlsRevealChanged: {
+            if (!controlsLocked && controlsReveal >= 0.99 && lockedControlsReveal > 0) {
+                lockedControlsReveal = 0.0
+            }
+        }
+
+        onLockShouldBeVisibleChanged: {
+            if (!controlsLocked) {
+                return
+            }
+            lockShowAnimation.stop()
+            lockHideAnimation.stop()
+            if (lockShouldBeVisible) {
+                if (appViewModel.pageTransitionsEnabled) {
+                    lockShowAnimation.restart()
+                } else {
+                    lockedControlsReveal = 1.0
+                }
+            } else {
+                if (appViewModel.pageTransitionsEnabled) {
+                    lockHideAnimation.restart()
+                } else {
+                    lockedControlsReveal = 0.0
+                }
             }
         }
 
@@ -13473,7 +13514,82 @@ ApplicationWindow {
             easing.type: Easing.InOutCubic
         }
 
+        NumberAnimation {
+            id: lockShowAnimation
+            target: playerPage
+            property: "lockedControlsReveal"
+            to: 1.0
+            duration: 200
+            easing.type: Easing.OutCubic
+        }
+
+        NumberAnimation {
+            id: lockHideAnimation
+            target: playerPage
+            property: "lockedControlsReveal"
+            to: 0.0
+            duration: 240
+            easing.type: Easing.InOutCubic
+        }
+
+        function revealLockButton() {
+            var wasShown = playerLockWindow.visible
+            lockButtonVisible = true
+            if (!wasShown) {
+                Qt.callLater(raiseChromeWindows)
+            }
+            if (lockButtonHover.hovered) {
+                lockHideTimer.stop()
+            } else {
+                lockHideTimer.restart()
+            }
+        }
+
+        function setControlsLocked(locked) {
+            var next = !!locked
+            if (controlsLocked === next) {
+                return
+            }
+            if (next) {
+                closeTrackMenu(false)
+                closeIptvChannelList(false)
+                closeVideoInfo(false)
+                exitConfirmVisible = false
+                controlsHideTimer.stop()
+                controlsVisible = false
+                lockShowAnimation.stop()
+                lockHideAnimation.stop()
+                lockedControlsReveal = Math.max(0.0, controlsReveal)
+                controlsLocked = true
+                lockButtonVisible = true
+                if (lockedControlsReveal < 0.999) {
+                    if (appViewModel.pageTransitionsEnabled) {
+                        lockShowAnimation.restart()
+                    } else {
+                        lockedControlsReveal = 1.0
+                    }
+                }
+                if (lockButtonHover.hovered) {
+                    lockHideTimer.stop()
+                } else {
+                    lockHideTimer.restart()
+                }
+            } else {
+                lockHideTimer.stop()
+                lockShowAnimation.stop()
+                lockHideAnimation.stop()
+                lockButtonVisible = false
+                lockedControlsReveal = appViewModel.pageTransitionsEnabled ? 1.0 : 0.0
+                controlsLocked = false
+                revealControls()
+            }
+        }
+
         function revealControls() {
+            if (controlsLocked) {
+                revealLockButton()
+                return
+            }
             var wasWindowShown = chromeWindowActive
             controlsVisible = true
             // Pointer movement only extends visibility. Raising every native
@@ -13491,7 +13607,11 @@ ApplicationWindow {
         function toggleFullscreen() {
             if (immersive) {
                 root.exitPlayerFullscreen()
-                controlsVisible = true
+                if (controlsLocked) {
+                    revealLockButton()
+                } else {
+                    controlsVisible = true
+                }
             } else {
                 root.enterPlayerFullscreen()
                 revealControls()
@@ -13499,6 +13619,7 @@ ApplicationWindow {
         }
 
         function openMiniPlayer() {
+            setControlsLocked(false)
             closeTrackMenu(false)
             closeIptvChannelList(false)
             closeVideoInfo(false)
@@ -13506,6 +13627,14 @@ ApplicationWindow {
         }
 
         function requestExitPlayback() {
+            if (controlsLocked) {
+                lockHideTimer.stop()
+                lockShowAnimation.stop()
+                lockHideAnimation.stop()
+                lockButtonVisible = false
+                lockedControlsReveal = 0.0
+                controlsLocked = false
+            }
             closeTrackMenu(false)
             closeIptvChannelList(false)
             closeVideoInfo(false)
@@ -13528,6 +13657,10 @@ ApplicationWindow {
             appViewModel.reportPlaybackStopped(positionSeconds)
             mpvVideo.stop()
             root.exitPlayerFullscreen()
+            lockHideTimer.stop()
+            controlsLocked = false
+            lockButtonVisible = false
+            lockedControlsReveal = 0.0
             exitConfirmVisible = false
             videoInfoVisible = false
             trackMenuVisible = false
@@ -13672,6 +13805,10 @@ ApplicationWindow {
             if (playerBottomChromeWindow.visible) {
                 playerBottomChromeWindow.syncChromeGeometry()
                 playerBottomChromeWindow.raise()
+            }
+            if (playerLockWindow.visible) {
+                playerLockWindow.syncLockGeometry()
+                playerLockWindow.raise()
             }
             if (playerInfoWindow.visible && playerInfoWindow.closing) {
                 playerInfoWindow.syncInfoGeometry()
@@ -14133,6 +14270,10 @@ ApplicationWindow {
                     }
                 } else {
                     if (pip.presented) pip.restore()
+                    lockHideTimer.stop()
+                    playerPage.controlsLocked = false
+                    playerPage.lockButtonVisible = false
+                    playerPage.lockedControlsReveal = 0.0
                     playerPage.playbackLoadingVisible = false
                     playerPage.seekLoadingActive = false
                     playerPage.progressSeekActive = false
@@ -14937,7 +15078,8 @@ ApplicationWindow {
             visible: !appViewModel.webDavAudioPlaybackActive
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
-            cursorShape: playerPage.controlsShouldBeVisible ? Qt.ArrowCursor : Qt.BlankCursor
+            cursorShape: (playerPage.controlsLocked ? playerPage.lockShouldBeVisible : playerPage.controlsShouldBeVisible)
+                ? Qt.ArrowCursor : Qt.BlankCursor
             property real lastPointerX: -1
             property real lastPointerY: -1
             onPositionChanged: function(mouse) {
@@ -14945,7 +15087,11 @@ ApplicationWindow {
                     || Math.abs(mouse.x - lastPointerX) + Math.abs(mouse.y - lastPointerY) >= 2
                 lastPointerX = mouse.x
                 lastPointerY = mouse.y
-                if (playerPage.controlsVisible || movedEnough) {
+                if (playerPage.controlsLocked) {
+                    if (playerPage.lockButtonVisible || movedEnough) {
+                        playerPage.revealLockButton()
+                    }
+                } else if (playerPage.controlsVisible || movedEnough) {
                     playerPage.revealControls()
                 }
             }
@@ -14954,12 +15100,20 @@ ApplicationWindow {
                 lastPointerY = -1
             }
             onClicked: {
+                if (playerPage.controlsLocked) {
+                    playerPage.revealLockButton()
+                    return
+                }
                 playerPage.closeTrackMenu(false)
                 playerPage.closeIptvChannelList(false)
                 playerPage.closeVideoInfo(false)
                 playerPage.revealControls()
             }
             onDoubleClicked: {
+                if (playerPage.controlsLocked) {
+                    playerPage.revealLockButton()
+                    return
+                }
                 playerPage.toggleFullscreen()
             }
         }
@@ -14974,6 +15128,7 @@ ApplicationWindow {
                 && appViewModel.serviceType === "Emby"
                 && appViewModel.currentView === "player"
                 && !playerPage.immersive
+                && !playerPage.controlsLocked
 
             DragHandler {
                 id: embyPlayerWindowDrag
@@ -14996,6 +15151,13 @@ ApplicationWindow {
             interval: 2800
             repeat: false
             onTriggered: if (!playerPage.controlsPinnedOpen) playerPage.controlsVisible = false
+        }
+
+        Timer {
+            id: lockHideTimer
+            interval: 2200
+            repeat: false
+            onTriggered: if (playerPage.controlsLocked && !lockButtonHover.hovered) playerPage.lockButtonVisible = false
         }
 
         Timer {
@@ -18753,7 +18915,159 @@ ApplicationWindow {
                             Behavior on color { ColorAnimation { duration: 110 } }
                         }
 
-                        onClicked: playerPage.openVideoInfo(topMetricsChip, true)
+                        onClicked: {
+                            if (playerPage.controlsLocked) {
+                                playerPage.revealLockButton()
+                                return
+                            }
+                            playerPage.openVideoInfo(topMetricsChip, true)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Left-center floating screen-lock button (when locked, pointer activity wakes only this button)
+        PlayerOverlayWindow {
+            id: playerLockWindow
+            objectName: "playerLockWindow"
+            color: "transparent"
+            flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
+            transientParent: root
+            readonly property int slidePad: 10
+            readonly property int buttonSize: 40
+            visible: playerPage.mainVideoVisible
+                && !appViewModel.webDavAudioPlaybackActive
+                && !playerPage.exitConfirmVisible
+                && (playerPage.lockShouldBeVisible || playerPage.effectiveLockReveal > 0.005)
+
+            function syncLockGeometry() {
+                if (playerPage.width <= 0 || playerPage.height <= 0) {
+                    return
+                }
+                var edgeInset = 20
+                var origin = playerPage.mapToGlobal(0, 0)
+                x = Math.round(origin.x + edgeInset - slidePad)
+                y = Math.round(origin.y + Math.max(76, (playerPage.height - buttonSize) / 2))
+                width = buttonSize + slidePad
+                height = buttonSize
+            }
+
+            onVisibleChanged: {
+                if (visible) {
+                    syncLockGeometry()
+                    raise()
+                    if (playerInfoWindow.visible || playerTrackMenuWindow.visible || playerIptvChannelWindow.visible) {
+                        Qt.callLater(playerPage.raiseChromeWindows)
+                    }
+                }
+            }
+
+            Component.onCompleted: syncLockGeometry()
+
+            Connections {
+                target: root
+                function onXChanged() { playerLockWindow.syncLockGeometry() }
+                function onYChanged() { playerLockWindow.syncLockGeometry() }
+                function onWidthChanged() { playerLockWindow.syncLockGeometry() }
+                function onHeightChanged() { playerLockWindow.syncLockGeometry() }
+                function onVisibilityChanged() { playerLockWindow.syncLockGeometry() }
+                function onPlayerImmersiveChanged() { playerLockWindow.syncLockGeometry() }
+            }
+
+            Connections {
+                target: playerPage
+                function onWidthChanged() { playerLockWindow.syncLockGeometry() }
+                function onHeightChanged() { playerLockWindow.syncLockGeometry() }
+            }
+
+            Item {
+                id: playerLockRoot
+                anchors.fill: parent
+                focus: true
+
+                Keys.onPressed: function(event) {
+                    playerPage.handlePlayerKey(event)
+                }
+
+                PlayerGlassPanel {
+                    id: lockGlassCapsule
+                    x: playerLockWindow.slidePad - (1.0 - playerPage.effectiveLockReveal) * 10
+                    y: 0
+                    width: playerLockWindow.buttonSize
+                    height: playerLockWindow.buttonSize
+                    cornerRadius: playerLockWindow.buttonSize / 2
+                    surfaceOpacity: playerPage.controlsLocked ? 0.84 : 0.78
+                    rimColor: playerPage.controlsLocked ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.16)
+                    opacity: Math.min(1.0, playerPage.effectiveLockReveal * 1.15)
+                    enabled: playerPage.lockShouldBeVisible
+
+                    Behavior on surfaceOpacity { NumberAnimation { duration: 140 } }
+                    Behavior on rimColor { ColorAnimation { duration: 140 } }
+
+                    transform: Scale {
+                        origin.x: lockGlassCapsule.width / 2
+                        origin.y: lockGlassCapsule.height / 2
+                        xScale: 0.90 + 0.10 * playerPage.effectiveLockReveal
+                        yScale: 0.90 + 0.10 * playerPage.effectiveLockReveal
+                    }
+
+                    HoverHandler {
+                        id: lockButtonHover
+                        onPointChanged: {
+                            if (playerPage.controlsLocked) {
+                                playerPage.revealLockButton()
+                            } else {
+                                playerPage.revealControls()
+                            }
+                        }
+                        onHoveredChanged: {
+                            if (!playerPage.controlsLocked) {
+                                return
+                            }
+                            if (hovered) {
+                                lockHideTimer.stop()
+                            } else if (playerPage.lockButtonVisible) {
+                                lockHideTimer.restart()
+                            }
+                        }
+                    }
+
+                    Button {
+                        id: playerLockButton
+                        objectName: "playerLockButton"
+                        anchors.fill: parent
+                        padding: 0
+                        hoverEnabled: true
+                        scale: down ? 0.92 : 1.0
+                        Accessible.name: playerPage.controlsLocked
+                            ? t("player.unlockControls") : t("player.lockControls")
+
+                        Behavior on scale {
+                            enabled: appViewModel.pageTransitionsEnabled
+                            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                        }
+
+                        contentItem: Item {
+                            PlayerVectorIcon {
+                                anchors.centerIn: parent
+                                width: 18
+                                height: 18
+                                kind: playerPage.controlsLocked ? "lock" : "unlock"
+                                iconColor: playerPage.controlsLocked ? "#ffffff" : "#f5f5f7"
+                            }
+                        }
+
+                        background: Rectangle {
+                            radius: playerLockWindow.buttonSize / 2
+                            color: playerLockButton.down ? "#3dffffff"
+                                : playerPage.controlsLocked
+                                    ? (playerLockButton.hovered ? "#2effffff" : "#1cffffff")
+                                    : (playerLockButton.hovered ? "#22ffffff" : "transparent")
+                            Behavior on color { ColorAnimation { duration: 110 } }
+                        }
+
+                        onClicked: playerPage.setControlsLocked(!playerPage.controlsLocked)
                     }
                 }
             }
