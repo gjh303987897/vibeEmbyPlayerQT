@@ -656,7 +656,7 @@ if(BUILD_TESTING)
             tests/MacMediaControlsProbe.mm
             src/app/WindowAppearanceControllerMac.h
             src/app/WindowAppearanceControllerMac.mm)
-        target_link_libraries(app_viewmodel_state_test PRIVATE "-framework AppKit" "-framework MediaPlayer")
+        target_link_libraries(app_viewmodel_state_test PRIVATE "-framework AppKit" "-framework CoreGraphics" "-framework MediaPlayer")
     endif()
     add_test(NAME app_viewmodel_state COMMAND app_viewmodel_state_test -o "${CMAKE_CURRENT_BINARY_DIR}/app-viewmodel-state-results.txt,txt")
     # The full suite includes delayed PlaybackInfo cases and software-rendered UI tests.

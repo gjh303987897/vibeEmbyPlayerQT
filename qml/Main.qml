@@ -7474,7 +7474,7 @@ ApplicationWindow {
             playlistFilter.clear()
             playlistName.text = playlist.name || ""
             playlistComment.text = playlist.comment || ""
-            playlistPublic.checked = !!playlist.public
+            playlistPublic.checked = !!playlist["public"]
             open()
         }
         onOpened: {
@@ -8014,7 +8014,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     text: [music.hero.artist, music.hero.year, music.hero.genre, music.hero.owner,
                                         music.section === "playlist" && !music.editable ? t("music.readOnly") : "",
-                                        music.hero.public ? t("music.public") : "", music.hero.comment,
+                                        music.hero["public"] ? t("music.public") : "", music.hero.comment,
                                         music.hero.count ? t(music.section === "artist" ? "music.albumCount" : "music.trackCount").arg(music.hero.count) : ""].filter(Boolean).join("  ·  ")
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight

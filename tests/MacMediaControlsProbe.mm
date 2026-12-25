@@ -38,8 +38,8 @@ bool macOverlayAttachedAbove(QWindow* parent, QWindow* child)
         int childIndex = -1;
         const CFIndex count = CFArrayGetCount(list);
         for (CFIndex i = 0; i < count; ++i) {
-            auto* info = static_cast<NSDictionary*>(CFArrayGetValueAtIndex(list, i));
-            const auto number = [info[(__bridge NSString*)kCGWindowNumber] integerValue];
+            auto* info = (NSDictionary*)CFArrayGetValueAtIndex(list, i);
+            const auto number = [info[(NSString*)kCGWindowNumber] integerValue];
             if (number == parentWindow.windowNumber) parentIndex = static_cast<int>(i);
             else if (number == childWindow.windowNumber) childIndex = static_cast<int>(i);
         }

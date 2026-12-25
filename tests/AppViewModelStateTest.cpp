@@ -2617,7 +2617,7 @@ private slots:
         engine.loadFromModule(QStringLiteral("VibePlayerTest"), QStringLiteral("Main"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
-        QVERIFY(window);
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
         vm.beginAddServiceCard();
         vm.setServiceType("Navidrome");
         vm.setServerName("Studio");
@@ -2738,6 +2738,7 @@ private slots:
             return row && std::abs(row->mapToItem(lines, QPointF{}).y() - lines->property("focusY").toReal()) < 2;
         };
         QTRY_VERIFY(aligned());
+        QTRY_VERIFY(!lines->property("moving").toBool());
         const auto scrollY = [lines] { return lines->property("contentY").toReal(); };
         // Give each event a distinct timestamp, as a real mouse would.
         quint64 timestamp = 1000;
@@ -2763,6 +2764,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(follow, "clicked"));
         QTRY_COMPARE(lines->property("currentIndex").toInt(), 1);
         QTRY_VERIFY(aligned());
+        QTRY_VERIFY(!lines->property("moving").toBool());
         vm.setPageTransitionsEnabled(true);
         wheel(-240);
         QVERIFY(scrollY() > initialY);

@@ -64,9 +64,10 @@ Window {
         }
         presented = false
         fadeDelay.stop()
+        if (Qt.platform.os !== "osx") playerWindow.showNormal()
         if (previousVisibility === Window.FullScreen) playerWindow.showFullScreen()
         else if (previousVisibility === Window.Maximized) playerWindow.showMaximized()
-        else playerWindow.showNormal()
+        else if (Qt.platform.os === "osx") playerWindow.showNormal()
         hide()
         playerWindow.raise()
         playerWindow.requestActivate()
