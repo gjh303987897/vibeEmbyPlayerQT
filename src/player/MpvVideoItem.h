@@ -39,6 +39,13 @@ class MpvVideoItem : public QQuickItem {
     Q_PROPERTY(double duration READ duration NOTIFY playbackStateChanged)
     Q_PROPERTY(int volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(double speed READ speed WRITE setSpeed NOTIFY speedChanged)
+    Q_PROPERTY(bool hardwareDecoding READ hardwareDecoding WRITE setHardwareDecoding NOTIFY playbackOptionsChanged)
+    Q_PROPERTY(bool smoothInterpolation READ smoothInterpolation WRITE setSmoothInterpolation NOTIFY playbackOptionsChanged)
+    Q_PROPERTY(QString videoAspectMode READ videoAspectMode WRITE setVideoAspectMode NOTIFY playbackOptionsChanged)
+    Q_PROPERTY(bool loopFile READ loopFile WRITE setLoopFile NOTIFY playbackOptionsChanged)
+    Q_PROPERTY(double subtitleScale READ subtitleScale WRITE setSubtitleScale NOTIFY playbackOptionsChanged)
+    Q_PROPERTY(double subtitleDelay READ subtitleDelay WRITE setSubtitleDelay NOTIFY playbackOptionsChanged)
+    Q_PROPERTY(double audioDelay READ audioDelay WRITE setAudioDelay NOTIFY playbackOptionsChanged)
     Q_PROPERTY(QString videoResolution READ videoResolution NOTIFY videoInfoChanged)
     Q_PROPERTY(QString videoCodec READ videoCodec NOTIFY videoInfoChanged)
     Q_PROPERTY(QString videoFrameRate READ videoFrameRate NOTIFY videoInfoChanged)
@@ -95,6 +102,20 @@ public:
     double duration() const;
     int volume() const;
     double speed() const;
+    bool hardwareDecoding() const;
+    void setHardwareDecoding(bool enabled);
+    bool smoothInterpolation() const;
+    void setSmoothInterpolation(bool enabled);
+    QString videoAspectMode() const;
+    void setVideoAspectMode(const QString& mode);
+    bool loopFile() const;
+    void setLoopFile(bool enabled);
+    double subtitleScale() const;
+    void setSubtitleScale(double scale);
+    double subtitleDelay() const;
+    void setSubtitleDelay(double seconds);
+    double audioDelay() const;
+    void setAudioDelay(double seconds);
     QString videoResolution() const;
     QString videoCodec() const;
     QString videoFrameRate() const;
@@ -144,6 +165,7 @@ signals:
     void playbackStateChanged();
     void volumeChanged();
     void speedChanged();
+    void playbackOptionsChanged();
     void videoInfoChanged();
     void audioMetadataChanged();
     void audioCoverChanged();

@@ -365,6 +365,40 @@ Canvas {
             return
         }
 
+        if (kind === "settings") {
+            var cx = w * 0.50
+            var cy = h * 0.50
+            var rOuter = w * 0.42
+            var rBody = w * 0.30
+            var rInner = w * 0.14
+            var teeth = 8
+            ctx.beginPath()
+            for (var ti = 0; ti < teeth; ++ti) {
+                var a0 = (ti / teeth) * Math.PI * 2 - Math.PI / 2
+                var step = (Math.PI * 2) / teeth
+                var a1 = a0 + step * 0.16
+                var a2 = a0 + step * 0.34
+                var a3 = a0 + step * 0.66
+                var a4 = a0 + step * 0.84
+                if (ti === 0) {
+                    ctx.moveTo(cx + Math.cos(a0) * rBody, cy + Math.sin(a0) * rBody)
+                } else {
+                    ctx.lineTo(cx + Math.cos(a0) * rBody, cy + Math.sin(a0) * rBody)
+                }
+                ctx.lineTo(cx + Math.cos(a1) * rOuter, cy + Math.sin(a1) * rOuter)
+                ctx.lineTo(cx + Math.cos(a2) * rOuter, cy + Math.sin(a2) * rOuter)
+                ctx.lineTo(cx + Math.cos(a3) * rBody, cy + Math.sin(a3) * rBody)
+                ctx.lineTo(cx + Math.cos(a4) * rBody, cy + Math.sin(a4) * rBody)
+            }
+            ctx.closePath()
+            ctx.stroke()
+            ctx.beginPath()
+            ctx.arc(cx, cy, rInner, 0, Math.PI * 2)
+            ctx.stroke()
+            ctx.restore()
+            return
+        }
+
         if (kind === "pin" || kind === "pinned") {
             ctx.beginPath()
             ctx.moveTo(w * 0.28, h * 0.16)

@@ -1165,6 +1165,68 @@ private slots:
         QCOMPARE(reopened.videoOutputMemory(), QStringLiteral("v1;abc123;vulkan"));
     }
 
+    void playerSettingsAndHudMetricsPersist()
+    {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const auto path = temporary.filePath(QStringLiteral("player-settings.db"));
+
+        AppViewModel vm(nullptr, path);
+        // Defaults: FPS + Network Speed, HW decoding enabled, smooth interpolation on, scale 1.0, remaining time on.
+        QCOMPARE(vm.playerHudMetrics(), (QStringList { QStringLiteral("fps"), QStringLiteral("network") }));
+        QVERIFY(vm.playerHudMetricEnabled(QStringLiteral("fps")));
+        QVERIFY(vm.playerHudMetricEnabled(QStringLiteral("network")));
+        QVERIFY(!vm.playerHudMetricEnabled(QStringLiteral("cpu")));
+        QVERIFY(vm.playerHardwareDecoding());
+        QVERIFY(vm.playerSmoothInterpolation());
+        QCOMPARE(vm.playerSubtitleScale(), 1.0);
+        QVERIFY(vm.playerShowRemainingTime());
+
+        // Toggle metrics in arbitrary order; stored list follows canonical order and persists.
+        QSignalSpy hudSpy(&vm, &AppViewModel::playerHudMetricsChanged);
+        vm.togglePlayerHudMetric(QStringLiteral("clock"));
+        vm.togglePlayerHudMetric(QStringLiteral("cpu"));
+        vm.togglePlayerHudMetric(QStringLiteral("cache"));
+        vm.togglePlayerHudMetric(QStringLiteral("network")); // disable network
+        QCOMPARE(hudSpy.count(), 4);
+        const QStringList expectedOrder {
+            QStringLiteral("fps"),
+            QStringLiteral("cpu"),
+            QStringLiteral("cache"),
+            QStringLiteral("clock"),
+        };
+        QCOMPARE(vm.playerHudMetrics(), expectedOrder);
+
+        // Update general player preferences with clamping checks.
+        QSignalSpy settingsSpy(&vm, &AppViewModel::playerSettingsChanged);
+        vm.setPlayerHardwareDecoding(false);
+        vm.setPlayerSmoothInterpolation(false);
+        vm.setPlayerSubtitleScale(1.45);
+        vm.setPlayerShowRemainingTime(false);
+        QCOMPARE(settingsSpy.count(), 4);
+
+        {
+            AppViewModel reopened(nullptr, path);
+            QCOMPARE(reopened.playerHudMetrics(), expectedOrder);
+            QVERIFY(!reopened.playerHardwareDecoding());
+            QVERIFY(!reopened.playerSmoothInterpolation());
+            QCOMPARE(reopened.playerSubtitleScale(), 1.45);
+            QVERIFY(!reopened.playerShowRemainingTime());
+
+            // Clearing all HUD metrics must persist an empty list (not revert to default).
+            reopened.setPlayerHudMetrics({});
+            QVERIFY(reopened.playerHudMetrics().isEmpty());
+        }
+
+        {
+            AppViewModel emptyReopened(nullptr, path);
+            QVERIFY(emptyReopened.playerHudMetrics().isEmpty());
+            emptyReopened.resetPlayerHudMetrics();
+            QCOMPARE(emptyReopened.playerHudMetrics(),
+                     (QStringList { QStringLiteral("fps"), QStringLiteral("network") }));
+        }
+    }
+
     void httpsMediaServerPlaybackRoute()
     {
         QFETCH(QString, type);

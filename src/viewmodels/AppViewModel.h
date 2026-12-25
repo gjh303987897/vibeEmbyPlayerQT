@@ -27,6 +27,7 @@
 #include "services/management/ServiceCardLoader.h"
 #include "services/iptv/IptvProbe.h"
 #include "utils/ErrorPresentation.h"
+#include "utils/SystemPerformanceMonitor.h"
 #include "viewmodels/IptvChannelListModel.h"
 #include "viewmodels/EncryptedHlsRestoreViewModel.h"
 #include "viewmodels/LocalMediaItemListModel.h"
@@ -222,6 +223,13 @@ class AppViewModel final : public QObject {
     Q_PROPERTY(int playerVolume READ playerVolume WRITE setPlayerVolume NOTIFY playerVolumeChanged)
     Q_PROPERTY(bool preferVulkanVideoOutput READ preferVulkanVideoOutput WRITE setPreferVulkanVideoOutput NOTIFY preferVulkanVideoOutputChanged)
     Q_PROPERTY(QString videoOutputMemory READ videoOutputMemory WRITE setVideoOutputMemory NOTIFY videoOutputMemoryChanged)
+    Q_PROPERTY(QStringList playerHudMetrics READ playerHudMetrics WRITE setPlayerHudMetrics NOTIFY playerHudMetricsChanged)
+    Q_PROPERTY(bool playerHardwareDecoding READ playerHardwareDecoding WRITE setPlayerHardwareDecoding NOTIFY playerSettingsChanged)
+    Q_PROPERTY(bool playerSmoothInterpolation READ playerSmoothInterpolation WRITE setPlayerSmoothInterpolation NOTIFY playerSettingsChanged)
+    Q_PROPERTY(double playerSubtitleScale READ playerSubtitleScale WRITE setPlayerSubtitleScale NOTIFY playerSettingsChanged)
+    Q_PROPERTY(bool playerShowRemainingTime READ playerShowRemainingTime WRITE setPlayerShowRemainingTime NOTIFY playerSettingsChanged)
+    Q_PROPERTY(double systemCpuUsagePercent READ systemCpuUsagePercent NOTIFY systemPerformanceMetricsChanged)
+    Q_PROPERTY(double systemGpuUsagePercent READ systemGpuUsagePercent NOTIFY systemPerformanceMetricsChanged)
     Q_PROPERTY(int serviceCardSizePercent READ serviceCardSizePercent WRITE setServiceCardSizePercent NOTIFY serviceCardSizePercentChanged)
     Q_PROPERTY(bool pageTransitionsEnabled READ pageTransitionsEnabled WRITE setPageTransitionsEnabled NOTIFY pageTransitionsEnabledChanged)
     Q_PROPERTY(int translationRevision READ translationRevision NOTIFY translationsChanged)
@@ -542,6 +550,22 @@ public:
     void setPreferVulkanVideoOutput(bool enabled);
     QString videoOutputMemory() const;
     void setVideoOutputMemory(const QString& memory);
+    QStringList playerHudMetrics() const;
+    void setPlayerHudMetrics(const QStringList& metrics);
+    Q_INVOKABLE bool playerHudMetricEnabled(const QString& key) const;
+    Q_INVOKABLE void togglePlayerHudMetric(const QString& key);
+    Q_INVOKABLE void resetPlayerHudMetrics();
+    bool playerHardwareDecoding() const;
+    void setPlayerHardwareDecoding(bool enabled);
+    bool playerSmoothInterpolation() const;
+    void setPlayerSmoothInterpolation(bool enabled);
+    double playerSubtitleScale() const;
+    void setPlayerSubtitleScale(double scale);
+    bool playerShowRemainingTime() const;
+    void setPlayerShowRemainingTime(bool enabled);
+    double systemCpuUsagePercent() const;
+    double systemGpuUsagePercent() const;
+    Q_INVOKABLE void setPlayerSystemMetricsActive(bool active);
     int serviceCardSizePercent() const;
     void setServiceCardSizePercent(int value);
     bool pageTransitionsEnabled() const;
@@ -906,6 +930,9 @@ signals:
     void playerVolumeChanged();
     void preferVulkanVideoOutputChanged();
     void videoOutputMemoryChanged();
+    void playerHudMetricsChanged();
+    void playerSettingsChanged();
+    void systemPerformanceMetricsChanged();
     void serviceCardSizePercentChanged();
     void pageTransitionsEnabledChanged();
     void translationsChanged();
@@ -1458,4 +1485,7 @@ private:
     QDateTime m_latestUpdatePublishedAt;
     QString m_updateStatus;
     QList<UpdateAsset> m_updateAssets;
+    SystemPerformanceMonitor m_systemPerformanceMonitor;
+    bool m_playerSystemMetricsActive { false };
+    void syncSystemPerformanceMonitor();
 };

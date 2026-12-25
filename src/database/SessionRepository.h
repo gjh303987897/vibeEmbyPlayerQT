@@ -146,6 +146,16 @@ public:
     void setPreferVulkanVideoOutput(bool enabled);
     QString videoOutputMemory() const;
     void setVideoOutputMemory(const QString& memory);
+    QStringList playerHudMetrics() const;
+    void setPlayerHudMetrics(const QStringList& metrics);
+    bool playerHardwareDecoding() const;
+    void setPlayerHardwareDecoding(bool enabled);
+    bool playerSmoothInterpolation() const;
+    void setPlayerSmoothInterpolation(bool enabled);
+    double playerSubtitleScale() const;
+    void setPlayerSubtitleScale(double scale);
+    bool playerShowRemainingTime() const;
+    void setPlayerShowRemainingTime(bool enabled);
     int serviceCardSizePercent() const;
     void setServiceCardSizePercent(int percent);
     bool pageTransitionsEnabled() const;

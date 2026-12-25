@@ -19,6 +19,7 @@
 
 #include <array>
 #include <algorithm>
+#include <cmath>
 #include <optional>
 #include <utility>
 
@@ -1978,6 +1979,68 @@ QString SessionRepository::videoOutputMemory() const
 void SessionRepository::setVideoOutputMemory(const QString& memory)
 {
     m_settings.setValue(QStringLiteral("playback/automaticVideoOutput"), memory);
+}
+
+QStringList SessionRepository::playerHudMetrics() const
+{
+    constexpr auto key = "playback/hudMetrics";
+    if (!m_settings.contains(QLatin1StringView(key))) {
+        return { QStringLiteral("fps"), QStringLiteral("network") };
+    }
+    const auto raw = m_settings.value(QLatin1StringView(key)).toString().trimmed();
+    if (raw.isEmpty() || raw == QStringLiteral("none")) {
+        return {};
+    }
+    return raw.split(QLatin1Char(','), Qt::SkipEmptyParts);
+}
+
+void SessionRepository::setPlayerHudMetrics(const QStringList& metrics)
+{
+    const auto encoded = metrics.isEmpty() ? QStringLiteral("none") : metrics.join(QLatin1Char(','));
+    m_settings.setValue(QStringLiteral("playback/hudMetrics"), encoded);
+}
+
+bool SessionRepository::playerHardwareDecoding() const
+{
+    return m_settings.value(QStringLiteral("playback/hardwareDecoding"), true).toBool();
+}
+
+void SessionRepository::setPlayerHardwareDecoding(bool enabled)
+{
+    m_settings.setValue(QStringLiteral("playback/hardwareDecoding"), enabled);
+}
+
+bool SessionRepository::playerSmoothInterpolation() const
+{
+    return m_settings.value(QStringLiteral("playback/smoothInterpolation"), true).toBool();
+}
+
+void SessionRepository::setPlayerSmoothInterpolation(bool enabled)
+{
+    m_settings.setValue(QStringLiteral("playback/smoothInterpolation"), enabled);
+}
+
+double SessionRepository::playerSubtitleScale() const
+{
+    bool ok = false;
+    const auto scale = m_settings.value(QStringLiteral("playback/subtitleScale"), 1.0).toDouble(&ok);
+    return ok && std::isfinite(scale) ? std::clamp(scale, 0.6, 2.0) : 1.0;
+}
+
+void SessionRepository::setPlayerSubtitleScale(double scale)
+{
+    const auto normalized = std::isfinite(scale) ? std::clamp(scale, 0.6, 2.0) : 1.0;
+    m_settings.setValue(QStringLiteral("playback/subtitleScale"), normalized);
+}
+
+bool SessionRepository::playerShowRemainingTime() const
+{
+    return m_settings.value(QStringLiteral("playback/showRemainingTime"), true).toBool();
+}
+
+void SessionRepository::setPlayerShowRemainingTime(bool enabled)
+{
+    m_settings.setValue(QStringLiteral("playback/showRemainingTime"), enabled);
 }
 
 int SessionRepository::serviceCardSizePercent() const

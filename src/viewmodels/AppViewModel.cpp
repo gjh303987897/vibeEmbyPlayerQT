@@ -1348,6 +1348,35 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("player.cacheDuration"), QStringLiteral("Cached") },
         { QStringLiteral("player.cacheShort"), QStringLiteral("Cache") },
         { QStringLiteral("player.infoHint"), QStringLiteral("Detected from mpv playback and cache state") },
+        { QStringLiteral("player.settings"), QStringLiteral("Settings") },
+        { QStringLiteral("player.settingsTitle"), QStringLiteral("Player Settings") },
+        { QStringLiteral("player.settingsHint"), QStringLiteral("Playback, subtitles, and HUD telemetry") },
+        { QStringLiteral("player.hudMetricsSection"), QStringLiteral("Top-right HUD Display") },
+        { QStringLiteral("player.hudMetricsHint"), QStringLiteral("Choose live indicators shown at top-right") },
+        { QStringLiteral("player.hudMetricFps"), QStringLiteral("FPS") },
+        { QStringLiteral("player.hudMetricNetwork"), QStringLiteral("Network") },
+        { QStringLiteral("player.hudMetricCpu"), QStringLiteral("CPU") },
+        { QStringLiteral("player.hudMetricGpu"), QStringLiteral("GPU") },
+        { QStringLiteral("player.hudMetricCache"), QStringLiteral("Cached") },
+        { QStringLiteral("player.hudMetricBitrate"), QStringLiteral("Bitrate") },
+        { QStringLiteral("player.hudMetricClock"), QStringLiteral("Clock") },
+        { QStringLiteral("player.hudMetricsReset"), QStringLiteral("Reset") },
+        { QStringLiteral("player.playbackSection"), QStringLiteral("Video & Playback") },
+        { QStringLiteral("player.aspectMode"), QStringLiteral("Aspect / Fill") },
+        { QStringLiteral("player.aspectFit"), QStringLiteral("Fit") },
+        { QStringLiteral("player.aspectFill"), QStringLiteral("Fill") },
+        { QStringLiteral("player.hardwareDecoding"), QStringLiteral("Hardware decoding") },
+        { QStringLiteral("player.smoothInterpolation"), QStringLiteral("Smooth interpolation") },
+        { QStringLiteral("player.loopFile"), QStringLiteral("Loop video") },
+        { QStringLiteral("player.syncSection"), QStringLiteral("Subtitles & Audio Sync") },
+        { QStringLiteral("player.subtitleScale"), QStringLiteral("Subtitle size") },
+        { QStringLiteral("player.subtitleDelay"), QStringLiteral("Subtitle delay") },
+        { QStringLiteral("player.audioDelay"), QStringLiteral("Audio delay") },
+        { QStringLiteral("player.interfaceSection"), QStringLiteral("Controls & Renderer") },
+        { QStringLiteral("player.showRemainingTime"), QStringLiteral("Show remaining time") },
+        { QStringLiteral("player.nextPlaybackHint"), QStringLiteral("Applies on next playback") },
+        { QStringLiteral("player.cpuUsage"), QStringLiteral("CPU usage") },
+        { QStringLiteral("player.gpuUsage"), QStringLiteral("GPU usage") },
         { QStringLiteral("settings.title"), QStringLiteral("Settings") },
         { QStringLiteral("settings.subtitle"), QStringLiteral("Appearance, language, and desktop behavior") },
         { QStringLiteral("settings.category.general"), QStringLiteral("General") },
@@ -2165,6 +2194,35 @@ const QHash<QString, QString>& chineseTexts()
         { QStringLiteral("player.cacheDuration"), QStringLiteral("已缓存") },
         { QStringLiteral("player.cacheShort"), QStringLiteral("缓存") },
         { QStringLiteral("player.infoHint"), QStringLiteral("根据 mpv 播放与缓存状态自动检测") },
+        { QStringLiteral("player.settings"), QStringLiteral("设置") },
+        { QStringLiteral("player.settingsTitle"), QStringLiteral("播放器设置") },
+        { QStringLiteral("player.settingsHint"), QStringLiteral("常用播放选项与右上角实时显示") },
+        { QStringLiteral("player.hudMetricsSection"), QStringLiteral("右上角显示内容") },
+        { QStringLiteral("player.hudMetricsHint"), QStringLiteral("可多选，全部取消时自动隐藏") },
+        { QStringLiteral("player.hudMetricFps"), QStringLiteral("FPS") },
+        { QStringLiteral("player.hudMetricNetwork"), QStringLiteral("网速") },
+        { QStringLiteral("player.hudMetricCpu"), QStringLiteral("CPU 占用") },
+        { QStringLiteral("player.hudMetricGpu"), QStringLiteral("GPU 占用") },
+        { QStringLiteral("player.hudMetricCache"), QStringLiteral("已缓存时间") },
+        { QStringLiteral("player.hudMetricBitrate"), QStringLiteral("视频码率") },
+        { QStringLiteral("player.hudMetricClock"), QStringLiteral("当前时间") },
+        { QStringLiteral("player.hudMetricsReset"), QStringLiteral("恢复默认") },
+        { QStringLiteral("player.playbackSection"), QStringLiteral("画面与播放") },
+        { QStringLiteral("player.aspectMode"), QStringLiteral("画面比例") },
+        { QStringLiteral("player.aspectFit"), QStringLiteral("适应") },
+        { QStringLiteral("player.aspectFill"), QStringLiteral("铺满") },
+        { QStringLiteral("player.hardwareDecoding"), QStringLiteral("硬件解码") },
+        { QStringLiteral("player.smoothInterpolation"), QStringLiteral("平滑补帧") },
+        { QStringLiteral("player.loopFile"), QStringLiteral("单集循环") },
+        { QStringLiteral("player.syncSection"), QStringLiteral("字幕与音频同步") },
+        { QStringLiteral("player.subtitleScale"), QStringLiteral("字幕大小") },
+        { QStringLiteral("player.subtitleDelay"), QStringLiteral("字幕延迟") },
+        { QStringLiteral("player.audioDelay"), QStringLiteral("音频延迟") },
+        { QStringLiteral("player.interfaceSection"), QStringLiteral("控制栏与渲染") },
+        { QStringLiteral("player.showRemainingTime"), QStringLiteral("显示剩余时间") },
+        { QStringLiteral("player.nextPlaybackHint"), QStringLiteral("下次播放生效") },
+        { QStringLiteral("player.cpuUsage"), QStringLiteral("CPU 占用") },
+        { QStringLiteral("player.gpuUsage"), QStringLiteral("GPU 占用") },
     };
     return texts;
 }
@@ -2642,6 +2700,12 @@ AppViewModel::AppViewModel(QObject* parent, QString databasePath)
             QTimer::singleShot(150, this, &AppViewModel::startNextIptvProbe);
         });
     connect(this, &AppViewModel::playbackChanged, this, &AppViewModel::iptvPlaybackStreamsChanged);
+    connect(this, &AppViewModel::currentViewChanged, this, &AppViewModel::syncSystemPerformanceMonitor);
+    connect(this, &AppViewModel::playbackChanged, this, &AppViewModel::syncSystemPerformanceMonitor);
+    connect(&m_systemPerformanceMonitor,
+            &SystemPerformanceMonitor::metricsChanged,
+            this,
+            &AppViewModel::systemPerformanceMetricsChanged);
     connect(this, &AppViewModel::languageModeChanged, this, &AppViewModel::iptvPlaybackStreamsChanged);
     connect(this, &AppViewModel::iptvStreamPreferenceChanged, this, &AppViewModel::iptvPlaybackStreamsChanged);
     m_iptvStartupTimer.setSingleShot(true);
@@ -4489,6 +4553,160 @@ void AppViewModel::setVideoOutputMemory(const QString& memory)
     }
     m_repository.setVideoOutputMemory(memory);
     emit videoOutputMemoryChanged();
+}
+
+namespace {
+QStringList normalizedPlayerHudMetrics(const QStringList& metrics)
+{
+    static const QStringList canonicalOrder {
+        QStringLiteral("fps"),
+        QStringLiteral("network"),
+        QStringLiteral("cpu"),
+        QStringLiteral("gpu"),
+        QStringLiteral("cache"),
+        QStringLiteral("bitrate"),
+        QStringLiteral("clock"),
+    };
+    QSet<QString> requested;
+    for (const auto& entry : metrics) {
+        const auto trimmed = entry.trimmed().toLower();
+        if (!trimmed.isEmpty()) {
+            requested.insert(trimmed);
+        }
+    }
+    QStringList result;
+    for (const auto& key : canonicalOrder) {
+        if (requested.contains(key)) {
+            result.push_back(key);
+        }
+    }
+    return result;
+}
+} // namespace
+
+QStringList AppViewModel::playerHudMetrics() const
+{
+    return normalizedPlayerHudMetrics(m_repository.playerHudMetrics());
+}
+
+void AppViewModel::setPlayerHudMetrics(const QStringList& metrics)
+{
+    const auto normalized = normalizedPlayerHudMetrics(metrics);
+    if (playerHudMetrics() == normalized) {
+        return;
+    }
+    m_repository.setPlayerHudMetrics(normalized);
+    emit playerHudMetricsChanged();
+    syncSystemPerformanceMonitor();
+}
+
+bool AppViewModel::playerHudMetricEnabled(const QString& key) const
+{
+    return playerHudMetrics().contains(key.trimmed().toLower());
+}
+
+void AppViewModel::togglePlayerHudMetric(const QString& key)
+{
+    const auto normalizedKey = key.trimmed().toLower();
+    auto current = playerHudMetrics();
+    if (current.contains(normalizedKey)) {
+        current.removeAll(normalizedKey);
+    } else {
+        current.push_back(normalizedKey);
+    }
+    setPlayerHudMetrics(current);
+}
+
+void AppViewModel::resetPlayerHudMetrics()
+{
+    setPlayerHudMetrics({ QStringLiteral("fps"), QStringLiteral("network") });
+}
+
+bool AppViewModel::playerHardwareDecoding() const
+{
+    return m_repository.playerHardwareDecoding();
+}
+
+void AppViewModel::setPlayerHardwareDecoding(bool enabled)
+{
+    if (playerHardwareDecoding() == enabled) {
+        return;
+    }
+    m_repository.setPlayerHardwareDecoding(enabled);
+    emit playerSettingsChanged();
+}
+
+bool AppViewModel::playerSmoothInterpolation() const
+{
+    return m_repository.playerSmoothInterpolation();
+}
+
+void AppViewModel::setPlayerSmoothInterpolation(bool enabled)
+{
+    if (playerSmoothInterpolation() == enabled) {
+        return;
+    }
+    m_repository.setPlayerSmoothInterpolation(enabled);
+    emit playerSettingsChanged();
+}
+
+double AppViewModel::playerSubtitleScale() const
+{
+    return m_repository.playerSubtitleScale();
+}
+
+void AppViewModel::setPlayerSubtitleScale(double scale)
+{
+    const auto normalized = std::isfinite(scale) ? std::clamp(std::round(scale * 20.0) / 20.0, 0.6, 2.0) : 1.0;
+    if (std::abs(playerSubtitleScale() - normalized) < 0.005) {
+        return;
+    }
+    m_repository.setPlayerSubtitleScale(normalized);
+    emit playerSettingsChanged();
+}
+
+bool AppViewModel::playerShowRemainingTime() const
+{
+    return m_repository.playerShowRemainingTime();
+}
+
+void AppViewModel::setPlayerShowRemainingTime(bool enabled)
+{
+    if (playerShowRemainingTime() == enabled) {
+        return;
+    }
+    m_repository.setPlayerShowRemainingTime(enabled);
+    emit playerSettingsChanged();
+}
+
+double AppViewModel::systemCpuUsagePercent() const
+{
+    return m_systemPerformanceMonitor.cpuUsagePercent();
+}
+
+double AppViewModel::systemGpuUsagePercent() const
+{
+    return m_systemPerformanceMonitor.gpuUsagePercent();
+}
+
+void AppViewModel::setPlayerSystemMetricsActive(bool active)
+{
+    if (m_playerSystemMetricsActive == active) {
+        return;
+    }
+    m_playerSystemMetricsActive = active;
+    syncSystemPerformanceMonitor();
+}
+
+void AppViewModel::syncSystemPerformanceMonitor()
+{
+    const bool inVideoPlayer = m_currentView == QStringLiteral("player") && !webDavAudioPlaybackActive();
+    const auto metrics = playerHudMetrics();
+    const bool wantCpu = inVideoPlayer && (m_playerSystemMetricsActive || metrics.contains(QStringLiteral("cpu")));
+    const bool wantGpu = inVideoPlayer && (m_playerSystemMetricsActive || metrics.contains(QStringLiteral("gpu")));
+    m_systemPerformanceMonitor.setSampleCpu(wantCpu);
+    m_systemPerformanceMonitor.setSampleGpu(wantGpu);
+    m_systemPerformanceMonitor.setActive(wantCpu || wantGpu);
 }
 
 int AppViewModel::serviceCardSizePercent() const

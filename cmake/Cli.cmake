@@ -42,6 +42,7 @@ set(VIBE_CORE_SOURCES
     src/services/management/WorkflowSettings.cpp
     src/viewmodels/TransferTaskListModel.cpp
     src/utils/NetworkTrafficCoalescer.cpp
+    src/utils/SystemPerformanceMonitor.cpp
     src/utils/AppLogger.cpp
     src/utils/ErrorPresentation.cpp
     src/utils/JsonUtils.cpp
@@ -51,13 +52,13 @@ target_include_directories(vibeCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(vibeCore PUBLIC Qt6::Core Qt6::Concurrent Qt6::Network Qt6::Sql Qt6::Xml
     vibeMiniz ${VIBE_CRYPTO_LIBRARIES})
 if(WIN32)
-    target_link_libraries(vibeCore PUBLIC Advapi32 Mpr)
+    target_link_libraries(vibeCore PUBLIC Advapi32 Mpr Pdh)
 elseif(APPLE)
-    target_link_libraries(vibeCore PUBLIC "-framework Security" "-framework CoreFoundation")
+    target_link_libraries(vibeCore PUBLIC "-framework Security" "-framework CoreFoundation" "-framework IOKit")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
-    target_link_libraries(vibeCore PUBLIC PkgConfig::LIBSECRET)
+    target_link_libraries(vibeCore PUBLIC PkgConfig::LIBSECRET ${CMAKE_DL_LIBS})
 endif()
 get_target_property(_desktop_sources vibePlayerQT SOURCES)
 foreach(_source IN LISTS VIBE_CORE_SOURCES)

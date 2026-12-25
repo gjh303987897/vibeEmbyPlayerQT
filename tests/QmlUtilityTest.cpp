@@ -4,6 +4,7 @@
 #include "player/AutomaticVideoOutputSelector.h"
 #include "player/D3D11AdapterPreference.h"
 #include "player/PlaybackFrameDropMonitor.h"
+#include "utils/SystemPerformanceMonitor.h"
 #include "NativeFileDialogTestHelpers.h"
 #include <QQmlComponent>
 #include <optional>
@@ -56,6 +57,71 @@ private slots:
         QVERIFY(!monitor.sample(10, 1000));
         QVERIFY(!monitor.sample(20, 1000));
         QVERIFY(monitor.sample(30, 1000));
+    }
+
+    void computesSystemPerformanceMetrics()
+    {
+        // CPU delta computation (normal, bounds, and counter wraps).
+        const auto normal = SystemPerformanceMonitor::computeCpuPercent(100, 200, 175, 300);
+        QVERIFY(normal.has_value());
+        QCOMPARE(*normal, 25.0);
+
+        const auto idle = SystemPerformanceMonitor::computeCpuPercent(100, 200, 200, 300);
+        QVERIFY(idle.has_value());
+        QCOMPARE(*idle, 0.0);
+
+        const auto busy = SystemPerformanceMonitor::computeCpuPercent(100, 200, 100, 300);
+        QVERIFY(busy.has_value());
+        QCOMPARE(*busy, 100.0);
+
+        QVERIFY(!SystemPerformanceMonitor::computeCpuPercent(100, 200, 100, 200).has_value());
+        QVERIFY(!SystemPerformanceMonitor::computeCpuPercent(100, 300, 100, 200).has_value());
+        QVERIFY(!SystemPerformanceMonitor::computeCpuPercent(120, 200, 100, 300).has_value());
+
+        // Windows PDH GPU engine aggregation: sum per hardware engine across PIDs, take max across engines.
+        const std::vector<std::pair<QString, double>> emptyInstances;
+        QCOMPARE(SystemPerformanceMonitor::aggregateWindowsGpuInstances(emptyInstances), -1.0);
+
+        const std::vector<std::pair<QString, double>> gpuInstances {
+            { QStringLiteral("pid_100_luid_0x00000000_0x00010000_phys_0_eng_0_engtype_3D"), 14.5 },
+            { QStringLiteral("pid_200_luid_0x00000000_0x00010000_phys_0_eng_0_engtype_3D"), 18.0 },
+            { QStringLiteral("pid_100_luid_0x00000000_0x00010000_phys_0_eng_1_engtype_VideoDecode"), 46.25 },
+            { QStringLiteral("pid_300_luid_0x00000000_0x00010000_phys_0_eng_2_engtype_Copy"), 0.0 },
+        };
+        QCOMPARE(SystemPerformanceMonitor::aggregateWindowsGpuInstances(gpuInstances), 46.25);
+
+        const std::vector<std::pair<QString, double>> clampedInstances {
+            { QStringLiteral("pid_1_luid_0x0_0x1_phys_0_eng_0_engtype_3D"), 70.0 },
+            { QStringLiteral("pid_2_luid_0x0_0x1_phys_0_eng_0_engtype_3D"), 55.0 },
+        };
+        QCOMPARE(SystemPerformanceMonitor::aggregateWindowsGpuInstances(clampedInstances), 100.0);
+
+        const std::vector<std::pair<QString, double>> allZeroInstances {
+            { QStringLiteral("pid_1_luid_0x0_0x1_phys_0_eng_0_engtype_3D"), 0.0 },
+        };
+        QCOMPARE(SystemPerformanceMonitor::aggregateWindowsGpuInstances(allZeroInstances), 0.0);
+
+        // Linux /proc/stat aggregate cpu line parsing.
+        const auto parsed = SystemPerformanceMonitor::parseLinuxProcStatCpuLine(
+            u"cpu  1000 50 250 8000 200 10 20 0 0 0");
+        QVERIFY(parsed.has_value());
+        QCOMPARE(parsed->first, std::uint64_t { 8200 });  // idle + iowait
+        QCOMPARE(parsed->second, std::uint64_t { 9530 }); // sum of first 8 fields
+        QVERIFY(!SystemPerformanceMonitor::parseLinuxProcStatCpuLine(u"cpu0 100 0 50 800").has_value());
+        QVERIFY(!SystemPerformanceMonitor::parseLinuxProcStatCpuLine(u"intr 123 456").has_value());
+        QVERIFY(!SystemPerformanceMonitor::parseLinuxProcStatCpuLine(u"cpu 100 bad 50 800").has_value());
+
+        // Live worker thread smoke test: inactive starts at -1, enabling CPU yields [0, 100], disabling resets.
+        SystemPerformanceMonitor liveMonitor;
+        QCOMPARE(liveMonitor.cpuUsagePercent(), -1.0);
+        QCOMPARE(liveMonitor.gpuUsagePercent(), -1.0);
+        liveMonitor.setSampleCpu(true);
+        liveMonitor.setSampleGpu(true);
+        liveMonitor.setActive(true);
+        QTRY_VERIFY_WITH_TIMEOUT(liveMonitor.cpuUsagePercent() >= 0.0 && liveMonitor.cpuUsagePercent() <= 100.0, 3500);
+        liveMonitor.setActive(false);
+        QCOMPARE(liveMonitor.cpuUsagePercent(), -1.0);
+        QCOMPARE(liveMonitor.gpuUsagePercent(), -1.0);
     }
 
     void automaticVideoOutputKeepsTheSmootherApi()

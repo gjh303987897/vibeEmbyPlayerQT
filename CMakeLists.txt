@@ -271,6 +271,8 @@ qt_add_executable(vibePlayerQT
     src/utils/AppLogger.h
     src/utils/NetworkTrafficCoalescer.cpp
     src/utils/NetworkTrafficCoalescer.h
+    src/utils/SystemPerformanceMonitor.cpp
+    src/utils/SystemPerformanceMonitor.h
     src/utils/ErrorPresentation.cpp
     src/utils/ErrorPresentation.h
     src/utils/JsonUtils.cpp

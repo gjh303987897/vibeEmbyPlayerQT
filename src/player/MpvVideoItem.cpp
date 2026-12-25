@@ -154,6 +154,7 @@ MpvVideoItem::MpvVideoItem(QQuickItem* parent)
     connect(&m_controller, &PlayerController::playbackStateChanged, this, &MpvVideoItem::playbackStateChanged);
     connect(&m_controller, &PlayerController::volumeChanged, this, &MpvVideoItem::volumeChanged);
     connect(&m_controller, &PlayerController::speedChanged, this, &MpvVideoItem::speedChanged);
+    connect(&m_controller, &PlayerController::playbackOptionsChanged, this, &MpvVideoItem::playbackOptionsChanged);
     connect(&m_controller, &PlayerController::videoInfoChanged, this, &MpvVideoItem::videoInfoChanged);
     connect(&m_controller, &PlayerController::audioMetadataChanged, this, &MpvVideoItem::audioMetadataChanged);
     connect(&m_controller, &PlayerController::audioCoverChanged, this, &MpvVideoItem::audioCoverChanged);
@@ -417,6 +418,76 @@ int MpvVideoItem::volume() const
 double MpvVideoItem::speed() const
 {
     return m_controller.speed();
+}
+
+bool MpvVideoItem::hardwareDecoding() const
+{
+    return m_controller.hardwareDecoding();
+}
+
+void MpvVideoItem::setHardwareDecoding(bool enabled)
+{
+    m_controller.setHardwareDecoding(enabled);
+}
+
+bool MpvVideoItem::smoothInterpolation() const
+{
+    return m_controller.smoothInterpolation();
+}
+
+void MpvVideoItem::setSmoothInterpolation(bool enabled)
+{
+    m_controller.setSmoothInterpolation(enabled);
+}
+
+QString MpvVideoItem::videoAspectMode() const
+{
+    return m_controller.videoAspectMode();
+}
+
+void MpvVideoItem::setVideoAspectMode(const QString& mode)
+{
+    m_controller.setVideoAspectMode(mode);
+}
+
+bool MpvVideoItem::loopFile() const
+{
+    return m_controller.loopFile();
+}
+
+void MpvVideoItem::setLoopFile(bool enabled)
+{
+    m_controller.setLoopFile(enabled);
+}
+
+double MpvVideoItem::subtitleScale() const
+{
+    return m_controller.subtitleScale();
+}
+
+void MpvVideoItem::setSubtitleScale(double scale)
+{
+    m_controller.setSubtitleScale(scale);
+}
+
+double MpvVideoItem::subtitleDelay() const
+{
+    return m_controller.subtitleDelay();
+}
+
+void MpvVideoItem::setSubtitleDelay(double seconds)
+{
+    m_controller.setSubtitleDelay(seconds);
+}
+
+double MpvVideoItem::audioDelay() const
+{
+    return m_controller.audioDelay();
+}
+
+void MpvVideoItem::setAudioDelay(double seconds)
+{
+    m_controller.setAudioDelay(seconds);
 }
 
 QString MpvVideoItem::videoResolution() const

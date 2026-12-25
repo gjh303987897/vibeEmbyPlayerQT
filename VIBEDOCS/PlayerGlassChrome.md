@@ -27,7 +27,7 @@
 
 - 导航与窗口：`back`、`close`、`chevronRight`、`plus`、`check`、`pip`、`restore`、`pin`、`pinned`、`fullscreen`、`exitFullscreen`
 - 播放控制：`play`、`pause`、`rewind15`、`forward15`、`previous`、`next`
-- 音量与媒体设置：`volumeHigh`、`volumeLow`、`volumeMute`、`subtitles`、`audioTrack`、`speed`、`info`、`channels`、`streamQuality`
+- 音量与媒体设置：`volumeHigh`、`volumeLow`、`volumeMute`、`subtitles`、`audioTrack`、`speed`、`settings`、`info`、`channels`、`streamQuality`
 
 ## `PlayerGlassPanel`
 
@@ -56,26 +56,39 @@
 1. **顶部悬浮条（`playerTopChromeWindow`，高度 `54px`，顶边距 `16px`）**
    - 窗口背景透明，仅绘制左右两侧悬浮磨砂胶囊，中间完整留空不遮挡视频。
    - 左侧自动避让 macOS 红绿灯区域（`root.macTrafficLightsInset`）；包含圆形返回按钮 + 片名/剧集双行信息胶囊（`selectedItemSeriesName · selectedItemSeasonEpisode` + `selectedItemName`，IPTV 时附带红色直播圆点；按下 Esc 触发退出确认时就地变形为内联确认胶囊）。
-   - 右侧固定宽度实时指标胶囊（`204×36`，整体右对齐，采用 `SplitFlapText` 实现机场大屏机械翻页数字与单位切换动效，外框与分隔点位置完全固定，点击从顶部锚点向下弹出视频信息卡）。
+   - 右侧自定义实时指标胶囊（`topMetricsCapsule`，高度 `36px`，整体右对齐，采用 `SplitFlapText` 实现机场大屏机械翻页数字与单位切换动效）。支持在播放器设置中自由多选与组合显示项，按规范顺序排布并由每项独立固定宽度槽位求和得到胶囊总宽（平滑过渡 `200ms OutCubic`，无单帧抖动；全部取消勾选时自动隐藏）：
+     - `fps`（帧率，默认开启）
+     - `network`（实时网速，默认开启）
+     - `cpu`（CPU 占用率）
+     - `gpu`（GPU 占用率）
+     - `cache`（已缓存时长）
+     - `bitrate`（视频码率）
+     - `clock`（当前时钟）
+     点击胶囊从顶部锚点向下弹出视频信息卡。
    - Windows 自定义标题栏非全屏状态下，顶部中间空白区域支持直接拖拽移动窗口。
 
 2. **底部悬浮控制胶囊（`playerBottomChromeWindow`，高度 `114px`，底边距 `22px`，最大宽 `920px`）**
-   - 第一行：全宽苹果风进度条，两侧固定宽度时间戳避免跳秒引起滑块微抖，悬停或拖动时在光标上方显示时间预览气泡；右侧时间支持点击在「剩余时间 `-MM:SS`」与「总时长」之间切换（无时长的 IPTV 直播流显示 `● LIVE` 胶囊）。
-   - 第二行三段式对称布局：左侧静音切换图标 + 精简音量条；正中绝对居中的 `rewind15` / 白色圆形 `play-pause` / `forward15` 播控组；右侧纯图标快捷栏（IPTV 频道、IPTV 线路 `objectName: "iptvStreamButton"`、字幕、音轨、倍速按钮——`1x` 时以 `speed` 矢量仪表盘图标与邻近按钮完全统一，非 `1x` 时显示居中数值激活胶囊、视频信息——点击从该按钮正上方弹出并共用平滑展开动效，分割线后接画中画 `objectName: "miniPlayerButton"` 与全屏切换）。所有播放器控制按钮均不显示原生悬停黄框 ToolTip（保留无障碍 `Accessible.name`）。
+   - 第一行：全宽苹果风进度条，两侧固定宽度时间戳避免跳秒引起滑块微抖，悬停或拖动时在光标上方显示时间预览气泡；右侧时间支持点击在「剩余时间 `-MM:SS`」与「总时长」之间切换并持久化至 `playerShowRemainingTime`（无时长的 IPTV 直播流显示 `● LIVE` 胶囊）。
+   - 第二行三段式对称布局：左侧静音切换图标 + 精简音量条；正中绝对居中的 `rewind15` / 白色圆形 `play-pause` / `forward15` 播控组；右侧纯图标快捷栏（IPTV 频道、IPTV 线路 `objectName: "iptvStreamButton"`、字幕、音轨、倍速按钮——`1x` 时以 `speed` 矢量仪表盘图标与邻近按钮完全统一，非 `1x` 时显示居中数值激活胶囊、视频信息——点击从该按钮正上方弹出并共用平滑展开动效、播放器设置 `objectName: "playerSettingsButton"`，分割线后接画中画 `objectName: "miniPlayerButton"` 与全屏切换）。所有播放器控制按钮均不显示原生悬停黄框 ToolTip（保留无障碍 `Accessible.name`）。
 
 3. **Infuse 风格标签化设置弹层（`playerTrackMenuWindow`）**
    - 保留 `playerTrackMenuRoot.revealProgress` 展开动效与 `iptvStreamMenu` 对象名。
-   - 在已打开状态下点击底栏其它按钮（字幕 ↔ 音轨 ↔ 倍速 ↔ 线路）或切换视频信息锚点（底栏 `(i)` ↔ 右上实时指标）时，先由旧锚点快速收起至全透明（`130ms InOutCubic`），再静默重定位并从新按钮展开（`220ms OutCubic`），杜绝跨按钮瞬移跳帧与 DWM 残影；弹层打开时层级始终置于正在关闭的旧弹层之上。
-   - 弹层顶部内嵌 Apple 分段标签栏（`字幕 · 音轨 · 倍速`，IPTV 播放时自动增加 `线路`），内置滑动高亮胶囊（`200ms OutCubic`）与方向感知的内容平移渐显过渡（`210ms OutCubic`），可在不关闭弹层的情况下平滑切换类别。
+   - 在已打开状态下点击底栏其它按钮（字幕 ↔ 音轨 ↔ 倍速 ↔ 设置 ↔ 线路）或切换视频信息锚点（底栏 `(i)` ↔ 右上实时指标）时，先由旧锚点快速收起至全透明（`130ms InOutCubic`），再静默重定位并从新按钮展开（`220ms OutCubic`），杜绝跨按钮瞬移跳帧与 DWM 残影；弹层打开时层级始终置于正在关闭的旧弹层之上。
+   - 弹层顶部内嵌 Apple 分段标签栏（`字幕 · 音轨 · 倍速 · 设置`，IPTV 播放时自动增加 `线路`），内置滑动高亮胶囊（`200ms OutCubic`）与方向感知的内容平移渐显过渡（`210ms OutCubic`），可在不关闭弹层的情况下平滑切换类别。
    - 字幕、音轨与线路列表统一采用无框悬停胶囊 + 右侧 Apple 勾号（`check`）+ 编码徽标；倍速采用分段线性精密拖动条（`0.5x–2.0x` 占 60% 行程方便微调，`2.0x–5.0x` 平滑衔接，`0.05x` 步进），附带 `±0.05x` 微调按钮、一键复原 `1x` 徽标与可点击刻度标签（`0.5x / 1x / 1.5x / 2x / 3x / 5x`）。
+   - **播放器设置面板（`playerSettingsPanel`，宽度 `404px`，最大高度 `456px` 可滚动）**：
+     - **右上角实时显示**：两列对齐的深色磨砂玻璃磁贴网格（帧率 / 网速 / CPU / GPU / 已缓存 / 码率 / 时间），右侧统一对齐 Apple 绿色圆形勾选徽标与空心环状态，并附一键恢复默认，即时同步并持久化。
+     - **画面与解码**：画面比例分段切换（适应 / 铺满 / 16:9 / 4:3，实时写入 `libmpv` `panscan` 与 `video-aspect-override`）、硬件解码（`hwdec`）、流畅补帧（`video-sync=display-resample` + `interpolation`）、单集循环（`loop-file`）。
+     - **字幕与音频同步**：字幕缩放（`0.50x–2.00x`，持久化至 `playerSubtitleScale`）、字幕延迟与音频延迟步进微调（`±0.1s`，点击数值一键归零）。
+     - **界面与渲染**：控制器风格切换（现代 / 传统）、剩余时间显示开关、Windows 平台 Vulkan 优先渲染后端开关（下次播放生效）。
    - 高度受限于 `topChrome` 下方至 `bottomChrome` 上方安全区（至少保留 `12px` 间距，避免 Tool 窗口重叠），默认窗口下 IPTV 7 条线路上限为 `440px`，缩至 `980×640` 时自动收缩并启用内部滚动。
 
 ### 传统布局（`traditional`）
 
-- 保留底部居中单条紧凑 HUD（`traditionalPlayerControls`，`600×132`），并将容器与按钮统一升级为 `PlayerGlassPanel` 与 `PlayerVectorIcon`，保留 `traditionalMiniPlayerButton` 与 `traditionalIptvStreamButton` 接口。
+- 保留底部居中单条紧凑 HUD（`traditionalPlayerControls`，`600×132`），并将容器与按钮统一升级为 `PlayerGlassPanel` 与 `PlayerVectorIcon`，保留 `traditionalMiniPlayerButton`、`traditionalIptvStreamButton` 与新增 `traditionalPlayerSettingsButton` 接口。
 
 ### 次级浮层
 
 - `playerLoadingWindow`：精简为 `320×76` 居中悬浮磨砂胶囊，底部附 3px 细进度/流光条。
-- `playerInfoWindow`：顶部增加分辨率 / 编码 / 源帧率规格徽标条，下方采用右对齐数值两栏指标表。
+- `playerInfoWindow`：顶部增加分辨率 / 编码 / 源帧率规格徽标条，下方采用右对齐数值两栏指标表（包含 CPU 与 GPU 实时占用率，并在窗口可见时自动激活 `SystemPerformanceMonitor` 采样）。
 - `playerIptvChannelWindow` 与 `videoOutputNotice`：统一改用 `PlayerGlassPanel` 与 `PlayerVectorIcon`。

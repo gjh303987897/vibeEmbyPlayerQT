@@ -82,13 +82,20 @@ QString currentGpuContext(mpv_handle* handle)
     return name;
 }
 
-void configureSmoothVideoPlayback(mpv_handle* handle, bool liveStream)
+void configureSmoothVideoPlayback(mpv_handle* handle,
+                                  bool liveStream,
+                                  bool hardwareDecoding,
+                                  bool smoothInterpolation,
+                                  double subtitleScale)
 {
+    const auto simpleTiming = liveStream || !smoothInterpolation;
+    const auto subScaleStr = QByteArray::number(std::clamp(subtitleScale, 0.6, 2.0), 'f', 2);
     const std::initializer_list<std::pair<const char*, const char*>> options {
-        { "hwdec", "auto" },
-        { "video-sync", liveStream ? "audio" : "display-resample" },
-        { "interpolation", liveStream ? "no" : "yes" },
+        { "hwdec", hardwareDecoding ? "auto" : "no" },
+        { "video-sync", simpleTiming ? "audio" : "display-resample" },
+        { "interpolation", simpleTiming ? "no" : "yes" },
         { "tscale", "oversample" },
+        { "sub-scale", subScaleStr.constData() },
     };
 
     auto allConfigured = true;
@@ -105,10 +112,19 @@ void configureSmoothVideoPlayback(mpv_handle* handle, bool liveStream)
     }
 
     if (allConfigured) {
-        AppLogger::info(QStringLiteral("player"), liveStream
-            ? QStringLiteral("Configured live playback without frame interpolation")
+        AppLogger::info(QStringLiteral("player"), simpleTiming
+            ? QStringLiteral("Configured playback without frame interpolation")
             : QStringLiteral("Configured smooth video playback profile"));
     }
+}
+
+QString normalizedVideoAspectMode(const QString& mode)
+{
+    const auto key = mode.trimmed().toLower();
+    if (key == QStringLiteral("fill") || key == QStringLiteral("16:9") || key == QStringLiteral("4:3")) {
+        return key;
+    }
+    return QStringLiteral("fit");
 }
 
 #ifdef Q_OS_WIN
@@ -540,7 +556,7 @@ bool PlayerController::initializeInternal(qintptr windowId, bool headless, bool 
         }
 #endif
     } else {
-        configureSmoothVideoPlayback(m_mpv, m_liveStream);
+        configureSmoothVideoPlayback(m_mpv, m_liveStream, m_hardwareDecoding, m_smoothInterpolation, m_subtitleScale);
 #ifdef Q_OS_WIN
         // Applies to the default D3D11 path and to the D3D11 fallback of the
         // Vulkan preference / in-place GPU API switch; Vulkan ignores it.
@@ -812,9 +828,9 @@ void PlayerController::applyVideoTimingProfile()
 {
     if (!m_mpv || m_headless) return;
 #ifdef Q_OS_WIN
-    const auto simpleTiming = m_liveStream || m_pictureInPictureActive;
+    const auto simpleTiming = m_liveStream || m_pictureInPictureActive || !m_smoothInterpolation;
 #else
-    const auto simpleTiming = m_liveStream;
+    const auto simpleTiming = m_liveStream || !m_smoothInterpolation;
 #endif
     for (const auto& [name, value] : std::initializer_list<std::pair<const char*, const char*>> {
              {"video-sync", simpleTiming ? "audio" : "display-resample"},
@@ -829,6 +845,139 @@ void PlayerController::applyVideoTimingProfile()
             QStringLiteral("Unable to set video timing option %1: %2")
                 .arg(QString::fromLatin1(name), QString::fromUtf8(mpv_error_string(result))));
     }
+}
+
+void PlayerController::applyVideoAspectMode()
+{
+    if (!m_mpv || m_headless) return;
+    double panscan = m_videoAspectMode == QStringLiteral("fill") ? 1.0 : 0.0;
+    const char* aspect = "no";
+    if (m_videoAspectMode == QStringLiteral("16:9")) {
+        aspect = "16:9";
+    } else if (m_videoAspectMode == QStringLiteral("4:3")) {
+        aspect = "4:3";
+    }
+    if (const auto status = mpv_set_property(m_mpv, "panscan", MPV_FORMAT_DOUBLE, &panscan); status < 0) {
+        AppLogger::warning(QStringLiteral("player"),
+                           QStringLiteral("Unable to set panscan: %1").arg(QString::fromUtf8(mpv_error_string(status))));
+    }
+    if (const auto status = mpv_set_property_string(m_mpv, "video-aspect-override", aspect); status < 0) {
+        AppLogger::warning(QStringLiteral("player"),
+                           QStringLiteral("Unable to set video-aspect-override: %1").arg(QString::fromUtf8(mpv_error_string(status))));
+    }
+}
+
+void PlayerController::applyPlaybackOptionsToHandle()
+{
+    if (!m_mpv || m_headless) return;
+    applyVideoAspectMode();
+    if (const auto status = mpv_set_property_string(m_mpv, "loop-file", m_loopFile ? "inf" : "no"); status < 0) {
+        AppLogger::warning(QStringLiteral("player"),
+                           QStringLiteral("Unable to set loop-file: %1").arg(QString::fromUtf8(mpv_error_string(status))));
+    }
+    double scale = m_subtitleScale;
+    mpv_set_property(m_mpv, "sub-scale", MPV_FORMAT_DOUBLE, &scale);
+    double subDelay = m_subtitleDelay;
+    mpv_set_property(m_mpv, "sub-delay", MPV_FORMAT_DOUBLE, &subDelay);
+    double audioDelay = m_audioDelay;
+    mpv_set_property(m_mpv, "audio-delay", MPV_FORMAT_DOUBLE, &audioDelay);
+}
+
+void PlayerController::setHardwareDecoding(bool enabled)
+{
+    if (m_hardwareDecoding == enabled) return;
+    m_hardwareDecoding = enabled;
+    if (m_mpv && !m_headless) {
+        const auto value = enabled ? "auto" : "no";
+        const auto status = mpv_set_property_string(m_mpv, "hwdec", value);
+        if (status < 0) {
+            AppLogger::warning(QStringLiteral("player"),
+                               QStringLiteral("Unable to update hwdec: %1").arg(QString::fromUtf8(mpv_error_string(status))));
+        }
+    }
+    emit playbackOptionsChanged();
+}
+
+void PlayerController::setSmoothInterpolation(bool enabled)
+{
+    if (m_smoothInterpolation == enabled) return;
+    m_smoothInterpolation = enabled;
+    applyVideoTimingProfile();
+    emit playbackOptionsChanged();
+}
+
+void PlayerController::setVideoAspectMode(const QString& mode)
+{
+    const auto normalized = normalizedVideoAspectMode(mode);
+    if (m_videoAspectMode == normalized) return;
+    m_videoAspectMode = normalized;
+    applyVideoAspectMode();
+    emit playbackOptionsChanged();
+}
+
+void PlayerController::setLoopFile(bool enabled)
+{
+    if (m_loopFile == enabled) return;
+    m_loopFile = enabled;
+    if (m_mpv && !m_headless) {
+        const auto status = mpv_set_property_string(m_mpv, "loop-file", enabled ? "inf" : "no");
+        if (status < 0) {
+            AppLogger::warning(QStringLiteral("player"),
+                               QStringLiteral("Unable to update loop-file: %1").arg(QString::fromUtf8(mpv_error_string(status))));
+        }
+    }
+    emit playbackOptionsChanged();
+}
+
+void PlayerController::setSubtitleScale(double scale)
+{
+    if (!std::isfinite(scale)) return;
+    const auto normalized = std::clamp(std::round(scale * 20.0) / 20.0, 0.6, 2.0);
+    if (std::abs(m_subtitleScale - normalized) < 0.005) return;
+    m_subtitleScale = normalized;
+    if (m_mpv && !m_headless) {
+        double value = m_subtitleScale;
+        const auto status = mpv_set_property(m_mpv, "sub-scale", MPV_FORMAT_DOUBLE, &value);
+        if (status < 0) {
+            AppLogger::warning(QStringLiteral("player"),
+                               QStringLiteral("Unable to update sub-scale: %1").arg(QString::fromUtf8(mpv_error_string(status))));
+        }
+    }
+    emit playbackOptionsChanged();
+}
+
+void PlayerController::setSubtitleDelay(double seconds)
+{
+    if (!std::isfinite(seconds)) return;
+    const auto normalized = std::clamp(std::round(seconds * 10.0) / 10.0, -30.0, 30.0);
+    if (std::abs(m_subtitleDelay - normalized) < 0.01) return;
+    m_subtitleDelay = normalized;
+    if (m_mpv && !m_headless) {
+        double value = m_subtitleDelay;
+        const auto status = mpv_set_property(m_mpv, "sub-delay", MPV_FORMAT_DOUBLE, &value);
+        if (status < 0) {
+            AppLogger::warning(QStringLiteral("player"),
+                               QStringLiteral("Unable to update sub-delay: %1").arg(QString::fromUtf8(mpv_error_string(status))));
+        }
+    }
+    emit playbackOptionsChanged();
+}
+
+void PlayerController::setAudioDelay(double seconds)
+{
+    if (!std::isfinite(seconds)) return;
+    const auto normalized = std::clamp(std::round(seconds * 10.0) / 10.0, -30.0, 30.0);
+    if (std::abs(m_audioDelay - normalized) < 0.01) return;
+    m_audioDelay = normalized;
+    if (m_mpv && !m_headless) {
+        double value = m_audioDelay;
+        const auto status = mpv_set_property(m_mpv, "audio-delay", MPV_FORMAT_DOUBLE, &value);
+        if (status < 0) {
+            AppLogger::warning(QStringLiteral("player"),
+                               QStringLiteral("Unable to update audio-delay: %1").arg(QString::fromUtf8(mpv_error_string(status))));
+        }
+    }
+    emit playbackOptionsChanged();
 }
 
 void PlayerController::setLiveStream(bool enabled)
@@ -1020,6 +1169,18 @@ void PlayerController::playUrl(const QString& url,
     }
     m_stopRequested = false;
     resetVideoOutputSelection();
+    // Reset per-video overrides (aspect, loop, A/V sync delays) on each new file
+    // while keeping persistent user preferences (hwdec, interpolation, sub scale).
+    const bool perFileOptionsReset = m_videoAspectMode != QStringLiteral("fit")
+        || m_loopFile || std::abs(m_subtitleDelay) >= 0.01 || std::abs(m_audioDelay) >= 0.01;
+    if (perFileOptionsReset) {
+        m_videoAspectMode = QStringLiteral("fit");
+        m_loopFile = false;
+        m_subtitleDelay = 0.0;
+        m_audioDelay = 0.0;
+        applyPlaybackOptionsToHandle();
+        emit playbackOptionsChanged();
+    }
     m_preferredSubtitleStreamIndex = std::max(-1, preferredSubtitleStreamIndex);
     m_preferredSubtitleSelectionApplied = m_preferredSubtitleStreamIndex < 0;
     m_preferredSubtitleFileLoaded = false;

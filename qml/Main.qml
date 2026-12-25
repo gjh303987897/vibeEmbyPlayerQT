@@ -13190,6 +13190,130 @@ ApplicationWindow {
     }
 
 
+    component PlayerGlassSwitch: Button {
+        id: glassSwitch
+        checkable: true
+        implicitWidth: 40
+        implicitHeight: 22
+        padding: 0
+        hoverEnabled: true
+
+        contentItem: Item {
+            Rectangle {
+                anchors.fill: parent
+                radius: height / 2
+                color: glassSwitch.checked ? "#34c759"
+                    : glassSwitch.hovered ? "#38ffffff" : "#26ffffff"
+                Behavior on color { ColorAnimation { duration: 150 } }
+
+                Rectangle {
+                    y: 2
+                    width: 18
+                    height: 18
+                    radius: 9
+                    x: glassSwitch.checked ? parent.width - width - 2 : 2
+                    color: "#ffffff"
+                    Behavior on x {
+                        enabled: appViewModel.pageTransitionsEnabled
+                        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                    }
+                }
+            }
+        }
+
+        background: Item {}
+    }
+
+    component PlayerSettingStepper: Row {
+        id: stepper
+        property string valueText: ""
+        property bool canDecrement: true
+        property bool canIncrement: true
+        property bool canReset: false
+        signal decrementClicked()
+        signal incrementClicked()
+        signal resetClicked()
+        spacing: 5
+
+        Button {
+            id: decBtn
+            implicitWidth: 26
+            implicitHeight: 26
+            padding: 0
+            hoverEnabled: true
+            enabled: stepper.canDecrement
+            opacity: enabled ? 1.0 : 0.35
+            Accessible.name: "-"
+            contentItem: Item {
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 9
+                    height: 1.6
+                    radius: 1
+                    color: "#f5f5f7"
+                }
+            }
+            background: Rectangle {
+                radius: 8
+                color: decBtn.down ? "#36ffffff" : decBtn.hovered ? "#24ffffff" : "#14ffffff"
+                Behavior on color { ColorAnimation { duration: 100 } }
+            }
+            onClicked: stepper.decrementClicked()
+        }
+
+        Button {
+            id: valBtn
+            implicitWidth: 58
+            implicitHeight: 26
+            padding: 0
+            hoverEnabled: true
+            enabled: stepper.canReset
+            Accessible.name: stepper.valueText
+            contentItem: Label {
+                text: stepper.valueText
+                color: stepper.canReset ? "#ffffff" : "#d8ffffff"
+                font.pixelSize: 12
+                font.weight: stepper.canReset ? Font.DemiBold : Font.Medium
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
+            background: Rectangle {
+                radius: 8
+                color: valBtn.enabled && valBtn.down ? "#30ffffff"
+                    : valBtn.enabled && valBtn.hovered ? "#22ffffff"
+                    : stepper.canReset ? "#18ffffff" : "#0effffff"
+                Behavior on color { ColorAnimation { duration: 100 } }
+            }
+            onClicked: stepper.resetClicked()
+        }
+
+        Button {
+            id: incBtn
+            implicitWidth: 26
+            implicitHeight: 26
+            padding: 0
+            hoverEnabled: true
+            enabled: stepper.canIncrement
+            opacity: enabled ? 1.0 : 0.35
+            Accessible.name: "+"
+            contentItem: Item {
+                PlayerVectorIcon {
+                    anchors.centerIn: parent
+                    width: 11
+                    height: 11
+                    kind: "plus"
+                    iconColor: "#f5f5f7"
+                }
+            }
+            background: Rectangle {
+                radius: 8
+                color: incBtn.down ? "#36ffffff" : incBtn.hovered ? "#24ffffff" : "#14ffffff"
+                Behavior on color { ColorAnimation { duration: 100 } }
+            }
+            onClicked: stepper.incrementClicked()
+        }
+    }
+
     component PlayerOverlayWindow: ApplicationWindow {
         font: appViewModel.interfaceFont
     }
@@ -13223,7 +13347,8 @@ ApplicationWindow {
         property int topChromeMargin: traditionalLayout ? 0 : 16
         property int bottomChromeHeight: traditionalLayout ? traditionalChromeHeight : 114
         property int bottomChromeMargin: 22
-        property bool showRemainingTime: true
+        readonly property bool showRemainingTime: appViewModel.playerShowRemainingTime
+        property string currentClockText: Qt.formatTime(new Date(), "HH:mm")
         property int mutedPreviousVolume: 75
         readonly property color chromePanelColor: "#cc15161b"
         readonly property color chromeBorderColor: "#29ffffff"
@@ -13278,6 +13403,15 @@ ApplicationWindow {
         property real trackMenuAnchorGlobalY: -1
         property var playbackSpeedOptions: [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0]
         focus: true
+
+        Timer {
+            id: hudClockTimer
+            interval: 1000
+            repeat: true
+            running: playerPage.chromeWindowActive && appViewModel.playerHudMetricEnabled("clock")
+            onTriggered: playerPage.currentClockText = Qt.formatTime(new Date(), "HH:mm")
+            onRunningChanged: if (running) playerPage.currentClockText = Qt.formatTime(new Date(), "HH:mm")
+        }
 
         function formatTime(seconds) {
             if (!Number.isFinite(seconds) || seconds <= 0) {
@@ -13630,9 +13764,79 @@ ApplicationWindow {
             return root.formatBytes(bytesPerSecond) + "/s"
         }
 
+        function percentDigits(value) {
+            if (!Number.isFinite(value) || value < 0) {
+                return "--"
+            }
+            return String(Math.round(Math.max(0, Math.min(100, value))))
+        }
+
+        function percentText(value) {
+            if (!Number.isFinite(value) || value < 0) {
+                return "--"
+            }
+            return Math.round(Math.max(0, Math.min(100, value))) + "%"
+        }
+
+        function cacheDurationParts(seconds) {
+            if (!Number.isFinite(seconds) || seconds < 0) {
+                return { value: "--", unit: t("player.cacheShort") }
+            }
+            if (seconds < 600) {
+                return { value: String(Math.round(seconds)), unit: "s " + t("player.cacheShort") }
+            }
+            return { value: String(Math.round(seconds / 60)), unit: "m " + t("player.cacheShort") }
+        }
+
+        function bitrateParts(bitrateText) {
+            if (!bitrateText || bitrateText.length === 0) {
+                return { value: "--", unit: "" }
+            }
+            var idx = bitrateText.indexOf(" ")
+            if (idx > 0) {
+                return {
+                    value: bitrateText.slice(0, idx),
+                    unit: bitrateText.slice(idx + 1)
+                }
+            }
+            return { value: bitrateText, unit: "" }
+        }
+
+        function formatDelaySeconds(seconds) {
+            if (!Number.isFinite(seconds) || Math.abs(seconds) < 0.01) {
+                return "0.0s"
+            }
+            return (seconds > 0 ? "+" : "") + Number(seconds).toFixed(1) + "s"
+        }
+
+        function hudMetricSlotWidth(metricKey) {
+            if (metricKey === "fps") return 74
+            if (metricKey === "network") return 86
+            if (metricKey === "cpu") return 74
+            if (metricKey === "gpu") return 74
+            if (metricKey === "cache") return 82
+            if (metricKey === "bitrate") return 86
+            if (metricKey === "clock") return 58
+            return 74
+        }
+
         function playbackMetricsText() {
-            return liveFrameRateText(mpvVideo.currentFrameRate)
-                + "  \u00B7  " + networkSpeedText(mpvVideo.networkSpeedBytesPerSecond)
+            var metrics = appViewModel.playerHudMetrics
+            if (!metrics || metrics.length === 0) {
+                return ""
+            }
+            var parts = []
+            for (var i = 0; i < metrics.length; ++i) {
+                var key = metrics[i]
+                if (key === "fps") parts.push(liveFrameRateText(mpvVideo.currentFrameRate))
+                else if (key === "network") parts.push(networkSpeedText(mpvVideo.networkSpeedBytesPerSecond))
+                else if (key === "cpu") parts.push("CPU " + percentText(appViewModel.systemCpuUsagePercent))
+                else if (key === "gpu") parts.push("GPU " + percentText(appViewModel.systemGpuUsagePercent))
+                else if (key === "cache") parts.push(t("player.cacheShort") + " " + cacheDurationText(mpvVideo.cacheDurationSeconds))
+                else if (key === "bitrate") parts.push(videoInfoValue(mpvVideo.videoBitrate))
+                else if (key === "clock") parts.push(currentClockText)
+            }
+            return parts.join("  \u00B7  ")
         }
 
         function volumeIconKind() {
@@ -13671,6 +13875,7 @@ ApplicationWindow {
             if (trackMenuMode === "iptv") return "streamQuality"
             if (trackMenuMode === "subtitle") return "subtitles"
             if (trackMenuMode === "speed") return "speed"
+            if (trackMenuMode === "settings") return "settings"
             return "audioTrack"
         }
 
@@ -13852,6 +14057,9 @@ ApplicationWindow {
             if (trackMenuMode === "speed") {
                 return t("player.speed")
             }
+            if (trackMenuMode === "settings") {
+                return t("player.settingsTitle")
+            }
             return t("player.audio")
         }
 
@@ -13862,6 +14070,9 @@ ApplicationWindow {
             }
             if (trackMenuMode === "speed") {
                 return t("player.currentSpeed") + " " + speedLabel(mpvVideo.speed)
+            }
+            if (trackMenuMode === "settings") {
+                return t("player.settingsHint")
             }
             return mpvVideo.audioTracks.count + " " + t("player.tracks")
         }
@@ -13950,6 +14161,9 @@ ApplicationWindow {
             allowInsecureTls: appViewModel.playbackAllowInsecureTls
             localEncryptedPlayback: appViewModel.localEncryptedPlayback
             liveStream: appViewModel.iptvPlaybackActive
+            hardwareDecoding: appViewModel.playerHardwareDecoding
+            smoothInterpolation: appViewModel.playerSmoothInterpolation
+            subtitleScale: appViewModel.playerSubtitleScale
             preferVulkanVideoOutput: appViewModel.preferVulkanVideoOutput
             videoOutputMemory: appViewModel.videoOutputMemory
             source: appViewModel.currentPlaybackUrl
@@ -15146,7 +15360,7 @@ ApplicationWindow {
                     return
                 }
                 var panelWidth = Math.min(352, Math.max(300, playerPage.width - 48))
-                var panelHeight = 324
+                var panelHeight = 368
                 var margin = 20
                 var minimumY = playerPage.topChromeMargin + playerPage.topChromeHeight + 12
                 var menuBottom = playerPage.height - playerPage.bottomChromeHeight
@@ -15174,6 +15388,7 @@ ApplicationWindow {
             }
 
             onVisibleChanged: {
+                appViewModel.setPlayerSystemMetricsActive(visible)
                 if (visible) {
                     syncInfoGeometry()
                     raise()
@@ -15474,6 +15689,36 @@ ApplicationWindow {
                                 horizontalAlignment: Text.AlignRight
                                 elide: Text.ElideRight
                             }
+
+                            MutedText {
+                                text: t("player.cpuUsage")
+                                color: "#a8ffffff"
+                                font.pixelSize: 12
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: playerPage.percentText(appViewModel.systemCpuUsagePercent)
+                                color: "#ffffff"
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                                horizontalAlignment: Text.AlignRight
+                                elide: Text.ElideRight
+                            }
+
+                            MutedText {
+                                text: t("player.gpuUsage")
+                                color: "#a8ffffff"
+                                font.pixelSize: 12
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: playerPage.percentText(appViewModel.systemGpuUsagePercent)
+                                color: "#ffffff"
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                                horizontalAlignment: Text.AlignRight
+                                elide: Text.ElideRight
+                            }
                         }
 
                         MutedText {
@@ -15505,6 +15750,7 @@ ApplicationWindow {
                 if (mode === "audio") return 1
                 if (mode === "speed") return 2
                 if (mode === "iptv") return 3
+                if (mode === "settings") return appViewModel.iptvPlaybackActive ? 4 : 3
                 return 0
             }
 
@@ -15614,13 +15860,15 @@ ApplicationWindow {
                 var speedMenu = playerPage.trackMenuMode === "speed"
                 var subtitleMenu = playerPage.trackMenuMode === "subtitle"
                 var iptvMenu = playerPage.trackMenuMode === "iptv"
-                var panelWidth = Math.min(iptvMenu ? 392 : 368,
+                var settingsMenu = playerPage.trackMenuMode === "settings"
+                var panelWidth = Math.min(settingsMenu ? 404 : iptvMenu ? 392 : 368,
                     Math.max(316, playerPage.width - 48))
                 var rowCount = subtitleMenu
                     ? Math.max(1, mpvVideo.subtitleTracks.count + 1)
                     : iptvMenu ? Math.max(1, appViewModel.iptvPlaybackStreams.length)
                     : Math.max(1, mpvVideo.audioTracks.count)
-                var panelHeight = speedMenu ? 248
+                var panelHeight = settingsMenu ? 456
+                    : speedMenu ? 248
                     : subtitleMenu ? Math.min(436, Math.max(248, 192 + rowCount * 44))
                     : iptvMenu ? Math.min(440, 148 + rowCount * 66)
                     : Math.min(410, Math.max(248, 148 + rowCount * 44))
@@ -15890,12 +16138,14 @@ ApplicationWindow {
                                     { mode: "subtitle", label: t("player.subtitles") },
                                     { mode: "audio", label: t("player.audio") },
                                     { mode: "speed", label: t("player.speed") },
-                                    { mode: "iptv", label: t("iptv.playbackStreams") }
+                                    { mode: "iptv", label: t("iptv.playbackStreams") },
+                                    { mode: "settings", label: t("player.settings") }
                                 ]
                                 : [
                                     { mode: "subtitle", label: t("player.subtitles") },
                                     { mode: "audio", label: t("player.audio") },
-                                    { mode: "speed", label: t("player.speed") }
+                                    { mode: "speed", label: t("player.speed") },
+                                    { mode: "settings", label: t("player.settings") }
                                 ]
                             readonly property int activeTabIndex: playerTrackMenuWindow.tabIndexForMode(playerPage.trackMenuMode)
 
@@ -16388,10 +16638,666 @@ ApplicationWindow {
                             }
                         }
 
+                        Flickable {
+                            id: playerSettingsPanel
+                            objectName: "playerSettingsPanel"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            visible: playerPage.trackMenuMode === "settings"
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            contentWidth: width
+                            contentHeight: settingsContentColumn.implicitHeight + 6
+
+                            ScrollBar.vertical: ScrollBar {
+                                policy: playerSettingsPanel.contentHeight > playerSettingsPanel.height
+                                    ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                                contentItem: Rectangle {
+                                    implicitWidth: 4
+                                    radius: 2
+                                    color: "#4dffffff"
+                                }
+                            }
+
+                            ColumnLayout {
+                                id: settingsContentColumn
+                                width: playerSettingsPanel.width - (playerSettingsPanel.contentHeight > playerSettingsPanel.height ? 8 : 0)
+                                spacing: 12
+
+                                // Section 1: Customizable top-right HUD live metrics
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: t("player.hudMetricsSection")
+                                                color: "#c8ffffff"
+                                                font.pixelSize: 12
+                                                font.weight: Font.DemiBold
+                                            }
+
+                                            MutedText {
+                                                Layout.fillWidth: true
+                                                text: t("player.hudMetricsHint")
+                                                color: "#6effffff"
+                                                font.pixelSize: 11
+                                            }
+                                        }
+
+                                        Button {
+                                            id: resetHudMetricsButton
+                                            Layout.alignment: Qt.AlignTop
+                                            visible: appViewModel.playerHudMetrics.join(",") !== "fps,network"
+                                            implicitHeight: 24
+                                            leftPadding: 9
+                                            rightPadding: 9
+                                            padding: 0
+                                            hoverEnabled: true
+                                            Accessible.name: t("player.hudMetricsReset")
+                                            contentItem: Label {
+                                                text: t("player.hudMetricsReset")
+                                                color: resetHudMetricsButton.hovered ? "#ffffff" : "#9effffff"
+                                                font.pixelSize: 11
+                                                font.weight: Font.Medium
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                                Behavior on color { ColorAnimation { duration: 100 } }
+                                            }
+                                            background: Rectangle {
+                                                radius: 7
+                                                color: resetHudMetricsButton.down ? "#26ffffff"
+                                                    : resetHudMetricsButton.hovered ? "#1affffff" : "transparent"
+                                                border.width: resetHudMetricsButton.hovered ? 1 : 0
+                                                border.color: "#1effffff"
+                                                Behavior on color { ColorAnimation { duration: 100 } }
+                                            }
+                                            onClicked: {
+                                                appViewModel.resetPlayerHudMetrics()
+                                                playerPage.revealControls()
+                                            }
+                                        }
+                                    }
+
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: 2
+                                        columnSpacing: 6
+                                        rowSpacing: 6
+
+                                        Repeater {
+                                            model: [
+                                                { key: "fps", label: t("player.hudMetricFps") },
+                                                { key: "network", label: t("player.hudMetricNetwork") },
+                                                { key: "cpu", label: t("player.hudMetricCpu") },
+                                                { key: "gpu", label: t("player.hudMetricGpu") },
+                                                { key: "cache", label: t("player.hudMetricCache") },
+                                                { key: "bitrate", label: t("player.hudMetricBitrate") },
+                                                { key: "clock", label: t("player.hudMetricClock") }
+                                            ]
+
+                                            delegate: Button {
+                                                id: hudMetricChip
+                                                required property var modelData
+                                                required property int index
+                                                readonly property bool selectedMetric: appViewModel.playerHudMetrics.indexOf(modelData.key) >= 0
+                                                objectName: "hudMetricChip_" + modelData.key
+                                                Layout.fillWidth: true
+                                                Layout.preferredWidth: 1
+                                                Layout.columnSpan: index === 6 ? 2 : 1
+                                                Layout.preferredHeight: 34
+                                                padding: 0
+                                                hoverEnabled: true
+                                                scale: down ? 0.98 : 1.0
+                                                Accessible.name: modelData.label
+                                                Behavior on scale {
+                                                    enabled: appViewModel.pageTransitionsEnabled
+                                                    NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                                                }
+
+                                                contentItem: Item {
+                                                    RowLayout {
+                                                        anchors.fill: parent
+                                                        anchors.leftMargin: 12
+                                                        anchors.rightMargin: 10
+                                                        spacing: 8
+
+                                                        Label {
+                                                            Layout.fillWidth: true
+                                                            text: hudMetricChip.modelData.label
+                                                            color: hudMetricChip.selectedMetric ? "#f5f5f7"
+                                                                : hudMetricChip.hovered ? "#dbffffff" : "#96ffffff"
+                                                            font.pixelSize: 12
+                                                            font.weight: hudMetricChip.selectedMetric ? Font.DemiBold : Font.Normal
+                                                            elide: Text.ElideRight
+                                                            verticalAlignment: Text.AlignVCenter
+                                                            Behavior on color { ColorAnimation { duration: 120 } }
+                                                        }
+
+                                                        Rectangle {
+                                                            Layout.preferredWidth: 16
+                                                            Layout.preferredHeight: 16
+                                                            radius: 8
+                                                            color: hudMetricChip.selectedMetric ? "#34c759" : "transparent"
+                                                            border.width: hudMetricChip.selectedMetric ? 0 : 1.2
+                                                            border.color: hudMetricChip.hovered ? "#66ffffff" : "#36ffffff"
+                                                            Behavior on color { ColorAnimation { duration: 130 } }
+                                                            Behavior on border.color { ColorAnimation { duration: 130 } }
+
+                                                            PlayerVectorIcon {
+                                                                anchors.centerIn: parent
+                                                                width: 11
+                                                                height: 11
+                                                                kind: "check"
+                                                                iconColor: "#ffffff"
+                                                                strokeScale: 1.05
+                                                                opacity: hudMetricChip.selectedMetric ? 1.0 : 0.0
+                                                                scale: hudMetricChip.selectedMetric ? 1.0 : 0.65
+                                                                Behavior on opacity { NumberAnimation { duration: 120 } }
+                                                                Behavior on scale {
+                                                                    enabled: appViewModel.pageTransitionsEnabled
+                                                                    NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                background: Rectangle {
+                                                    radius: 10
+                                                    color: hudMetricChip.selectedMetric
+                                                        ? (hudMetricChip.down ? "#2effffff" : hudMetricChip.hovered ? "#24ffffff" : "#1bffffff")
+                                                        : (hudMetricChip.down ? "#1cffffff" : hudMetricChip.hovered ? "#14ffffff" : "#0bffffff")
+                                                    border.width: 1
+                                                    border.color: hudMetricChip.selectedMetric
+                                                        ? (hudMetricChip.hovered ? "#42ffffff" : "#2effffff")
+                                                        : (hudMetricChip.hovered ? "#22ffffff" : "#14ffffff")
+                                                    Behavior on color { ColorAnimation { duration: 120 } }
+                                                    Behavior on border.color { ColorAnimation { duration: 120 } }
+                                                }
+
+                                                onClicked: {
+                                                    appViewModel.togglePlayerHudMetric(modelData.key)
+                                                    playerPage.revealControls()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 1
+                                    color: "#18ffffff"
+                                }
+
+                                // Section 2: Video & Playback
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: t("player.playbackSection")
+                                        color: "#b8ffffff"
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    // Aspect / Fill mode segmented picker
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Label {
+                                            text: t("player.aspectMode")
+                                            color: "#ebffffff"
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Item { Layout.fillWidth: true }
+
+                                        Rectangle {
+                                            Layout.preferredWidth: 196
+                                            Layout.preferredHeight: 28
+                                            radius: 8
+                                            color: "#14ffffff"
+                                            border.width: 1
+                                            border.color: "#18ffffff"
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.margins: 2
+                                                spacing: 2
+
+                                                Repeater {
+                                                    model: [
+                                                        { mode: "fit", label: t("player.aspectFit") },
+                                                        { mode: "fill", label: t("player.aspectFill") },
+                                                        { mode: "16:9", label: "16:9" },
+                                                        { mode: "4:3", label: "4:3" }
+                                                    ]
+
+                                                    delegate: Button {
+                                                        id: aspectModeBtn
+                                                        required property var modelData
+                                                        readonly property bool activeMode: mpvVideo.videoAspectMode === modelData.mode
+                                                        Layout.fillWidth: true
+                                                        Layout.fillHeight: true
+                                                        padding: 0
+                                                        hoverEnabled: true
+                                                        Accessible.name: modelData.label
+                                                        contentItem: Label {
+                                                            text: aspectModeBtn.modelData.label
+                                                            color: aspectModeBtn.activeMode ? "#111114"
+                                                                : aspectModeBtn.hovered ? "#ffffff" : "#c8ffffff"
+                                                            font.pixelSize: 11
+                                                            font.weight: aspectModeBtn.activeMode ? Font.DemiBold : Font.Medium
+                                                            horizontalAlignment: Text.AlignHCenter
+                                                            verticalAlignment: Text.AlignVCenter
+                                                        }
+                                                        background: Rectangle {
+                                                            radius: 6
+                                                            color: aspectModeBtn.activeMode ? "#f2ffffff"
+                                                                : aspectModeBtn.hovered ? "#1effffff" : "transparent"
+                                                            Behavior on color { ColorAnimation { duration: 110 } }
+                                                        }
+                                                        onClicked: {
+                                                            mpvVideo.videoAspectMode = modelData.mode
+                                                            playerPage.revealControls()
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: t("player.hardwareDecoding")
+                                            color: "#ebffffff"
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                        }
+
+                                        PlayerGlassSwitch {
+                                            checked: appViewModel.playerHardwareDecoding
+                                            Accessible.name: t("player.hardwareDecoding")
+                                            onClicked: {
+                                                appViewModel.playerHardwareDecoding = !appViewModel.playerHardwareDecoding
+                                                playerPage.revealControls()
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: t("player.smoothInterpolation")
+                                            color: "#ebffffff"
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                        }
+
+                                        PlayerGlassSwitch {
+                                            checked: appViewModel.playerSmoothInterpolation
+                                            Accessible.name: t("player.smoothInterpolation")
+                                            onClicked: {
+                                                appViewModel.playerSmoothInterpolation = !appViewModel.playerSmoothInterpolation
+                                                playerPage.revealControls()
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: t("player.loopFile")
+                                            color: "#ebffffff"
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                        }
+
+                                        PlayerGlassSwitch {
+                                            checked: mpvVideo.loopFile
+                                            Accessible.name: t("player.loopFile")
+                                            onClicked: {
+                                                mpvVideo.loopFile = !mpvVideo.loopFile
+                                                playerPage.revealControls()
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 1
+                                    color: "#18ffffff"
+                                }
+
+                                // Section 3: Subtitles & Audio Sync
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: t("player.syncSection")
+                                        color: "#b8ffffff"
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: t("player.subtitleScale")
+                                            color: "#ebffffff"
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                        }
+
+                                        PlayerSettingStepper {
+                                            valueText: Math.round(appViewModel.playerSubtitleScale * 100) + "%"
+                                            canDecrement: appViewModel.playerSubtitleScale > 0.61
+                                            canIncrement: appViewModel.playerSubtitleScale < 1.99
+                                            canReset: Math.abs(appViewModel.playerSubtitleScale - 1.0) >= 0.01
+                                            onDecrementClicked: {
+                                                appViewModel.playerSubtitleScale = Math.max(0.6, appViewModel.playerSubtitleScale - 0.1)
+                                                playerPage.revealControls()
+                                            }
+                                            onIncrementClicked: {
+                                                appViewModel.playerSubtitleScale = Math.min(2.0, appViewModel.playerSubtitleScale + 0.1)
+                                                playerPage.revealControls()
+                                            }
+                                            onResetClicked: {
+                                                appViewModel.playerSubtitleScale = 1.0
+                                                playerPage.revealControls()
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: t("player.subtitleDelay")
+                                            color: "#ebffffff"
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                        }
+
+                                        PlayerSettingStepper {
+                                            valueText: playerPage.formatDelaySeconds(mpvVideo.subtitleDelay)
+                                            canDecrement: mpvVideo.subtitleDelay > -29.95
+                                            canIncrement: mpvVideo.subtitleDelay < 29.95
+                                            canReset: Math.abs(mpvVideo.subtitleDelay) >= 0.05
+                                            onDecrementClicked: {
+                                                mpvVideo.subtitleDelay = Math.round((mpvVideo.subtitleDelay - 0.1) * 10) / 10
+                                                playerPage.revealControls()
+                                            }
+                                            onIncrementClicked: {
+                                                mpvVideo.subtitleDelay = Math.round((mpvVideo.subtitleDelay + 0.1) * 10) / 10
+                                                playerPage.revealControls()
+                                            }
+                                            onResetClicked: {
+                                                mpvVideo.subtitleDelay = 0.0
+                                                playerPage.revealControls()
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: t("player.audioDelay")
+                                            color: "#ebffffff"
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                        }
+
+                                        PlayerSettingStepper {
+                                            valueText: playerPage.formatDelaySeconds(mpvVideo.audioDelay)
+                                            canDecrement: mpvVideo.audioDelay > -29.95
+                                            canIncrement: mpvVideo.audioDelay < 29.95
+                                            canReset: Math.abs(mpvVideo.audioDelay) >= 0.05
+                                            onDecrementClicked: {
+                                                mpvVideo.audioDelay = Math.round((mpvVideo.audioDelay - 0.1) * 10) / 10
+                                                playerPage.revealControls()
+                                            }
+                                            onIncrementClicked: {
+                                                mpvVideo.audioDelay = Math.round((mpvVideo.audioDelay + 0.1) * 10) / 10
+                                                playerPage.revealControls()
+                                            }
+                                            onResetClicked: {
+                                                mpvVideo.audioDelay = 0.0
+                                                playerPage.revealControls()
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 1
+                                    color: "#18ffffff"
+                                }
+
+                                // Section 4: Controls & Renderer
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: t("player.interfaceSection")
+                                        color: "#b8ffffff"
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: t("player.showRemainingTime")
+                                            color: "#ebffffff"
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                        }
+
+                                        PlayerGlassSwitch {
+                                            checked: appViewModel.playerShowRemainingTime
+                                            Accessible.name: t("player.showRemainingTime")
+                                            onClicked: {
+                                                appViewModel.playerShowRemainingTime = !appViewModel.playerShowRemainingTime
+                                                playerPage.revealControls()
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Label {
+                                            text: t("settings.playerLayout")
+                                            color: "#ebffffff"
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Item { Layout.fillWidth: true }
+
+                                        Rectangle {
+                                            Layout.preferredWidth: 136
+                                            Layout.preferredHeight: 28
+                                            radius: 8
+                                            color: "#14ffffff"
+                                            border.width: 1
+                                            border.color: "#18ffffff"
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.margins: 2
+                                                spacing: 2
+
+                                                Repeater {
+                                                    model: [
+                                                        { mode: "trendy", label: t("option.playerTrendy") },
+                                                        { mode: "traditional", label: t("option.playerTraditional") }
+                                                    ]
+
+                                                    delegate: Button {
+                                                        id: layoutChoiceBtn
+                                                        required property var modelData
+                                                        readonly property bool activeChoice: appViewModel.playerLayout === modelData.mode
+                                                        Layout.fillWidth: true
+                                                        Layout.fillHeight: true
+                                                        padding: 0
+                                                        hoverEnabled: true
+                                                        Accessible.name: modelData.label
+                                                        contentItem: Label {
+                                                            text: layoutChoiceBtn.modelData.label
+                                                            color: layoutChoiceBtn.activeChoice ? "#111114"
+                                                                : layoutChoiceBtn.hovered ? "#ffffff" : "#c8ffffff"
+                                                            font.pixelSize: 11
+                                                            font.weight: layoutChoiceBtn.activeChoice ? Font.DemiBold : Font.Medium
+                                                            horizontalAlignment: Text.AlignHCenter
+                                                            verticalAlignment: Text.AlignVCenter
+                                                        }
+                                                        background: Rectangle {
+                                                            radius: 6
+                                                            color: layoutChoiceBtn.activeChoice ? "#f2ffffff"
+                                                                : layoutChoiceBtn.hovered ? "#1effffff" : "transparent"
+                                                            Behavior on color { ColorAnimation { duration: 110 } }
+                                                        }
+                                                        onClicked: {
+                                                            appViewModel.playerLayout = modelData.mode
+                                                            playerPage.revealControls()
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        visible: Qt.platform.os === "windows"
+                                        spacing: 2
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 8
+
+                                            Label {
+                                                text: t("settings.videoOutputBackend")
+                                                color: "#ebffffff"
+                                                font.pixelSize: 13
+                                                font.weight: Font.Medium
+                                            }
+
+                                            Item { Layout.fillWidth: true }
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 152
+                                                Layout.preferredHeight: 28
+                                                radius: 8
+                                                color: "#14ffffff"
+                                                border.width: 1
+                                                border.color: "#18ffffff"
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.margins: 2
+                                                    spacing: 2
+
+                                                    Repeater {
+                                                        model: [
+                                                            { vulkan: false, label: t("option.videoOutputAuto").split(" ")[0] },
+                                                            { vulkan: true, label: "Vulkan" }
+                                                        ]
+
+                                                        delegate: Button {
+                                                            id: backendChoiceBtn
+                                                            required property var modelData
+                                                            readonly property bool activeBackend: appViewModel.preferVulkanVideoOutput === modelData.vulkan
+                                                            Layout.fillWidth: true
+                                                            Layout.fillHeight: true
+                                                            padding: 0
+                                                            hoverEnabled: true
+                                                            Accessible.name: modelData.label
+                                                            contentItem: Label {
+                                                                text: backendChoiceBtn.modelData.label
+                                                                color: backendChoiceBtn.activeBackend ? "#111114"
+                                                                    : backendChoiceBtn.hovered ? "#ffffff" : "#c8ffffff"
+                                                                font.pixelSize: 11
+                                                                font.weight: backendChoiceBtn.activeBackend ? Font.DemiBold : Font.Medium
+                                                                horizontalAlignment: Text.AlignHCenter
+                                                                verticalAlignment: Text.AlignVCenter
+                                                                elide: Text.ElideRight
+                                                            }
+                                                            background: Rectangle {
+                                                                radius: 6
+                                                                color: backendChoiceBtn.activeBackend ? "#f2ffffff"
+                                                                    : backendChoiceBtn.hovered ? "#1effffff" : "transparent"
+                                                                Behavior on color { ColorAnimation { duration: 110 } }
+                                                            }
+                                                            onClicked: {
+                                                                appViewModel.preferVulkanVideoOutput = modelData.vulkan
+                                                                playerPage.revealControls()
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        MutedText {
+                                            Layout.fillWidth: true
+                                            text: t("player.nextPlaybackHint")
+                                            color: "#66ffffff"
+                                            font.pixelSize: 10
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            visible: playerPage.trackMenuMode !== "speed" && playerPage.trackMenuMode !== "iptv"
+                            visible: playerPage.trackMenuMode === "subtitle" || playerPage.trackMenuMode === "audio"
 
                             ListView {
                                 id: trackMenuList
@@ -17105,14 +18011,31 @@ ApplicationWindow {
 
                         Item { Layout.fillWidth: true }
 
-                        // Right: fixed-width right-aligned airport split-flap live metrics capsule
+                        // Right: customizable fixed-slot right-aligned airport split-flap live metrics capsule
                         PlayerGlassPanel {
-                            visible: !playerPage.exitConfirmVisible
+                            id: topMetricsCapsule
+                            readonly property var enabledMetrics: appViewModel.playerHudMetrics
+                            readonly property real computedWidth: {
+                                var list = enabledMetrics
+                                if (!list || list.length === 0) return 0
+                                var total = 24
+                                for (var i = 0; i < list.length; ++i) {
+                                    total += playerPage.hudMetricSlotWidth(list[i])
+                                    if (i > 0) total += 17
+                                }
+                                return Math.min(Math.max(120, playerPage.width - 280), total)
+                            }
+                            visible: !playerPage.exitConfirmVisible && enabledMetrics.length > 0
                             Layout.alignment: Qt.AlignVCenter
                             Layout.preferredHeight: 36
-                            Layout.preferredWidth: 204
+                            Layout.preferredWidth: computedWidth
                             cornerRadius: 18
                             surfaceOpacity: 0.78
+
+                            Behavior on Layout.preferredWidth {
+                                enabled: appViewModel.pageTransitionsEnabled && playerTopChromeWindow.visible
+                                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                            }
 
                             HoverHandler {
                                 id: topMetricsHover
@@ -17126,9 +18049,12 @@ ApplicationWindow {
                                 hoverEnabled: true
                                 Accessible.name: t("player.videoInfo")
                                 readonly property var netParts: playerPage.networkSpeedParts(mpvVideo.networkSpeedBytesPerSecond)
+                                readonly property var cacheParts: playerPage.cacheDurationParts(mpvVideo.cacheDurationSeconds)
+                                readonly property var bitParts: playerPage.bitrateParts(mpvVideo.videoBitrate)
 
                                 contentItem: Item {
                                     anchors.fill: parent
+                                    clip: true
 
                                     Row {
                                         anchors.right: parent.right
@@ -17136,69 +18062,210 @@ ApplicationWindow {
                                         anchors.verticalCenter: parent.verticalCenter
                                         spacing: 6
 
-                                        // FPS split-flap readout (right-aligned)
-                                        Row {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            spacing: 4
+                                        Repeater {
+                                            model: topMetricsCapsule.enabledMetrics
 
-                                            SplitFlapText {
+                                            delegate: Row {
+                                                id: hudMetricSlot
+                                                required property string modelData
+                                                required property int index
                                                 anchors.verticalCenter: parent.verticalCenter
-                                                text: playerPage.liveFrameRateDigits(mpvVideo.currentFrameRate)
-                                                slotCount: 4
-                                                cellWidth: 11
-                                                cellHeight: 20
-                                                fontSize: 11
-                                                animationsEnabled: appViewModel.pageTransitionsEnabled
-                                            }
+                                                spacing: 6
 
-                                            Label {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                text: "FPS"
-                                                color: "#99ffffff"
-                                                font.pixelSize: 10
-                                                font.weight: Font.DemiBold
-                                            }
-                                        }
-
-                                        Label {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: "\u00B7"
-                                            color: "#66ffffff"
-                                            font.pixelSize: 12
-                                            font.weight: Font.Bold
-                                        }
-
-                                        // Network speed split-flap readout (fixed right-aligned slot)
-                                        Item {
-                                            width: 84
-                                            height: 20
-                                            anchors.verticalCenter: parent.verticalCenter
-
-                                            Row {
-                                                anchors.right: parent.right
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                spacing: 3
-
-                                                SplitFlapText {
+                                                Label {
+                                                    visible: hudMetricSlot.index > 0
                                                     anchors.verticalCenter: parent.verticalCenter
-                                                    text: topMetricsChip.netParts.value
-                                                    slotCount: 4
-                                                    cellWidth: 11
-                                                    cellHeight: 20
-                                                    fontSize: 11
-                                                    animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                    text: "\u00B7"
+                                                    color: "#66ffffff"
+                                                    font.pixelSize: 12
+                                                    font.weight: Font.Bold
                                                 }
 
-                                                SplitFlapText {
+                                                Item {
+                                                    width: playerPage.hudMetricSlotWidth(hudMetricSlot.modelData)
+                                                    height: 20
                                                     anchors.verticalCenter: parent.verticalCenter
-                                                    visible: topMetricsChip.netParts.unit.length > 0
-                                                    text: topMetricsChip.netParts.unit
-                                                    singleFlap: true
-                                                    cellWidth: 32
-                                                    cellHeight: 20
-                                                    fontSize: 10
-                                                    textColor: "#b8ffffff"
-                                                    animationsEnabled: appViewModel.pageTransitionsEnabled
+
+                                                    // FPS
+                                                    Row {
+                                                        visible: hudMetricSlot.modelData === "fps"
+                                                        anchors.right: parent.right
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        spacing: 4
+
+                                                        SplitFlapText {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            text: playerPage.liveFrameRateDigits(mpvVideo.currentFrameRate)
+                                                            slotCount: 4
+                                                            cellWidth: 11
+                                                            cellHeight: 20
+                                                            fontSize: 11
+                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                        }
+
+                                                        Label {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            text: "FPS"
+                                                            color: "#99ffffff"
+                                                            font.pixelSize: 10
+                                                            font.weight: Font.DemiBold
+                                                        }
+                                                    }
+
+                                                    // Network speed
+                                                    Row {
+                                                        visible: hudMetricSlot.modelData === "network"
+                                                        anchors.right: parent.right
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        spacing: 3
+
+                                                        SplitFlapText {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            text: topMetricsChip.netParts.value
+                                                            slotCount: 4
+                                                            cellWidth: 11
+                                                            cellHeight: 20
+                                                            fontSize: 11
+                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                        }
+
+                                                        SplitFlapText {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            visible: topMetricsChip.netParts.unit.length > 0
+                                                            text: topMetricsChip.netParts.unit
+                                                            singleFlap: true
+                                                            cellWidth: 32
+                                                            cellHeight: 20
+                                                            fontSize: 10
+                                                            textColor: "#b8ffffff"
+                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                        }
+                                                    }
+
+                                                    // CPU usage
+                                                    Row {
+                                                        visible: hudMetricSlot.modelData === "cpu"
+                                                        anchors.right: parent.right
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        spacing: 3
+
+                                                        SplitFlapText {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            text: playerPage.percentDigits(appViewModel.systemCpuUsagePercent)
+                                                            slotCount: 3
+                                                            cellWidth: 11
+                                                            cellHeight: 20
+                                                            fontSize: 11
+                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                        }
+
+                                                        Label {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            text: "% CPU"
+                                                            color: "#99ffffff"
+                                                            font.pixelSize: 10
+                                                            font.weight: Font.DemiBold
+                                                        }
+                                                    }
+
+                                                    // GPU usage
+                                                    Row {
+                                                        visible: hudMetricSlot.modelData === "gpu"
+                                                        anchors.right: parent.right
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        spacing: 3
+
+                                                        SplitFlapText {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            text: playerPage.percentDigits(appViewModel.systemGpuUsagePercent)
+                                                            slotCount: 3
+                                                            cellWidth: 11
+                                                            cellHeight: 20
+                                                            fontSize: 11
+                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                        }
+
+                                                        Label {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            text: "% GPU"
+                                                            color: "#99ffffff"
+                                                            font.pixelSize: 10
+                                                            font.weight: Font.DemiBold
+                                                        }
+                                                    }
+
+                                                    // Cached buffer duration
+                                                    Row {
+                                                        visible: hudMetricSlot.modelData === "cache"
+                                                        anchors.right: parent.right
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        spacing: 3
+
+                                                        SplitFlapText {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            text: topMetricsChip.cacheParts.value
+                                                            slotCount: 3
+                                                            cellWidth: 11
+                                                            cellHeight: 20
+                                                            fontSize: 11
+                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                        }
+
+                                                        Label {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            text: topMetricsChip.cacheParts.unit
+                                                            color: "#99ffffff"
+                                                            font.pixelSize: 10
+                                                            font.weight: Font.DemiBold
+                                                        }
+                                                    }
+
+                                                    // Video bitrate
+                                                    Row {
+                                                        visible: hudMetricSlot.modelData === "bitrate"
+                                                        anchors.right: parent.right
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        spacing: 3
+
+                                                        SplitFlapText {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            text: topMetricsChip.bitParts.value
+                                                            slotCount: 4
+                                                            cellWidth: 11
+                                                            cellHeight: 20
+                                                            fontSize: 11
+                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                        }
+
+                                                        SplitFlapText {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            visible: topMetricsChip.bitParts.unit.length > 0
+                                                            text: topMetricsChip.bitParts.unit
+                                                            singleFlap: true
+                                                            cellWidth: 32
+                                                            cellHeight: 20
+                                                            fontSize: 10
+                                                            textColor: "#b8ffffff"
+                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                        }
+                                                    }
+
+                                                    // Current system clock
+                                                    Row {
+                                                        visible: hudMetricSlot.modelData === "clock"
+                                                        anchors.right: parent.right
+                                                        anchors.verticalCenter: parent.verticalCenter
+
+                                                        SplitFlapText {
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            text: playerPage.currentClockText
+                                                            slotCount: 5
+                                                            cellWidth: 11
+                                                            cellHeight: 20
+                                                            fontSize: 11
+                                                            animationsEnabled: appViewModel.pageTransitionsEnabled
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -17279,8 +18346,8 @@ ApplicationWindow {
                             }
 
                             MutedText {
-                                visible: !playerPage.exitConfirmVisible
-                                Layout.preferredWidth: 132
+                                visible: !playerPage.exitConfirmVisible && appViewModel.playerHudMetrics.length > 0
+                                Layout.preferredWidth: 148
                                 text: playerPage.playbackMetricsText()
                                 color: "#b8ffffff"
                                 font.pixelSize: 10
@@ -17486,6 +18553,20 @@ ApplicationWindow {
                                     active: playerPage.videoInfoVisible
                                     Accessible.name: t("player.info")
                                     onClicked: playerPage.openVideoInfo(traditionalInfoButton, false)
+                                }
+
+                                PlayerChromeButton {
+                                    id: traditionalSettingsButton
+                                    objectName: "traditionalPlayerSettingsButton"
+                                    compact: true
+                                    iconOnly: true
+                                    iconKind: "settings"
+                                    active: playerPage.trackMenuVisible && playerPage.effectiveTrackMenuMode === "settings"
+                                    Accessible.name: t("player.settings")
+                                    onClicked: {
+                                        playerPage.openTrackMenu("settings", traditionalSettingsButton)
+                                        playerPage.revealControls()
+                                    }
                                 }
                             }
                         }
@@ -17762,7 +18843,7 @@ ApplicationWindow {
                                     }
 
                                     onClicked: {
-                                        playerPage.showRemainingTime = !playerPage.showRemainingTime
+                                        appViewModel.playerShowRemainingTime = !appViewModel.playerShowRemainingTime
                                         playerPage.revealControls()
                                     }
                                 }
@@ -17929,6 +19010,20 @@ ApplicationWindow {
                                     active: playerPage.videoInfoVisible && !playerPage.effectiveInfoFromTop
                                     Accessible.name: t("player.info")
                                     onClicked: playerPage.openVideoInfo(infoTrackButton, false)
+                                }
+
+                                PlayerChromeButton {
+                                    id: settingsTrackButton
+                                    objectName: "playerSettingsButton"
+                                    iconOnly: true
+                                    implicitWidth: 34
+                                    iconKind: "settings"
+                                    active: playerPage.trackMenuVisible && playerPage.effectiveTrackMenuMode === "settings"
+                                    Accessible.name: t("player.settings")
+                                    onClicked: {
+                                        playerPage.openTrackMenu("settings", settingsTrackButton)
+                                        playerPage.revealControls()
+                                    }
                                 }
 
                                 Rectangle {

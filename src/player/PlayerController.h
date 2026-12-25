@@ -106,6 +106,20 @@ public:
     bool initializeHeadless(bool enableAudioOutput = false);
     void setLiveStream(bool enabled);
     void setPictureInPictureActive(bool active);
+    bool hardwareDecoding() const { return m_hardwareDecoding; }
+    void setHardwareDecoding(bool enabled);
+    bool smoothInterpolation() const { return m_smoothInterpolation; }
+    void setSmoothInterpolation(bool enabled);
+    QString videoAspectMode() const { return m_videoAspectMode; }
+    void setVideoAspectMode(const QString& mode);
+    bool loopFile() const { return m_loopFile; }
+    void setLoopFile(bool enabled);
+    double subtitleScale() const { return m_subtitleScale; }
+    void setSubtitleScale(double scale);
+    double subtitleDelay() const { return m_subtitleDelay; }
+    void setSubtitleDelay(double seconds);
+    double audioDelay() const { return m_audioDelay; }
+    void setAudioDelay(double seconds);
     bool paused() const;
     bool loading() const;
     bool buffering() const;
@@ -167,6 +181,7 @@ signals:
     void playbackStateChanged();
     void volumeChanged();
     void speedChanged();
+    void playbackOptionsChanged();
     void videoInfoChanged();
     void audioMetadataChanged();
     void audioCoverChanged();
@@ -186,6 +201,8 @@ signals:
 private:
     void observeProperties();
     void applyVideoTimingProfile();
+    void applyVideoAspectMode();
+    void applyPlaybackOptionsToHandle();
     void processEvents();
     void samplePlaybackMetrics();
     void sampleVideoOutputDrops(qint64 elapsedMs);
@@ -237,6 +254,13 @@ private:
     bool m_automaticVideoOutput { true };
     bool m_liveStream { false };
     bool m_pictureInPictureActive { false };
+    bool m_hardwareDecoding { true };
+    bool m_smoothInterpolation { true };
+    QString m_videoAspectMode { QStringLiteral("fit") };
+    bool m_loopFile { false };
+    double m_subtitleScale { 1.0 };
+    double m_subtitleDelay { 0.0 };
+    double m_audioDelay { 0.0 };
     bool m_headlessAudioOutput { false };
     bool m_paused { false };
     bool m_loading { false };
