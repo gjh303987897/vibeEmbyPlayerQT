@@ -335,6 +335,7 @@ qt_add_qml_module(vibePlayerQT
         qml/PlayerVectorIcon.qml
         qml/SplitFlapText.qml
         qml/WebDavPage.qml
+        qml/WebDavTransferPanel.qml
         qml/ImageCacheManager.qml
         qml/ImagePreloader.qml
         qml/DataProcessManager.qml
@@ -641,7 +642,7 @@ if(BUILD_TESTING)
         PREFIX "/qt/qml/VibePlayer"
         FILES qml/ImageCacheManager.qml qml/ImagePreloader.qml qml/DataProcessManager.qml
             qml/BindingOptimizer.qml qml/ServiceCardSheen.qml qml/PictureInPicture.qml
-            qml/PlayerGlassPanel.qml qml/PlayerVectorIcon.qml qml/SplitFlapText.qml qml/WebDavPage.qml qml/DataWorker.mjs)
+            qml/PlayerGlassPanel.qml qml/PlayerVectorIcon.qml qml/SplitFlapText.qml qml/WebDavPage.qml qml/WebDavTransferPanel.qml qml/DataWorker.mjs)
     set_target_properties(app_viewmodel_state_test PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
     qt_add_qml_module(app_viewmodel_state_test
         URI VibePlayerTest

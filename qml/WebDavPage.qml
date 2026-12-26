@@ -788,7 +788,7 @@ Item {
         onTriggered: {
             elapsedMs += interval
             var view = webDavRoot.isTransfersSection
-                ? (vm.selectedTransferGroupId.length > 0 ? webDavTransferDetailList : webDavTransferList)
+                ? inlineTransfersView.activeListView
                 : webDavRoot.isShortcutSection
                     ? shortcutsListView
                     : webDavRoot.activeScrollView()
@@ -1598,37 +1598,110 @@ Item {
                 }
             }
 
-            // Transfers header bar (inline inside WebDAV sidebar)
+            // Transfers header bar (Apple-style inline header synced with group drill-down)
             RowLayout {
+                id: davTransfersHeader
                 Layout.fillWidth: true
+                Layout.fillHeight: false
                 spacing: 10
                 visible: webDavRoot.isTransfersSection
 
+                readonly property bool inGroupDetail: vm.selectedTransferGroupId.length > 0
+                onInGroupDetailChanged: {
+                    if (webDavRoot.animate) {
+                        davTransfersTitleSlide.from = inGroupDetail ? 10 : -10
+                        davTransfersTitleAnim.restart()
+                    }
+                }
+
                 DavActionButton {
-                    visible: vm.selectedTransferGroupId.length > 0
-                    implicitWidth: 32
-                    implicitHeight: 32
+                    visible: davTransfersHeader.inGroupDetail
+                    implicitWidth: 34
+                    implicitHeight: 34
                     text: "\u2039"
                     tooltipText: webDavRoot.t("transfers.title")
                     onClicked: vm.closeTransferGroup()
                 }
 
                 ColumnLayout {
+                    id: davTransfersTitleCol
                     Layout.fillWidth: true
+                    Layout.fillHeight: false
+                    Layout.alignment: Qt.AlignVCenter
                     spacing: 2
-                    Label {
-                        Layout.fillWidth: true
-                        text: vm.selectedTransferGroupId.length > 0
-                            ? vm.selectedTransferGroupTitle
-                            : webDavRoot.t("transfers.title")
-                        color: webDavRoot.theme.text
-                        font.pixelSize: 20
-                        font.bold: true
-                        elide: Text.ElideRight
+                    transform: Translate { id: davTransfersTitleOffset }
+
+                    ParallelAnimation {
+                        id: davTransfersTitleAnim
+                        NumberAnimation {
+                            id: davTransfersTitleSlide
+                            target: davTransfersTitleOffset
+                            property: "x"
+                            from: 10
+                            to: 0
+                            duration: 200
+                            easing.type: Easing.OutCubic
+                        }
+                        NumberAnimation {
+                            target: davTransfersTitleCol
+                            property: "opacity"
+                            from: 0.32
+                            to: 1.0
+                            duration: 180
+                            easing.type: Easing.OutCubic
+                        }
                     }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: false
+                        spacing: 8
+
+                        Label {
+                            text: davTransfersHeader.inGroupDetail
+                                ? vm.selectedTransferGroupTitle
+                                : webDavRoot.t("transfers.title")
+                            color: webDavRoot.theme.text
+                            font.pixelSize: 20
+                            font.weight: Font.Bold
+                            elide: Text.ElideRight
+                            Layout.maximumWidth: Math.max(160, davTransfersTitleCol.width - 80)
+                        }
+
+                        Rectangle {
+                            visible: !davTransfersHeader.inGroupDetail && vm.activeTransferCount > 0
+                            Layout.preferredHeight: 21
+                            Layout.preferredWidth: davActiveHeaderBadge.implicitWidth + 14
+                            radius: 10.5
+                            color: webDavRoot.withAlpha(webDavRoot.accentColor, webDavRoot.darkTheme ? 0.18 : 0.10)
+                            border.width: 1
+                            border.color: webDavRoot.withAlpha(webDavRoot.accentColor, 0.30)
+
+                            RowLayout {
+                                id: davActiveHeaderBadge
+                                anchors.centerIn: parent
+                                spacing: 5
+
+                                Rectangle {
+                                    Layout.preferredWidth: 6
+                                    Layout.preferredHeight: 6
+                                    radius: 3
+                                    color: webDavRoot.accentColor
+                                }
+
+                                Label {
+                                    text: String(vm.activeTransferCount)
+                                    color: webDavRoot.accentColor
+                                    font.pixelSize: 11
+                                    font.weight: Font.Bold
+                                }
+                            }
+                        }
+                    }
+
                     Label {
                         Layout.fillWidth: true
-                        text: vm.selectedTransferGroupId.length > 0
+                        text: davTransfersHeader.inGroupDetail
                             ? webDavRoot.t("transfers.detailsSubtitle")
                             : webDavRoot.t("transfers.subtitle")
                         color: webDavRoot.theme.muted
@@ -1638,8 +1711,36 @@ Item {
                 }
 
                 DavActionButton {
-                    visible: vm.selectedTransferGroupId.length === 0
-                        && vm.completedTransferCount + vm.failedTransferCount > 0
+                    id: inlineTransferUploadBtn
+                    visible: !davTransfersHeader.inGroupDetail
+                    primary: true
+                    iconSource: "qrc:/app/icons/glyphs/webdav-upload.svg"
+                    text: webDavRoot.wideToolbar ? (webDavRoot.t("webdav.uploadMenu") + " ▾") : ""
+                    tooltipText: webDavRoot.t("webdav.uploadMenu")
+                    enabled: !vm.webDavUploadPreparing
+                    onClicked: inlineTransferUploadMenu.popup(inlineTransferUploadBtn, 0, inlineTransferUploadBtn.height + 6)
+
+                    DavMenu {
+                        id: inlineTransferUploadMenu
+                        DavMenuItem {
+                            glyphSource: "qrc:/app/icons/glyphs/webdav-file.svg"
+                            text: webDavRoot.t("webdav.uploadFiles")
+                            onTriggered: vm.chooseWebDavUploadFiles()
+                        }
+                        DavMenuItem {
+                            glyphSource: "qrc:/app/icons/glyphs/webdav-folder.svg"
+                            glyphTint: webDavRoot.categoryColor("folder")
+                            text: webDavRoot.t("webdav.uploadFolder")
+                            onTriggered: vm.chooseWebDavUploadFolder()
+                        }
+                    }
+                }
+
+                DavActionButton {
+                    visible: !davTransfersHeader.inGroupDetail
+                        && (vm.completedTransferCount + vm.failedTransferCount > 0)
+                    iconSource: "qrc:/app/icons/glyphs/check.svg"
+                    iconTint: webDavRoot.theme.success
                     text: webDavRoot.t("transfers.clearFinished")
                     onClicked: vm.clearFinishedTransfers()
                 }
@@ -3066,622 +3167,22 @@ Item {
                     }
                 }
 
-                // 6.5) Inline Transfers Section (unified with WebDAV sidebar transitions)
-                ColumnLayout {
+                // 6.5) Inline Transfers Section (Apple-style Bento telemetry & animated cards)
+                WebDavTransferPanel {
                     id: inlineTransfersView
                     objectName: "webDavInlineTransfersView"
                     anchors.fill: parent
-                    spacing: 12
                     visible: webDavRoot.isTransfersSection
-
-                    readonly property bool showingDetails: vm.selectedTransferGroupId.length > 0
-                    readonly property var visibleModel: showingDetails
-                        ? vm.transferDetailTasks : vm.transferTasks
-
-                    function filterLabel(filter) {
-                        switch (filter) {
-                        case "incomplete": return webDavRoot.t("transfers.filterIncomplete")
-                        case "completed": return webDavRoot.t("transfers.filterCompleted")
-                        case "failed": return webDavRoot.t("transfers.filterFailed")
-                        case "canceled": return webDavRoot.t("transfers.filterCanceled")
-                        default: return webDavRoot.t("transfers.filterAll")
-                        }
-                    }
-
-                    // Summary strip
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 68
-                        radius: 12
-                        color: webDavRoot.theme.elevated
-                        border.color: webDavRoot.theme.border
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 8
-                            spacing: 0
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-                                Label {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: webDavRoot.t("transfers.pending")
-                                    color: webDavRoot.theme.muted
-                                    font.pixelSize: 11
-                                    elide: Text.ElideRight
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: String(vm.activeTransferCount)
-                                    color: vm.activeTransferCount > 0 ? webDavRoot.accentColor : webDavRoot.theme.text
-                                    font.pixelSize: 18
-                                    font.bold: true
-                                }
-                            }
-
-                            Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 34; color: webDavRoot.theme.border }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-                                Label {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: webDavRoot.t("transfers.completed")
-                                    color: webDavRoot.theme.muted
-                                    font.pixelSize: 11
-                                    elide: Text.ElideRight
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: String(vm.completedTransferCount)
-                                    color: vm.completedTransferCount > 0 ? webDavRoot.theme.success : webDavRoot.theme.text
-                                    font.pixelSize: 18
-                                    font.bold: true
-                                }
-                            }
-
-                            Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 34; color: webDavRoot.theme.border }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-                                Label {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: webDavRoot.t("transfers.failed")
-                                    color: webDavRoot.theme.muted
-                                    font.pixelSize: 11
-                                    elide: Text.ElideRight
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: String(vm.failedTransferCount)
-                                    color: vm.failedTransferCount > 0 ? webDavRoot.theme.danger : webDavRoot.theme.text
-                                    font.pixelSize: 18
-                                    font.bold: true
-                                }
-                            }
-
-                            Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 34; color: webDavRoot.theme.border }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-                                Label {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: webDavRoot.t("transfers.speed")
-                                    color: webDavRoot.theme.muted
-                                    font.pixelSize: 11
-                                    elide: Text.ElideRight
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: vm.transferUploadBytesPerSecond > 0 && vm.transferDownloadBytesPerSecond === 0
-                                        ? "\u2191 " + webDavRoot.formatBytes(vm.transferUploadBytesPerSecond) + "/s"
-                                        : "\u2193 " + webDavRoot.formatBytes(vm.transferDownloadBytesPerSecond) + "/s"
-                                    color: (vm.transferDownloadBytesPerSecond > 0 || vm.transferUploadBytesPerSecond > 0)
-                                        ? webDavRoot.accentColor : webDavRoot.theme.text
-                                    font.pixelSize: 14
-                                    font.bold: true
-                                    elide: Text.ElideRight
-                                }
-                            }
-
-                            Rectangle {
-                                visible: mainContentPane.width >= 680
-                                Layout.preferredWidth: 1
-                                Layout.preferredHeight: 34
-                                color: webDavRoot.theme.border
-                            }
-
-                            ColumnLayout {
-                                visible: mainContentPane.width >= 680
-                                Layout.fillWidth: true
-                                spacing: 2
-                                readonly property bool showUploadRem: vm.transferHasActiveUploads && !vm.transferHasActiveDownloads
-                                readonly property double remBytes: showUploadRem
-                                    ? vm.transferRemainingUploadBytes : vm.transferRemainingBytes
-                                Label {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: parent.showUploadRem
-                                        ? webDavRoot.t("transfers.remainingUpload")
-                                        : webDavRoot.t("transfers.remainingDownload")
-                                    color: webDavRoot.theme.muted
-                                    font.pixelSize: 11
-                                    elide: Text.ElideRight
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: parent.remBytes >= 0
-                                        ? webDavRoot.formatBytes(parent.remBytes)
-                                        : webDavRoot.t("transfers.unknown")
-                                    color: parent.remBytes > 0 ? webDavRoot.theme.warning : webDavRoot.theme.text
-                                    font.pixelSize: 14
-                                    font.bold: true
-                                    elide: Text.ElideRight
-                                }
-                            }
-                        }
-                    }
-
-                    // Group detail status filter bar
-                    Rectangle {
-                        visible: inlineTransfersView.showingDetails
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 36
-                        radius: 10
-                        color: webDavRoot.theme.elevated
-                        border.color: webDavRoot.theme.border
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 3
-                            spacing: 3
-
-                            Repeater {
-                                model: ["all", "incomplete", "completed", "failed", "canceled"]
-                                delegate: Button {
-                                    id: transferFilterBtn
-                                    required property string modelData
-                                    readonly property bool selected: vm.transferDetailFilter === modelData
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    hoverEnabled: true
-                                    text: inlineTransfersView.filterLabel(modelData)
-                                    onClicked: vm.transferDetailFilter = modelData
-                                    background: Rectangle {
-                                        radius: 7
-                                        color: transferFilterBtn.selected
-                                            ? webDavRoot.withAlpha(webDavRoot.accentColor, webDavRoot.darkTheme ? 0.24 : 0.14)
-                                            : transferFilterBtn.hovered ? webDavRoot.theme.elevatedHover : "transparent"
-                                        Behavior on color { enabled: webDavRoot.animate; ColorAnimation { duration: 110 } }
-                                    }
-                                    contentItem: Label {
-                                        text: transferFilterBtn.text
-                                        color: transferFilterBtn.selected ? webDavRoot.accentColor : webDavRoot.theme.text
-                                        font.pixelSize: 12
-                                        font.weight: transferFilterBtn.selected ? Font.DemiBold : Font.Medium
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Task list / Group detail list with horizontal slide
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-
-                        Component {
-                            id: davTransferDelegateComp
-                            Rectangle {
-                                id: taskCard
-                                property bool collapsingToZero: false
-                                readonly property bool isGroup: model.isGroup
-                                readonly property string taskStatus: model.status
-                                readonly property string taskDirection: model.direction
-
-                                function statusText() {
-                                    switch (taskStatus) {
-                                    case "queued": return webDavRoot.t("transfers.statusQueued")
-                                    case "running":
-                                        if (taskDirection === "upload") return webDavRoot.t("transfers.statusUploading")
-                                        if (taskDirection === "mkdir") return webDavRoot.t("transfers.statusCreatingFolder")
-                                        return webDavRoot.t("transfers.statusRunning")
-                                    case "retrying": return webDavRoot.t("transfers.statusRetrying")
-                                    case "paused": return webDavRoot.t("transfers.statusPaused")
-                                    case "done": return webDavRoot.t("transfers.statusDone")
-                                    case "failed": return webDavRoot.t("transfers.statusFailed")
-                                    case "canceled": return webDavRoot.t("transfers.statusCanceled")
-                                    default: return taskStatus
-                                    }
-                                }
-
-                                function statusColor() {
-                                    switch (taskStatus) {
-                                    case "done": return webDavRoot.theme.success
-                                    case "failed": return webDavRoot.theme.danger
-                                    case "canceled": return webDavRoot.theme.subtle
-                                    case "running": return webDavRoot.accentColor
-                                    default: return webDavRoot.theme.warning
-                                    }
-                                }
-
-                                function localizedDetail() {
-                                    var text = model.detail || ""
-                                    switch (text) {
-                                    case "Waiting": return webDavRoot.t("transfers.detailWaiting")
-                                    case "Running": return webDavRoot.t("transfers.detailRunning")
-                                    case "Paused": return webDavRoot.t("transfers.detailPaused")
-                                    case "Canceled": return webDavRoot.t("transfers.detailCanceled")
-                                    default: break
-                                    }
-                                    var match = text.match(/^Retry attempt (\d+)\/(\d+)$/)
-                                    if (match) return webDavRoot.t("transfers.retryAttempt").arg(match[1]).arg(match[2])
-                                    match = text.match(/^Retrying in (\d+) s \(attempt (\d+)\/(\d+)\): ([\s\S]*)$/)
-                                    if (match) return webDavRoot.t("transfers.retryingIn").arg(match[1]).arg(match[2]).arg(match[3]).arg(match[4])
-                                    match = text.match(/^(\d+) \/ (\d+) files$/)
-                                    if (match) return webDavRoot.t("transfers.filesProgress").arg(match[1]).arg(match[2])
-                                    return text
-                                }
-
-                                function uploadStatusText() {
-                                    if (taskStatus !== "running") return localizedDetail()
-                                    if (model.bytesPerSecond > 0 && model.bytesRemaining > 0) {
-                                        var finish = new Date(Date.now() + model.bytesRemaining / model.bytesPerSecond * 1000)
-                                        return webDavRoot.t("transfers.finishAt").arg(Qt.formatTime(finish, "hh:mm"))
-                                    }
-                                    if (isGroup) {
-                                        return model.completedFileCount + " / " + model.fileCount + " " + webDavRoot.t("transfers.files")
-                                    }
-                                    return webDavRoot.t("transfers.unknown")
-                                }
-
-                                width: ListView.view ? ListView.view.width - 8 : 0
-                                implicitHeight: isGroup ? 132 : 106
-                                height: collapsingToZero ? 0 : implicitHeight
-                                clip: collapsingToZero
-                                radius: 12
-                                color: isGroup && taskGroupHover.hovered ? webDavRoot.theme.elevatedHover : webDavRoot.theme.elevated
-                                border.color: isGroup && taskGroupHover.hovered ? webDavRoot.accentColor : webDavRoot.theme.border
-                                Behavior on height { enabled: webDavRoot.animate; NumberAnimation { duration: 180; easing.type: Easing.InCubic } }
-                                Behavior on color { enabled: webDavRoot.animate; ColorAnimation { duration: 110 } }
-                                Behavior on border.color { enabled: webDavRoot.animate; ColorAnimation { duration: 110 } }
-
-                                HoverHandler {
-                                    id: taskGroupHover
-                                    enabled: taskCard.isGroup
-                                    cursorShape: Qt.PointingHandCursor
-                                }
-                                TapHandler {
-                                    enabled: taskCard.isGroup
-                                    onTapped: vm.openTransferGroup(model.taskId)
-                                }
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.margins: 12
-                                    spacing: 12
-
-                                    Rectangle {
-                                        Layout.preferredWidth: 40
-                                        Layout.preferredHeight: 40
-                                        Layout.alignment: Qt.AlignTop
-                                        radius: 10
-                                        color: webDavRoot.withAlpha(taskCard.statusColor(), webDavRoot.darkTheme ? 0.18 : 0.11)
-                                        border.color: webDavRoot.withAlpha(taskCard.statusColor(), 0.35)
-
-                                        DavGlyph {
-                                            anchors.centerIn: parent
-                                            width: 18
-                                            height: 18
-                                            source: taskCard.taskDirection === "upload"
-                                                ? "qrc:/app/icons/glyphs/webdav-upload.svg"
-                                                : taskCard.taskDirection === "mkdir"
-                                                    ? "qrc:/app/icons/glyphs/plus.svg"
-                                                    : "qrc:/app/icons/glyphs/webdav-download.svg"
-                                            iconColor: taskCard.statusColor()
-                                        }
-
-                                        Rectangle {
-                                            visible: taskCard.isGroup && model.fileCount > 0
-                                            anchors.right: parent.right
-                                            anchors.bottom: parent.bottom
-                                            anchors.rightMargin: -4
-                                            anchors.bottomMargin: -4
-                                            width: Math.max(18, grpCountLbl.implicitWidth + 8)
-                                            height: 18
-                                            radius: 9
-                                            color: webDavRoot.accentColor
-                                            Label {
-                                                id: grpCountLbl
-                                                anchors.centerIn: parent
-                                                text: String(model.fileCount)
-                                                color: "#ffffff"
-                                                font.pixelSize: 10
-                                                font.bold: true
-                                            }
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
-                                        spacing: 5
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 8
-                                            Label {
-                                                Layout.fillWidth: true
-                                                text: model.title
-                                                color: webDavRoot.theme.text
-                                                font.pixelSize: 14
-                                                font.weight: Font.DemiBold
-                                                elide: Text.ElideRight
-                                            }
-                                            Rectangle {
-                                                Layout.preferredWidth: stLbl.implicitWidth + 14
-                                                Layout.preferredHeight: 22
-                                                radius: 7
-                                                color: webDavRoot.withAlpha(taskCard.statusColor(), webDavRoot.darkTheme ? 0.18 : 0.10)
-                                                Label {
-                                                    id: stLbl
-                                                    anchors.centerIn: parent
-                                                    text: taskCard.statusText()
-                                                    color: taskCard.statusColor()
-                                                    font.pixelSize: 11
-                                                    font.bold: true
-                                                }
-                                            }
-                                        }
-
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: taskCard.taskStatus === "failed" || taskCard.taskStatus === "retrying"
-                                                ? taskCard.localizedDetail()
-                                                : taskCard.taskDirection === "upload" ? taskCard.uploadStatusText()
-                                                    : taskCard.taskDirection === "mkdir" ? taskCard.localizedDetail()
-                                                    : model.target
-                                            color: taskCard.taskStatus === "failed"
-                                                ? webDavRoot.theme.danger
-                                                : taskCard.taskStatus === "retrying" ? webDavRoot.theme.warning : webDavRoot.theme.muted
-                                            font.pixelSize: 12
-                                            elide: Text.ElideMiddle
-                                        }
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 8
-                                            visible: taskCard.taskDirection !== "mkdir"
-
-                                            Rectangle {
-                                                id: cardProgTrack
-                                                Layout.fillWidth: true
-                                                Layout.preferredHeight: 6
-                                                Layout.alignment: Qt.AlignVCenter
-                                                radius: 3
-                                                color: webDavRoot.theme.input
-                                                border.color: webDavRoot.theme.border
-                                                Rectangle {
-                                                    anchors.left: parent.left
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    anchors.leftMargin: 1
-                                                    width: Math.max(taskCard.taskStatus === "running" ? 5 : 0,
-                                                        (cardProgTrack.width - 2) * Math.max(0, Math.min(1, model.progress)))
-                                                    height: cardProgTrack.height - 2
-                                                    radius: 2
-                                                    color: taskCard.statusColor()
-                                                    Behavior on width { enabled: webDavRoot.animate; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                                                }
-                                            }
-
-                                            Label {
-                                                Layout.preferredWidth: 36
-                                                horizontalAlignment: Text.AlignRight
-                                                text: Math.round(Math.max(0, Math.min(1, model.progress)) * 100) + "%"
-                                                color: taskCard.statusColor()
-                                                font.pixelSize: 11
-                                                font.bold: true
-                                            }
-                                        }
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 10
-                                            Label {
-                                                Layout.fillWidth: true
-                                                text: taskCard.isGroup
-                                                    ? model.completedFileCount + " / " + model.fileCount + " " + webDavRoot.t("transfers.files")
-                                                    : model.bytesTotal > 0
-                                                        ? webDavRoot.formatBytes(model.bytesDone) + " / " + webDavRoot.formatBytes(model.bytesTotal)
-                                                        : taskCard.localizedDetail()
-                                                color: webDavRoot.theme.muted
-                                                font.pixelSize: 11
-                                                elide: Text.ElideRight
-                                            }
-                                            Label {
-                                                visible: taskCard.isGroup && model.bytesTotal >= 0
-                                                text: webDavRoot.formatBytes(model.bytesDone) + " / " + webDavRoot.formatBytes(model.bytesTotal)
-                                                color: webDavRoot.theme.muted
-                                                font.pixelSize: 11
-                                            }
-                                            Label {
-                                                visible: taskCard.taskStatus === "running" && model.bytesPerSecond > 0
-                                                text: (taskCard.taskDirection === "upload" ? "\u2191 " : "\u2193 ")
-                                                    + webDavRoot.formatBytes(model.bytesPerSecond) + "/s"
-                                                color: webDavRoot.theme.text
-                                                font.pixelSize: 11
-                                                font.weight: Font.Medium
-                                            }
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillHeight: true
-                                        spacing: 4
-
-                                        RowLayout {
-                                            Layout.alignment: Qt.AlignTop | Qt.AlignRight
-                                            spacing: 4
-
-                                            DavActionButton {
-                                                visible: model.retryable
-                                                implicitWidth: 28; implicitHeight: 28
-                                                text: "\u21bb"
-                                                tooltipText: taskCard.isGroup
-                                                    ? webDavRoot.t("transfers.retryTask")
-                                                    : taskCard.taskDirection === "upload"
-                                                        ? webDavRoot.t("transfers.retryUpload")
-                                                        : webDavRoot.t("transfers.retryFile")
-                                                onClicked: vm.retryTransfer(model.taskId)
-                                            }
-
-                                            DavActionButton {
-                                                visible: model.canPause || model.canResume
-                                                implicitWidth: 28; implicitHeight: 28
-                                                text: model.canResume ? "\u25b6" : "\u2016"
-                                                tooltipText: taskCard.taskDirection === "upload"
-                                                    ? (model.canResume ? webDavRoot.t("transfers.resumeUpload") : webDavRoot.t("transfers.pauseUpload"))
-                                                    : (model.canResume ? webDavRoot.t("transfers.resume") : webDavRoot.t("transfers.pause"))
-                                                onClicked: model.canResume ? vm.resumeTransfer(model.taskId) : vm.pauseTransfer(model.taskId)
-                                            }
-
-                                            DavActionButton {
-                                                visible: model.cancellable && taskCard.taskStatus !== "done" && taskCard.taskStatus !== "canceled"
-                                                implicitWidth: 28; implicitHeight: 28
-                                                text: "\u00d7"
-                                                tooltipText: taskCard.isGroup
-                                                    ? webDavRoot.t("transfers.cancelTask")
-                                                    : taskCard.taskDirection === "upload"
-                                                        ? webDavRoot.t("transfers.cancelUpload")
-                                                        : webDavRoot.t("transfers.cancelFile")
-                                                onClicked: vm.cancelTransfer(model.taskId)
-                                            }
-                                        }
-
-                                        Item { Layout.fillHeight: true }
-
-                                        Label {
-                                            visible: taskCard.isGroup
-                                            Layout.alignment: Qt.AlignHCenter | Qt.AlignBottom
-                                            text: "\u203a"
-                                            color: taskGroupHover.hovered ? webDavRoot.accentColor : webDavRoot.theme.muted
-                                            font.pixelSize: 22
-                                            font.bold: true
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        ListView {
-                            id: webDavTransferList
-                            width: parent.width
-                            height: parent.height
-                            x: inlineTransfersView.showingDetails ? -width : 0
-                            opacity: inlineTransfersView.showingDetails ? 0 : 1
-                            enabled: !inlineTransfersView.showingDetails
-                            clip: true
-                            boundsBehavior: Flickable.StopAtBounds
-                            spacing: 8
-                            reuseItems: false
-                            cacheBuffer: 260
-                            bottomMargin: vm.webDavAudioPlaybackActive ? 116 : 16
-                            model: vm.transferTasks
-                            delegate: davTransferDelegateComp
-                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
-                            remove: Transition {
-                                SequentialAnimation {
-                                    PropertyAction { property: "collapsingToZero"; value: true }
-                                    NumberAnimation { property: "opacity"; to: 0; duration: 130 }
-                                    PauseAnimation { duration: 180 }
-                                }
-                            }
-                            removeDisplaced: Transition {
-                                NumberAnimation { property: "y"; duration: 240; easing.type: Easing.OutCubic }
-                            }
-                            Behavior on x { enabled: webDavRoot.animate; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                            Behavior on opacity { enabled: webDavRoot.animate; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                        }
-
-                        ListView {
-                            id: webDavTransferDetailList
-                            width: parent.width
-                            height: parent.height
-                            x: inlineTransfersView.showingDetails ? 0 : width
-                            opacity: inlineTransfersView.showingDetails ? 1 : 0
-                            enabled: inlineTransfersView.showingDetails
-                            clip: true
-                            boundsBehavior: Flickable.StopAtBounds
-                            spacing: 8
-                            reuseItems: true
-                            cacheBuffer: 260
-                            bottomMargin: vm.webDavAudioPlaybackActive ? 116 : 16
-                            model: vm.transferDetailTasks
-                            delegate: davTransferDelegateComp
-                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
-                            Behavior on x { enabled: webDavRoot.animate; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                            Behavior on opacity { enabled: webDavRoot.animate; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                        }
-
-                        // Inline Transfers empty state
-                        ColumnLayout {
-                            anchors.centerIn: parent
-                            width: Math.min(parent.width - 48, 360)
-                            visible: inlineTransfersView.visibleModel.count === 0
-                            spacing: 8
-
-                            DavGlyph {
-                                Layout.alignment: Qt.AlignHCenter
-                                Layout.preferredWidth: 38
-                                Layout.preferredHeight: 38
-                                source: "qrc:/app/icons/glyphs/webdav-transfer.svg"
-                                iconColor: webDavRoot.theme.subtle
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                horizontalAlignment: Text.AlignHCenter
-                                text: inlineTransfersView.showingDetails
-                                    ? (vm.transferDetailFilter === "all"
-                                        ? webDavRoot.t("transfers.emptyDetails")
-                                        : webDavRoot.t("transfers.emptyFiltered"))
-                                    : webDavRoot.t("transfers.empty")
-                                color: webDavRoot.theme.text
-                                font.pixelSize: 15
-                                font.weight: Font.DemiBold
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                horizontalAlignment: Text.AlignHCenter
-                                wrapMode: Text.WordWrap
-                                text: inlineTransfersView.showingDetails
-                                    ? (vm.transferDetailFilter === "all"
-                                        ? webDavRoot.t("transfers.detailsSubtitle")
-                                        : webDavRoot.t("transfers.emptyFilteredHint"))
-                                    : webDavRoot.t("transfers.emptyHint")
-                                color: webDavRoot.theme.muted
-                                font.pixelSize: 13
-                            }
-                        }
-                    }
+                    theme: webDavRoot.theme
+                    darkTheme: webDavRoot.darkTheme
+                    vm: webDavRoot.vm
+                    accentColor: webDavRoot.accentColor
+                    tFunc: webDavRoot.tFunc
+                    formatBytesFunc: webDavRoot.formatBytesFunc
+                    withAlphaFunc: webDavRoot.withAlphaFunc
+                    showHeader: false
+                    allowQuickUpload: true
+                    listBottomMargin: vm.webDavAudioPlaybackActive ? 116 : 16
                 }
 
                 // 7) Contextual Empty States

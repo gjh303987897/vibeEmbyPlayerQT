@@ -117,7 +117,7 @@ QML 只负责输入和展示，由 `AppViewModel::createWebDavFolder()` 编排�
 
 WebDAV 浏览页面已独立拆分为 `qml/WebDavPage.qml`、`WebDavViewModel`、`WebDavAudioQueueModel`、`WebDavCoverCache` 与 `WebDavLocalStore`，其余非 WebDAV 模块保持零侵入：
 
-- **独立侧栏与分区导航**：侧栏沿用滑移选中底色（使用 WebDAV 服务强调色），统一提供「全部文件 / 视频 / 音乐 / 收藏夹 / 最近访问 / 传输任务（含进行中计数）」六项导航，切换进入与退出「传输任务」与其余分区共用同一滑移选中条与两段式内容过渡动画（不跳出 WebDAV 页面，不中断后台音频）；窄窗口自动折叠为图标。`WebDavClient::listDirectory` 在单次 `PROPFIND` 中同步解析 RFC 4331 `quota-available-bytes` / `quota-used-bytes`，仅当服务端返回有效容量时展示侧栏存储空间条，不增加额外请求。
+- **独立侧栏与分区导航**：侧栏沿用滑移选中底色（使用 WebDAV 服务强调色），统一提供「全部文件 / 视频 / 音乐 / 收藏夹 / 最近访问 / 传输任务（含进行中计数）」六项导航，切换进入与退出「传输任务」与其余分区共用同一滑移选中条与两段式内容过渡动画（不跳出 WebDAV 页面，不中断后台音频）；「传输任务」内联分区与独立 `TransfersPage` 统一复用 `qml/WebDavTransferPanel.qml`（详见 [WebDavTransferPanel.md](WebDavTransferPanel.md)），提供 Apple Bento 遥测卡片、单滑块分段筛选、液态流光进度条、动态 Squircle 方向徽标与空态快捷上传入口；窄窗口自动折叠为图标。`WebDavClient::listDirectory` 在单次 `PROPFIND` 中同步解析 RFC 4331 `quota-available-bytes` / `quota-used-bytes`，仅当服务端返回有效容量时展示侧栏存储空间条，不增加额外请求。
 - **面包屑、双向导航栈与快捷键**：路径采用可点击面包屑（超长路径自动折叠中间层级）并支持行内编辑（严格限制在服务根目录内）；前进/后退双向栈记录每级目录的滚动位置并自动恢复；支持 `Ctrl+F`（macOS `Cmd+F`）、`Ctrl+L`、`F5`、`Alt+←/→` 及鼠标侧键。
 - **C++ 本地过滤、自然排序与视图虚拟化**：`WebDavItemListModel` 使用 `QCollator`（`numericMode=true`）实现文件夹优先的自然排序，支持按名称、修改时间（后台线程解析 RFC 2822 / ISO 8601 时间戳）、大小、类型升降序；搜索仅过滤当前目录且不发额外 `PROPFIND`，严格遵循 `webDavShowM3u8sIdentifier` / `webDavShowM3u8sSourceFileName` 开关，隐藏字段不参与搜索、提示或复制。**「全部文件」显示当前目录的子文件夹和全部文件；「视频」与「音乐」分区仅显示当前目录下符合要求的视频或音频文件，不显示文件夹。**全部文件与视频分区可独立切换列表/网格并按 `(serviceId, section)` 记住布局；视频网格保持单 `GridView` 虚拟化，继续观看行置于 `GridView.header`。
 - **独立目录加载态**：拆出 `directoryLoading` / `refreshing` / `directoryError`，移除覆盖整页的遮罩；首次加载显示内容区骨架，刷新保留现有列表并旋转刷新图标，失败时在内容区提供重试与返回。
