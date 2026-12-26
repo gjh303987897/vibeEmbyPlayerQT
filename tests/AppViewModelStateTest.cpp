@@ -76,6 +76,19 @@ static QAction* macTrayAction(QMenu* menu, const QString& text)
 #include <optional>
 
 namespace {
+// Main.qml opens a modal warning if the deferred startup FFmpeg probe finds no
+// usable external binary. UI tests that exercise pointer/wheel delivery on hosts
+// without FFmpeg (such as Windows CI runners) acknowledge that startup warning
+// before Main.qml connects so the modal overlay never steals input events.
+void suppressStartupFfmpegWarning(AppViewModel& vm)
+{
+    QObject::connect(&vm, &AppViewModel::ffmpegCapabilityChanged, &vm, [&vm]() {
+        if (vm.ffmpegWarningVisible()) {
+            vm.acknowledgeFfmpegWarning();
+        }
+    });
+}
+
 // AppViewModel constructs its TSSL store from QStandardPaths. A unique test
 // application name keeps these fixtures separate from real application data.
 class TsslViewModelProfile final {
@@ -724,6 +737,7 @@ private slots:
         QVERIFY(temporary.isValid());
         AppViewModel vm(nullptr, temporary.filePath("session.db"));
         vm.setAutomaticUpdateCheck(false);
+        suppressStartupFfmpegWarning(vm);
         TrayController tray;
         WindowAppearanceController appearance;
         ThemeSnapshotController snapshot;
@@ -801,6 +815,7 @@ private slots:
         const auto resetFont = qScopeGuard([&] { settings.setInterfaceFontFamily({}); });
         AppViewModel vm(nullptr, databasePath);
         vm.setAutomaticUpdateCheck(false);
+        suppressStartupFfmpegWarning(vm);
         QVERIFY(vm.interfaceFontFamily().isEmpty());
         QCOMPARE(vm.interfaceFont(), QFont{});
         const auto family = QStringLiteral("Inter");
@@ -2692,6 +2707,7 @@ private slots:
         });
         AppViewModel vm(nullptr, temporary.filePath("cards.db"));
         vm.setAutomaticUpdateCheck(false);
+        suppressStartupFfmpegWarning(vm);
         vm.setPageTransitionsEnabled(false);
         vm.setLanguageMode("zh_CN");
         vm.setThemeMode("light");
