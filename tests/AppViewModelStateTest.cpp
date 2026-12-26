@@ -3294,8 +3294,9 @@ private slots:
             files.append(QUrl::fromLocalFile(file.fileName()));
         }
         vm.uploadWebDavFiles(files);
-        QCOMPARE(vm.currentView(), QString("transfers"));
-        // Reopen the directory while PUT is still pending.
+        QCOMPARE(vm.currentView(), QString("webdav"));
+        QCOMPARE(vm.activeTransferCount(), uploadCount);
+        // Refresh the directory while PUT is still pending.
         vm.refreshWebDavDirectory();
         QTRY_VERIFY(vm.currentView() == "webdav" && !vm.loading());
         QCOMPARE(endpoint.lists, 2);

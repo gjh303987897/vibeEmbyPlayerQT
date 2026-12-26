@@ -7856,7 +7856,6 @@ void AppViewModel::uploadWebDavFiles(const QList<QUrl>& files)
     if (uploadCount > 0) {
         AppLogger::info(QStringLiteral("webdav"),
                         QStringLiteral("Queued %1 selected upload files").arg(uploadCount));
-        openTransfers();
     }
 }
 
@@ -7929,9 +7928,6 @@ void AppViewModel::uploadWebDavFolder(const QUrl& folderUrl)
                         QStringLiteral("Queued a folder upload with %1 entries").arg(requests->size()));
         m_transferManager.enqueueUploads(server, password, rootInfo.fileName(),
                                          rootRemote.toString(), std::move(*requests));
-        if (m_currentView == QStringLiteral("webdav")) {
-            openTransfers();
-        }
     });
     // The worker owns only value snapshots; it cannot access the ViewModel or
     // TransferManager after either object has been destroyed.
@@ -8004,7 +8000,6 @@ void AppViewModel::downloadWebDavItemObject(const WebDavItem& item)
                                                    downloadTitle,
                                                    targetPath,
                                                    std::move(requests));
-                openTransfers();
             };
 
             auto plan = std::move(*result);

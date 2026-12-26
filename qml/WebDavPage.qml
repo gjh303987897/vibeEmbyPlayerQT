@@ -447,31 +447,41 @@ Item {
         property bool showCheckColumn: false
         property url glyphSource: ""
         property color glyphTint: webDavRoot.theme.muted
+        readonly property bool activeVisual: davMenuItem.highlighted || davMenuItem.hovered
 
-        implicitWidth: Math.max(184, itemRow.implicitWidth + 24)
+        implicitWidth: Math.max(184, itemRow.implicitWidth + leftPadding + rightPadding)
         implicitHeight: visible ? 34 : 0
         height: visible ? 34 : 0
-        padding: 0
+        leftPadding: 10
+        rightPadding: 12
+        topPadding: 0
+        bottomPadding: 0
         hoverEnabled: true
+
+        arrow: Item {}
+        indicator: Item {}
 
         background: Rectangle {
             radius: 8
             antialiasing: true
-            color: davMenuItem.highlighted
-                ? (davMenuItem.checkedMark
-                    ? webDavRoot.withAlpha(webDavRoot.accentColor, webDavRoot.darkTheme ? 0.24 : 0.14)
-                    : webDavRoot.theme.elevatedHover)
-                : (davMenuItem.checkedMark
-                    ? webDavRoot.withAlpha(webDavRoot.accentColor, webDavRoot.darkTheme ? 0.12 : 0.07)
-                    : "transparent")
-            Behavior on color { enabled: webDavRoot.animate; ColorAnimation { duration: 90 } }
+            color: davMenuItem.checkedMark
+                ? webDavRoot.accentColor
+                : (webDavRoot.darkTheme ? "#ffffff" : "#0f172a")
+            opacity: davMenuItem.checkedMark
+                ? (davMenuItem.activeVisual
+                    ? (webDavRoot.darkTheme ? 0.24 : 0.14)
+                    : (webDavRoot.darkTheme ? 0.12 : 0.07))
+                : (davMenuItem.activeVisual
+                    ? (webDavRoot.darkTheme ? 0.10 : 0.068)
+                    : 0.0)
+            Behavior on opacity {
+                enabled: webDavRoot.animate
+                NumberAnimation { duration: 85; easing.type: Easing.OutCubic }
+            }
         }
 
         contentItem: RowLayout {
             id: itemRow
-            anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 12
             spacing: 9
 
             Item {
@@ -492,7 +502,7 @@ Item {
                     width: 15; height: 15
                     visible: !davMenuItem.checkedMark && davMenuItem.glyphSource.toString().length > 0
                     source: davMenuItem.glyphSource
-                    iconColor: davMenuItem.highlighted ? webDavRoot.theme.text : davMenuItem.glyphTint
+                    iconColor: davMenuItem.glyphTint
                 }
             }
 
@@ -541,7 +551,7 @@ Item {
         scale: down ? 0.97 : 1.0
         opacity: enabled ? 1.0 : 0.45
         Accessible.name: tooltipText.length > 0 ? tooltipText : text
-        ToolTip.visible: tooltipText.length > 0 && hovered
+        ToolTip.visible: tooltipText.length > 0 && text.length === 0 && hovered
         ToolTip.text: tooltipText
 
         Behavior on scale { enabled: webDavRoot.animate; NumberAnimation { duration: 100 } }
@@ -956,21 +966,117 @@ Item {
                                 font.weight: navBtn.chosen ? Font.DemiBold : Font.Medium
                                 elide: Text.ElideRight
                             }
+                        }
+
+                        // Apple-style top-right corner badge showing active download/upload count
+                        Item {
+                            id: transferCornerBadgeHolder
+                            objectName: navBtn.modelData.id === "transfers" ? "webDavNavTransfersBadge" : ""
+                            readonly property bool isTransfersNav: navBtn.modelData.id === "transfers"
+                            readonly property int currentActiveCount: isTransfersNav ? vm.activeTransferCount : 0
+                            readonly property bool badgeActive: currentActiveCount > 0
+                            property int lastObservedCount: currentActiveCount
+                            property int displayCount: Math.max(1, currentActiveCount)
+
+                            onCurrentActiveCountChanged: {
+                                if (currentActiveCount > 0) {
+                                    displayCount = currentActiveCount
+                                }
+                                if (currentActiveCount > lastObservedCount && webDavRoot.animate) {
+                                    badgeBumpAnim.restart()
+                                    badgeRippleAnim.restart()
+                                }
+                                lastObservedCount = currentActiveCount
+                            }
+
+                            z: 3
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.topMargin: -5
+                            anchors.rightMargin: -5
+                            width: Math.max(19, transferCornerBadgeLabel.implicitWidth + 10)
+                            height: 19
+                            visible: isTransfersNav && (badgeActive || opacity > 0.01)
+                            opacity: badgeActive ? 1.0 : 0.0
+                            scale: badgeActive ? 1.0 : 0.45
+
+                            Behavior on opacity {
+                                enabled: webDavRoot.animate
+                                NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                            }
+                            Behavior on scale {
+                                enabled: webDavRoot.animate
+                                NumberAnimation { duration: 220; easing.type: Easing.OutBack }
+                            }
+
+                            // Subtle one-shot Apple ripple halo when a new download/upload task is queued
                             Rectangle {
-                                visible: navBtn.modelData.id === "transfers"
-                                    && vm.activeTransferCount > 0 && !webDavRoot.compactSidebar
-                                Layout.preferredHeight: 20
-                                Layout.preferredWidth: Math.max(22, transferBadgeLabel.implicitWidth + 10)
-                                Layout.rightMargin: 4
-                                radius: 10
+                                id: badgeRippleRing
+                                anchors.fill: parent
+                                radius: height / 2
+                                color: "transparent"
+                                border.width: 1.5
+                                border.color: webDavRoot.accentColor
+                                opacity: 0.0
+                                scale: 1.0
+
+                                ParallelAnimation {
+                                    id: badgeRippleAnim
+                                    NumberAnimation {
+                                        target: badgeRippleRing
+                                        property: "scale"
+                                        from: 1.0
+                                        to: 1.75
+                                        duration: 420
+                                        easing.type: Easing.OutCubic
+                                    }
+                                    NumberAnimation {
+                                        target: badgeRippleRing
+                                        property: "opacity"
+                                        from: 0.72
+                                        to: 0.0
+                                        duration: 420
+                                        easing.type: Easing.OutCubic
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                id: transferCornerBadge
+                                anchors.fill: parent
+                                radius: height / 2
                                 color: webDavRoot.accentColor
+                                border.width: 1.5
+                                border.color: webDavRoot.theme.bg
+
+                                SequentialAnimation {
+                                    id: badgeBumpAnim
+                                    NumberAnimation {
+                                        target: transferCornerBadge
+                                        property: "scale"
+                                        from: 1.0
+                                        to: 1.24
+                                        duration: 95
+                                        easing.type: Easing.OutQuad
+                                    }
+                                    NumberAnimation {
+                                        target: transferCornerBadge
+                                        property: "scale"
+                                        from: 1.24
+                                        to: 1.0
+                                        duration: 180
+                                        easing.type: Easing.OutBack
+                                    }
+                                }
+
                                 Label {
-                                    id: transferBadgeLabel
+                                    id: transferCornerBadgeLabel
                                     anchors.centerIn: parent
-                                    text: String(vm.activeTransferCount)
+                                    text: transferCornerBadgeHolder.displayCount > 99
+                                        ? "99+" : String(transferCornerBadgeHolder.displayCount)
                                     color: "#ffffff"
-                                    font.pixelSize: 11
-                                    font.bold: true
+                                    font.pixelSize: 10
+                                    font.weight: Font.Bold
                                 }
                             }
                         }
