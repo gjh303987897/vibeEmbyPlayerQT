@@ -58,6 +58,13 @@ inline PlaybackHistorySource playbackHistorySourceFromString(const QString& valu
     return PlaybackHistorySource::Unknown;
 }
 
+struct PlaybackHistoryFilter {
+    enum class Status { All, InProgress, Completed, NoProgress };
+    Status status { Status::All };
+    QDate from;
+    QDate through;
+};
+
 struct PlaybackHistoryDay {
     QDate date;
     int records {};
@@ -82,4 +89,5 @@ struct PlaybackHistoryItem {
     bool completed { false };
     bool privacyMode { false };
     bool available { true };
+    bool serviceHidden { false };
 };

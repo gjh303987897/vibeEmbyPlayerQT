@@ -65,6 +65,7 @@
 #include <optional>
 #include <vector>
 
+namespace HistoryInsights { struct Snapshot; }
 
 class AppViewModel final : public QObject {
     Q_OBJECT
@@ -294,9 +295,15 @@ class AppViewModel final : public QObject {
     Q_PROPERTY(DailyUsageStatsListModel* usageStats READ usageStats CONSTANT)
     Q_PROPERTY(PlaybackHistoryListModel* globalPlaybackHistory READ globalPlaybackHistory CONSTANT)
     Q_PROPERTY(QString globalHistoryFilter READ globalHistoryFilter WRITE setGlobalHistoryFilter NOTIFY globalHistoryFilterChanged)
+    Q_PROPERTY(int historyStatus READ historyStatus NOTIFY globalHistoryFilterChanged)
+    Q_PROPERTY(int historyRange READ historyRange NOTIFY globalHistoryFilterChanged)
+    Q_PROPERTY(QString historyFrom READ historyFrom NOTIFY globalHistoryFilterChanged)
+    Q_PROPERTY(QString historyThrough READ historyThrough NOTIFY globalHistoryFilterChanged)
     Q_PROPERTY(bool globalHistoryHasMore READ globalHistoryHasMore NOTIFY globalHistoryStateChanged)
     Q_PROPERTY(QVariantMap globalHistorySummary READ globalHistorySummary NOTIFY globalHistoryStateChanged)
     Q_PROPERTY(bool globalHistoryLoading READ globalHistoryLoading NOTIFY globalHistoryStateChanged)
+    Q_PROPERTY(bool historyBatchBusy READ historyBatchBusy NOTIFY historyBatchBusyChanged)
+    Q_PROPERTY(PlaybackHistoryListModel* historyBatchPreview READ historyBatchPreview CONSTANT)
     Q_PROPERTY(QStringList globalHistoryDates READ globalHistoryDates NOTIFY globalHistoryManagementChanged)
     Q_PROPERTY(QString globalHistoryManagementDate READ globalHistoryManagementDate NOTIFY globalHistoryManagementChanged)
     Q_PROPERTY(PlaybackHistoryListModel* globalHistoryDayItems READ globalHistoryDayItems CONSTANT)
@@ -640,9 +647,17 @@ public:
     PlaybackHistoryListModel* globalPlaybackHistory();
     QString globalHistoryFilter() const;
     void setGlobalHistoryFilter(const QString& value);
+    int historyStatus() const { return static_cast<int>(m_historyFilter.status); }
+    int historyRange() const { return m_historyRange; }
+    QString historyFrom() const { return m_historyFilter.from.toString(Qt::ISODate); }
+    QString historyThrough() const { return m_historyFilter.through.toString(Qt::ISODate); }
+    Q_INVOKABLE bool setHistoryFilters(int status, int days, const QString& from, const QString& through);
+    Q_INVOKABLE void resetHistoryFilters();
     bool globalHistoryHasMore() const;
     QVariantMap globalHistorySummary() const { return m_globalHistorySummary; }
     bool globalHistoryLoading() const;
+    bool historyBatchBusy() const { return m_historyBatchBusy; }
+    PlaybackHistoryListModel* historyBatchPreview() { return &m_historyBatchPreview; }
     QStringList globalHistoryDates() const;
     QString globalHistoryManagementDate() const;
     PlaybackHistoryListModel* globalHistoryDayItems();
@@ -828,6 +843,9 @@ public:
     Q_INVOKABLE void loadMoreGlobalHistory();
     Q_INVOKABLE bool playGlobalHistory(const QString& recordId);
     Q_INVOKABLE void deleteGlobalHistory(const QString& recordId);
+    Q_INVOKABLE void previewHistoryBatch(bool invalidOnly);
+    Q_INVOKABLE void cancelHistoryBatch();
+    Q_INVOKABLE void confirmHistoryBatch();
     Q_INVOKABLE void openGlobalHistoryManagement();
     Q_INVOKABLE void selectGlobalHistoryManagementDate(const QString& date);
     Q_INVOKABLE void deleteGlobalHistoryManagementDate();
@@ -963,6 +981,9 @@ signals:
     void historyRetentionChanged();
     void globalHistoryFilterChanged();
     void globalHistoryStateChanged();
+    void historyBatchBusyChanged();
+    void historyBatchReady(bool invalidOnly);
+    void historyBatchFinished(int deleted);
     void tsslPackagesStateChanged();
     void globalHistoryManagementChanged();
     void scheduledPlaybackTasksChanged();
@@ -985,6 +1006,7 @@ private:
     };
 
     struct PendingUsageStat {
+        QDateTime bucket;
         ServerConfig server;
         bool privacyMode { false };
         qint64 watchSeconds { 0 };
@@ -1076,9 +1098,11 @@ private:
                          qint64 watchSeconds,
                          qint64 bytesReceived,
                          qint64 bytesSent,
-                         NetworkTrafficCategory trafficCategory = NetworkTrafficCategory::Normal);
+                         NetworkTrafficCategory trafficCategory = NetworkTrafficCategory::Normal,
+                         QDateTime bucket = QDateTime::currentDateTime());
     void flushPendingUsageStats(bool refreshAfterFlush);
     void refreshUsageStats();
+    void applyUsageStats(HistoryInsights::Snapshot snapshot);
     void refreshLinkPlaybackHistory();
     void recordLinkPlaybackHistory(const QString& recordId, const QUrl& playbackUrl, const QDateTime& playedAt);
     bool startLinkPlayback(const QUrl& playbackUrl, double startPositionSeconds = 0.0);
@@ -1087,22 +1111,26 @@ private:
     void scheduleIptvProbes(bool includeAllCurrentChannelSources = false);
     void startNextIptvProbe();
     void persistIptvMetadata(const IptvChannel& channel);
-    enum class HistoryLoad { Reset, Replace, Append };
+    PlaybackHistoryFilter historyFilter() const;
+    enum class HistoryLoad { Reset, Replace, Append, AfterDelete };
     void loadGlobalHistoryPage(HistoryLoad mode);
     void pruneHistoryIfDue();
     void loadGlobalHistoryManagementDates();
     void loadTsslPackagePage(bool resetItems);
     void loadGlobalHistoryManagementDate(const QString& date);
     std::vector<PlaybackHistoryItem> prepareGlobalHistoryItems(std::vector<PlaybackHistoryItem> items);
-    std::vector<PlaybackHistoryItem> prepareGlobalHistoryItems(std::vector<PlaybackHistoryItem> items,
-                                                               const std::vector<ServiceCard>& serviceCards);
+    static std::vector<PlaybackHistoryItem> prepareGlobalHistoryItems(std::vector<PlaybackHistoryItem> items,
+        const std::vector<ServiceCard>& serviceCards, const QString& localTitle, const QString& linkTitle);
     PlaybackHistorySource selectedGlobalHistorySource() const;
     void recordGlobalPlaybackStarted();
     void updateGlobalPlaybackProgress(double positionSeconds, double durationSeconds, bool forceUpdate = false, bool completed = false);
     void finishGlobalPlaybackHistory(double positionSeconds, bool completed);
     bool replayMediaServerHistory(const PlaybackHistoryItem& historyItem);
     std::optional<ServiceCard> serviceCardForHistory(const QString& serviceId);
-    bool webDavHistoryTargetIsValid(const ServerConfig& server, const QUrl& target) const;
+    static bool webDavHistoryTargetIsValid(const ServerConfig& server, const QUrl& target);
+    static std::expected<std::vector<PlaybackHistoryItem>, QString> findInvalidHistory(
+        SessionRepository& repository, bool includePrivate, PlaybackHistorySource source, const QSet<QString>& restrictTo,
+        PlaybackHistoryFilter filter);
     void refreshScheduledPlaybackTasks();
     void startFfmpegCapabilityProbe();
     void refreshScheduledEmbySources();
@@ -1174,6 +1202,8 @@ private:
     QString m_iptvSelectedGroup;
     QStringList m_iptvGroups;
     QString m_linkPlaybackAddress;
+    PlaybackHistoryFilter m_historyFilter;
+    int m_historyRange {};
     QString m_globalHistoryFilter { QStringLiteral("All") };
     QString m_webDavPassword;
     QString m_webDavDisplayMode { QStringLiteral("default") };
@@ -1366,6 +1396,10 @@ private:
     quint64 m_linkPlaybackHistoryRequestGeneration { 0 };
     DailyUsageStatsListModel m_usageStats;
     PlaybackHistoryListModel m_globalPlaybackHistory;
+    PlaybackHistoryListModel m_historyBatchPreview;
+    bool m_historyBatchBusy { false };
+    bool m_historyBatchInvalidOnly { false };
+    quint64 m_historyBatchGeneration { 0 };
     PlaybackHistoryListModel m_globalHistoryDayItems;
     TsslPackageListModel m_tsslPackages;
     TsslPackageListModel m_tsslBatchPackages;
@@ -1447,6 +1481,10 @@ private:
     QString m_tsslBackupStatus;
     std::shared_ptr<std::atomic_bool> m_tsslBackupCancellation;
     qint64 m_historyTotalWatchSeconds { 0 };
+    quint64 m_usageGeneration {};
+    bool m_usageLoading {};
+    bool m_usagePrivacy {};
+    int m_usageRetention {};
     QVariantMap m_historyWatchSummary;
     qint64 m_historyTotalNetworkBytes { 0 };
     qint64 m_historyTotalNetworkBytesIn { 0 };

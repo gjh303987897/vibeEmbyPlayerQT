@@ -10,11 +10,14 @@ enum class ServiceType {
     SMB,
     Link,
     Navidrome,
+    Local,
 };
 
 inline QString serviceTypeToString(ServiceType type)
 {
     switch (type) {
+    case ServiceType::Local:
+        return QStringLiteral("Local");
     case ServiceType::Navidrome:
         return QStringLiteral("Navidrome");
     case ServiceType::Emby:
@@ -35,6 +38,7 @@ inline QString serviceTypeToString(ServiceType type)
 
 inline ServiceType serviceTypeFromString(const QString& value)
 {
+    if (value.compare(QStringLiteral("Local"), Qt::CaseInsensitive) == 0) return ServiceType::Local;
     if (value.compare(QStringLiteral("Navidrome"), Qt::CaseInsensitive) == 0) return ServiceType::Navidrome;
     if (value.compare(QStringLiteral("SMB"),Qt::CaseInsensitive) == 0) return ServiceType::SMB;
     if (value.compare(QStringLiteral("Jellyfin"), Qt::CaseInsensitive) == 0) {

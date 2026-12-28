@@ -2424,6 +2424,63 @@ ApplicationWindow {
     }
 
     ModernDialog {
+        id: historyRangeDialog
+        title: t("history.custom")
+        width: Math.min(root.width - 64, 456)
+        property bool invalid: false
+        onAboutToShow: {
+            invalid = false
+            const today = Qt.formatDate(new Date(), "yyyy-MM-dd")
+            rangeStart.text = appViewModel.historyFrom || today
+            rangeEnd.text = appViewModel.historyThrough || today
+        }
+        onOpened: { rangeStart.forceActiveFocus(); rangeStart.selectAll() }
+        function applyRange() {
+            invalid = !appViewModel.setHistoryFilters(appViewModel.historyStatus, -1, rangeStart.text, rangeEnd.text)
+            if (!invalid) accept()
+        }
+        ColumnLayout {
+            width: parent.width
+            spacing: 12
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 12
+                MutedText { text: t("history.from") }
+                MutedText { text: t("history.through") }
+                ModernTextField {
+                    id: rangeStart
+                    Layout.fillWidth: true
+                    Accessible.name: t("history.from")
+                    placeholderText: "YYYY-MM-DD"
+                    maximumLength: 10
+                    onAccepted: rangeEnd.forceActiveFocus()
+                }
+                ModernTextField {
+                    id: rangeEnd
+                    Layout.fillWidth: true
+                    Accessible.name: t("history.through")
+                    placeholderText: "YYYY-MM-DD"
+                    maximumLength: 10
+                    onAccepted: historyRangeDialog.applyRange()
+                }
+            }
+            MutedText {
+                Layout.fillWidth: true
+                text: historyRangeDialog.invalid ? t("history.dateError") : t("history.retention").arg(appViewModel.historyRetentionDays)
+                color: historyRangeDialog.invalid ? theme.destructiveText : theme.muted
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                ModernButton { text: t("action.cancel"); onClicked: historyRangeDialog.reject() }
+                ModernButton { text: t("history.apply"); accent: true; onClicked: historyRangeDialog.applyRange() }
+            }
+        }
+    }
+
+    ModernDialog {
         id: historyRetentionDialog
         title: t("history.cleanupTitle")
         width: Math.min(root.width - 64, 466)
@@ -2758,6 +2815,135 @@ ApplicationWindow {
                             && !appViewModel.globalHistoryManagementLoading
                         onClicked: globalHistoryManagementDeleteDialog.open()
                     }
+                }
+            }
+        }
+    }
+
+    ModernDialog {
+        id: historyBatchDialog
+        property bool invalidOnly: false
+        readonly property var preview: appViewModel.historyBatchPreview
+        title: t(invalidOnly ? "globalHistory.cleanInvalid" : "globalHistory.review")
+        width: Math.min(root.width - 64, 552)
+        onRejected: appViewModel.cancelHistoryBatch()
+        onAccepted: appViewModel.confirmHistoryBatch()
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 12
+
+            MutedText {
+                Layout.fillWidth: true
+                visible: historyBatchDialog.invalidOnly
+                text: t("globalHistory.invalidHint")
+                wrapMode: Text.WordWrap
+                lineHeight: 1.2
+            }
+            BodyText {
+                Layout.fillWidth: true
+                visible: !historyBatchDialog.preview.count
+                text: t("globalHistory.emptyInvalid")
+            }
+            ListView {
+                id: batchReview
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(root.height * 0.40, count * 62)
+                visible: count > 0
+                model: historyBatchDialog.preview
+                spacing: 4
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollIndicator.vertical: ScrollIndicator {}
+                delegate: Rectangle {
+                    id: reviewRow
+                    required property int index
+                    required property string title
+                    required property string sourceType
+                    required property string serviceName
+                    required property string playedDate
+                    required property bool marked
+                    width: batchReview.width
+                    height: 58
+                    radius: 10
+                    color: reviewMouse.containsMouse ? theme.elevatedHover : theme.elevated
+                    MouseArea {
+                        id: reviewMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: historyBatchDialog.preview.toggleSelection(reviewRow.index)
+                    }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 14
+                        spacing: 8
+                        ModernCheckBox {
+                            checked: reviewRow.marked
+                            Accessible.name: reviewRow.title
+                            onClicked: historyBatchDialog.preview.toggleSelection(reviewRow.index)
+                        }
+                        ServiceTypeIcon {
+                            Layout.preferredWidth: 32
+                            Layout.preferredHeight: 32
+                            serviceType: reviewRow.sourceType
+                            markMode: true
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            BodyText {
+                                Layout.fillWidth: true
+                                text: reviewRow.title
+                                textFormat: Text.PlainText
+                                elide: Text.ElideMiddle
+                                color: reviewRow.marked ? theme.text : theme.muted
+                            }
+                            MutedText {
+                                Layout.fillWidth: true
+                                textFormat: Text.PlainText
+                                font.pixelSize: 11
+                                elide: Text.ElideRight
+                                text: !historyBatchDialog.invalidOnly ? (reviewRow.serviceName || reviewRow.sourceType)
+                                    : reviewRow.sourceType === "Local" ? t("globalHistory.localUnavailable")
+                                    : reviewRow.sourceType === "Link" ? t("globalHistory.linkExpired")
+                                    : reviewRow.sourceType === "WebDAV" ? t("globalHistory.webDavUnavailable")
+                                    : t("globalHistory.serviceUnavailable")
+                            }
+                        }
+                        MutedText { text: reviewRow.playedDate }
+                    }
+                }
+            }
+            MutedText {
+                Layout.fillWidth: true
+                visible: historyBatchDialog.preview.count > 0
+                text: t("globalHistory.deleteHint")
+                wrapMode: Text.WordWrap
+                lineHeight: 1.2
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                ModernButton {
+                    visible: historyBatchDialog.preview.count > 1
+                    readonly property bool allMarked: historyBatchDialog.preview.selectedCount === historyBatchDialog.preview.count
+                    text: t(allMarked ? "globalHistory.clearSelection" : "globalHistory.selectAll")
+                    onClicked: historyBatchDialog.preview.selectLoaded(!allMarked)
+                }
+                Item { Layout.fillWidth: true }
+                ModernButton {
+                    text: t(historyBatchDialog.preview.count ? "action.cancel" : "action.ok")
+                    onClicked: historyBatchDialog.reject()
+                }
+                ModernButton {
+                    objectName: "confirmHistoryRemoval"
+                    visible: historyBatchDialog.preview.count > 0
+                    enabled: historyBatchDialog.preview.selectedCount > 0 && !appViewModel.historyBatchBusy
+                    danger: true
+                    text: t("globalHistory.confirm").arg(historyBatchDialog.preview.selectedCount)
+                    onClicked: historyBatchDialog.accept()
                 }
             }
         }
@@ -20556,6 +20742,20 @@ ApplicationWindow {
     component GlobalHistoryPage: Flickable {
         id: globalHistoryFlick
         objectName: "globalHistoryPage"
+        property bool selecting: false
+        property bool scanning: false
+        property int removed: 0
+        readonly property bool filtered: appViewModel.historyStatus !== 0 || appViewModel.historyRange !== 0
+            || appViewModel.globalHistoryFilter !== "All"
+        readonly property var records: appViewModel.globalPlaybackHistory
+        readonly property bool busy: appViewModel.historyBatchBusy || appViewModel.globalHistoryLoading
+        onSelectingChanged: {
+            if (!selecting) {
+                records.selectLoaded(false)
+                appViewModel.cancelHistoryBatch()
+            }
+            removalNotice.stop()
+        }
         readonly property bool animate: visible && appViewModel.pageTransitionsEnabled
         property bool switching: false
         property real filterReveal: 1
@@ -20569,19 +20769,42 @@ ApplicationWindow {
             previousFilter = filterIndex
         }
         Component.onCompleted: previousFilter = filterIndex
-        onVisibleChanged: if (!visible) switching = false
+        onVisibleChanged: if (!visible) {
+            switching = false
+            selecting = false
+            removalNotice.stop()
+            if (historyBatchDialog.visible) historyBatchDialog.reject()
+        }
         onAnimateChanged: if (!animate) {
             filterEntrance.stop()
             filterReveal = 1
         }
         Connections {
             target: appViewModel
+            function onGlobalHistoryFilterChanged() {
+                globalHistoryFlick.switching = globalHistoryFlick.visible
+                globalHistoryFlick.contentY = 0
+                removalNotice.stop()
+            }
             function onGlobalHistoryStateChanged() {
+                if (appViewModel.globalHistoryLoading && historyBatchDialog.visible)
+                    historyBatchDialog.reject()
                 if (!globalHistoryFlick.switching || appViewModel.globalHistoryLoading) return
                 globalHistoryFlick.switching = false
                 if (globalHistoryFlick.animate) filterEntrance.restart()
             }
+            function onHistoryBatchReady(invalidOnly) {
+                globalHistoryFlick.scanning = false
+                historyBatchDialog.invalidOnly = invalidOnly
+                historyBatchDialog.open()
+            }
+            function onHistoryBatchFinished(deleted) {
+                globalHistoryFlick.selecting = false
+                globalHistoryFlick.removed = deleted
+                removalNotice.restart()
+            }
         }
+        Timer { id: removalNotice; interval: 3200 }
         NumberAnimation {
             id: filterEntrance
             target: globalHistoryFlick
@@ -20595,7 +20818,7 @@ ApplicationWindow {
         readonly property color accent: appViewModel.globalHistoryFilter === "All"
             ? theme.mediaAccent : root.serviceAccentColor(appViewModel.globalHistoryFilter)
         contentWidth: width
-        contentHeight: globalHistoryColumn.implicitHeight
+        contentHeight: globalHistoryColumn.implicitHeight + (selecting ? 84 : 0)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollIndicator.vertical: ScrollIndicator {}
@@ -20622,6 +20845,93 @@ ApplicationWindow {
             }
         }
 
+        Rectangle {
+            z: 4
+            width: globalHistoryFlick.width
+            height: 104
+            y: globalHistoryFlick.contentY + globalHistoryFlick.height - height
+            visible: historyActionBar.visible
+            opacity: historyActionBar.opacity
+            gradient: Gradient {
+                GradientStop { position: 0; color: root.withAlpha(theme.bg, 0) }
+                GradientStop { position: 0.43; color: root.withAlpha(theme.bg, 0.92) }
+                GradientStop { position: 1; color: theme.bg }
+            }
+        }
+        Rectangle {
+            id: historyActionBar
+            z: 5
+            width: Math.min(globalHistoryFlick.width - 16, Math.max(650, batchActions.implicitWidth + 36))
+            height: 64
+            x: (globalHistoryFlick.width - width) / 2
+            y: globalHistoryFlick.contentY + globalHistoryFlick.height - height - 12 + (1 - opacity) * 14
+            radius: 20
+            color: theme.surface
+            border.color: root.withAlpha(theme.mediaFocus, darkTheme ? 0.55 : 0.32)
+            opacity: globalHistoryFlick.selecting ? 1 : 0
+            visible: opacity > 0
+            enabled: globalHistoryFlick.selecting
+            Behavior on opacity {
+                enabled: globalHistoryFlick.animate
+                NumberAnimation { duration: 170; easing.type: Easing.OutCubic }
+            }
+            MouseArea { anchors.fill: parent }
+            RowLayout {
+                id: batchActions
+                anchors.fill: parent
+                anchors.leftMargin: 18
+                anchors.rightMargin: 14
+                spacing: 8
+                LoadingSpinner {
+                    visible: appViewModel.historyBatchBusy
+                    running: visible
+                    implicitWidth: 20
+                    implicitHeight: 20
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: appViewModel.historyBatchBusy
+                        ? t(globalHistoryFlick.scanning ? "globalHistory.scan" : "globalHistory.deleting")
+                        : t("globalHistory.selected").arg(globalHistoryFlick.records.selectedCount)
+                    color: theme.mediaFocus
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                }
+                ModernButton {
+                    objectName: "selectLoadedHistory"
+                    readonly property bool allMarked: globalHistoryFlick.records.selectedCount === globalHistoryFlick.records.count
+                    text: t(allMarked ? "globalHistory.clearSelection" : "globalHistory.selectLoaded")
+                    enabled: !globalHistoryFlick.busy && globalHistoryFlick.records.count > 0
+                    onClicked: globalHistoryFlick.records.selectLoaded(!allMarked)
+                }
+                ModernButton {
+                    objectName: "scanInvalidHistory"
+                    text: t("globalHistory.cleanInvalid")
+                    enabled: !globalHistoryFlick.busy && globalHistoryFlick.summary.total > 0
+                    onClicked: {
+                        globalHistoryFlick.scanning = true
+                        appViewModel.previewHistoryBatch(true)
+                    }
+                }
+                ModernButton {
+                    objectName: "deleteSelectedHistory"
+                    text: t("globalHistory.removeSelected")
+                    danger: true
+                    enabled: !globalHistoryFlick.busy && globalHistoryFlick.records.selectedCount > 0
+                    onClicked: {
+                        globalHistoryFlick.scanning = false
+                        appViewModel.previewHistoryBatch(false)
+                    }
+                }
+                ModernButton {
+                    text: t("action.done")
+                    accent: true
+                    enabled: !appViewModel.historyBatchBusy
+                    onClicked: globalHistoryFlick.selecting = false
+                }
+            }
+        }
+
         ColumnLayout {
             id: globalHistoryColumn
             width: globalHistoryFlick.width
@@ -20637,18 +20947,26 @@ ApplicationWindow {
                     subtitle: t("globalHistory.recentSubtitle")
                 }
 
-                HistoryRetentionButton {}
+                HistoryRetentionButton { enabled: !appViewModel.historyBatchBusy }
 
                 ModernButton {
                     text: t("globalHistory.manageByDay")
-                    enabled: !appViewModel.globalHistoryLoading
+                    enabled: !globalHistoryFlick.busy
                     onClicked: globalHistoryManagementDialog.open()
+                }
+
+                ModernButton {
+                    objectName: "manageHistoryBatch"
+                    visible: !globalHistoryFlick.selecting
+                    text: t("globalHistory.batch")
+                    enabled: !globalHistoryFlick.busy && globalHistoryFlick.summary.total > 0
+                    onClicked: globalHistoryFlick.selecting = true
                 }
 
                 ToolbarGlyphButton {
                     glyphSource: "qrc:/app/icons/glyphs/refresh.svg"
                     description: t("action.refresh")
-                    enabled: !appViewModel.globalHistoryLoading
+                    enabled: !globalHistoryFlick.busy
                     onClicked: appViewModel.refreshGlobalHistory()
                 }
             }
@@ -20666,16 +20984,49 @@ ApplicationWindow {
                 ]
             }
 
-            OptionSegmentedControl {
-                Layout.preferredWidth: Math.min(644, globalHistoryFlick.width)
-                Layout.preferredHeight: 40
-                animationsEnabled: globalHistoryFlick.animate
-                options: globalHistoryFlick.sourceFilters.map(entry => ({
-                    label: t(entry.labelKey), value: entry.value
-                }))
-                selectedValue: globalHistoryFlick.filterIndex < 0 ? "All"
-                    : globalHistoryFlick.sourceFilters[globalHistoryFlick.filterIndex].value
-                onChosen: function(value) { appViewModel.globalHistoryFilter = value }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                enabled: !appViewModel.historyBatchBusy
+                OptionSegmentedControl {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 40
+                    animationsEnabled: globalHistoryFlick.animate
+                    options: globalHistoryFlick.sourceFilters.map(entry => ({
+                        label: t(entry.labelKey), value: entry.value
+                    }))
+                    selectedValue: globalHistoryFlick.filterIndex < 0 ? "All"
+                        : globalHistoryFlick.sourceFilters[globalHistoryFlick.filterIndex].value
+                    onChosen: function(value) { appViewModel.globalHistoryFilter = value }
+                }
+                ModernComboBox {
+                    objectName: "historyStatusFilter"
+                    Accessible.name: t("history.allStates")
+                    Layout.preferredWidth: 142
+                    Layout.preferredHeight: 40
+                    model: [t("history.allStates"), t("globalHistory.inProgress"), t("globalHistory.completed"), t("history.noProgress")]
+                    currentIndex: appViewModel.historyStatus
+                    onActivated: index => appViewModel.setHistoryFilters(index, appViewModel.historyRange,
+                        appViewModel.historyFrom, appViewModel.historyThrough)
+                }
+                ModernComboBox {
+                    objectName: "historyDateFilter"
+                    Accessible.name: t("history.allDates")
+                    Layout.preferredWidth: 152
+                    Layout.preferredHeight: 40
+                    readonly property var ranges: [0, 1, 7, 30, -1]
+                    model: [t("history.allDates"), t("globalHistory.today"), t("history.daysRange").arg(7),
+                        t("history.daysRange").arg(30), t("history.custom")]
+                    currentIndex: ranges.indexOf(appViewModel.historyRange)
+                    onActivated: index => {
+                        if (ranges[index] === -1) {
+                            currentIndex = Qt.binding(() => ranges.indexOf(appViewModel.historyRange))
+                            historyRangeDialog.open()
+                        } else {
+                            appViewModel.setHistoryFilters(appViewModel.historyStatus, ranges[index], "", "")
+                        }
+                    }
+                }
             }
 
             RowLayout {
@@ -20691,6 +21042,19 @@ ApplicationWindow {
                     color: theme.muted
                     font.pixelSize: 13
                     font.bold: true
+                }
+
+                MutedText {
+                    visible: appViewModel.historyRange === -1
+                    text: t("history.periodRange").arg(appViewModel.historyFrom).arg(appViewModel.historyThrough)
+                    font.pixelSize: 12
+                }
+                Label {
+                    visible: removalNotice.running
+                    text: t("globalHistory.removed").arg(globalHistoryFlick.removed)
+                    color: theme.mediaFocus
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
                 }
 
                 Rectangle {
@@ -20713,6 +21077,21 @@ ApplicationWindow {
 
                 Item { Layout.fillWidth: true }
 
+                Label {
+                    visible: globalHistoryFlick.filtered
+                    enabled: !appViewModel.historyBatchBusy
+                    text: t("history.reset")
+                    color: theme.mediaFocus
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                    font.underline: resetHover.hovered
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.onPressAction: appViewModel.resetHistoryFilters()
+                    Keys.onReturnPressed: appViewModel.resetHistoryFilters()
+                    HoverHandler { id: resetHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: appViewModel.resetHistoryFilters() }
+                }
                 LoadingSpinner {
                     visible: appViewModel.globalHistoryLoading && appViewModel.globalPlaybackHistory.count > 0
                     running: visible
@@ -20723,7 +21102,7 @@ ApplicationWindow {
 
             ListView {
                 id: globalHistoryList
-                enabled: !globalHistoryFlick.switching
+                enabled: !globalHistoryFlick.switching && !globalHistoryFlick.busy
                 opacity: 0.25 + 0.75 * globalHistoryFlick.filterReveal
                 transform: Translate {
                     x: globalHistoryFlick.direction * 16 * (1 - globalHistoryFlick.filterReveal)
@@ -20732,9 +21111,28 @@ ApplicationWindow {
                     enabled: globalHistoryFlick.animate
                     NumberAnimation { property: "arrival"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
                 }
+                remove: Transition {
+                    enabled: globalHistoryFlick.animate
+                    NumberAnimation { property: "departure"; to: 1; duration: 175; easing.type: Easing.InCubic }
+                }
+                removeDisplaced: Transition {
+                    enabled: globalHistoryFlick.animate
+                    SequentialAnimation {
+                        PauseAnimation { duration: 75 }
+                        NumberAnimation { property: "y"; duration: 240; easing.type: Easing.OutCubic }
+                    }
+                }
                 Layout.fillWidth: true
-                Layout.preferredHeight: contentHeight
-                visible: appViewModel.globalPlaybackHistory.count > 0
+                Layout.preferredHeight: lastCardExit.running ? Math.max(150, contentHeight) : Math.max(0, contentHeight)
+                visible: count > 0 || lastCardExit.running
+                Timer { id: lastCardExit; interval: 190 }
+                Connections {
+                    target: globalHistoryFlick.records
+                    function onRowsAboutToBeRemoved(parent, first, last) {
+                        if (globalHistoryFlick.animate && last - first + 1 === globalHistoryFlick.records.count)
+                            lastCardExit.restart()
+                    }
+                }
                 interactive: false
                 spacing: 9
                 clip: false
@@ -20762,9 +21160,17 @@ ApplicationWindow {
                 delegate: Rectangle {
                     id: globalHistoryRow
                     required property int index
+                    required property bool marked
+                    readonly property bool chosen: marked && globalHistoryFlick.selecting
                     property real arrival: 1
+                    property real departure: 0
+                    scale: 1 - departure * 0.045
+                    enabled: departure === 0
                     readonly property real reveal: arrival * playbackOverview.stage(Math.min(index + 2, 6))
-                    transform: Translate { y: (1 - globalHistoryRow.reveal) * 12 }
+                    transform: Translate {
+                        x: globalHistoryRow.departure * 40
+                        y: (1 - globalHistoryRow.reveal) * 12
+                    }
                     required property string recordId
                     required property string sourceType
                     required property string serviceName
@@ -20781,13 +21187,14 @@ ApplicationWindow {
                     readonly property color accentColor: root.serviceAccentColor(sourceType)
 
                     width: globalHistoryList.width
-                    height: extraTarget ? 124 : 104
+                    height: extraTarget ? 122 : 100
                     readonly property bool extraTarget: displayTarget.length > 0 && displayTarget !== serviceName
                         && displayTarget !== subtitle && displayTarget !== title
-                    radius: 16
-                    color: globalHistoryMouse.containsMouse ? theme.elevatedHover : theme.elevated
-                    border.color: globalHistoryMouse.containsMouse ? root.withAlpha(accentColor, 0.55) : theme.border
-                    opacity: (available ? 1.0 : 0.76) * reveal
+                    radius: 18
+                    color: chosen ? theme.selectionTint : globalHistoryMouse.containsMouse ? theme.elevatedHover : theme.elevated
+                    border.color: chosen ? theme.mediaFocus
+                        : globalHistoryMouse.containsMouse ? root.withAlpha(accentColor, 0.55) : theme.border
+                    opacity: (available || globalHistoryFlick.selecting ? 1.0 : 0.76) * reveal * (1 - departure)
 
                     Behavior on color { enabled: globalHistoryFlick.animate; ColorAnimation { duration: 120 } }
                     Behavior on border.color { enabled: globalHistoryFlick.animate; ColorAnimation { duration: 120 } }
@@ -20796,26 +21203,41 @@ ApplicationWindow {
                         id: globalHistoryMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        enabled: globalHistoryRow.available
+                        enabled: globalHistoryFlick.selecting || globalHistoryRow.available
                         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        onClicked: appViewModel.playGlobalHistory(globalHistoryRow.recordId)
+                        onClicked: {
+                            if (globalHistoryFlick.selecting) globalHistoryFlick.records.toggleSelection(globalHistoryRow.index)
+                            else appViewModel.playGlobalHistory(globalHistoryRow.recordId)
+                        }
                     }
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.margins: 14
-                        spacing: 13
+                        anchors.margins: 13
+                        anchors.leftMargin: 18
+                        spacing: 16
+
+                        ModernCheckBox {
+                            visible: globalHistoryFlick.selecting
+                            checked: globalHistoryRow.marked
+                            Accessible.name: globalHistoryRow.title
+                            onClicked: globalHistoryFlick.records.toggleSelection(globalHistoryRow.index)
+                        }
 
                         Rectangle {
-                            Layout.preferredWidth: 56
-                            Layout.preferredHeight: 56
-                            radius: 16
+                            Layout.preferredWidth: 62
+                            Layout.preferredHeight: 62
+                            radius: 18
                             scale: globalHistoryMouse.pressed ? 0.96 : globalHistoryMouse.containsMouse ? 1.06 : 1
                             Behavior on scale {
                                 enabled: globalHistoryFlick.animate
                                 NumberAnimation { duration: 170; easing.type: Easing.OutCubic }
                             }
-                            color: root.withAlpha(globalHistoryRow.accentColor, darkTheme ? 0.16 : 0.10)
+                            gradient: Gradient {
+                                GradientStop { position: 0; color: root.withAlpha(globalHistoryRow.accentColor, darkTheme ? 0.26 : 0.15) }
+                                GradientStop { position: 1; color: root.withAlpha(globalHistoryRow.accentColor, 0.055) }
+                            }
+                            border.color: root.withAlpha(globalHistoryRow.accentColor, 0.14)
                             ServiceTypeIcon {
                                 anchors.fill: parent
                                 serviceType: globalHistoryRow.sourceType
@@ -20829,14 +21251,28 @@ ApplicationWindow {
                             Layout.fillHeight: true
                             spacing: 4
 
-                            Label {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                textFormat: Text.PlainText
-                                text: globalHistoryRow.title
-                                color: theme.text
-                                font.pixelSize: 16
-                                font.bold: true
-                                elide: Text.ElideRight
+                                Label {
+                                    Layout.fillWidth: true
+                                    textFormat: Text.PlainText
+                                    text: globalHistoryRow.title
+                                    color: theme.text
+                                    font.pixelSize: 16
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideRight
+                                }
+                                Label {
+                                    text: globalHistoryRow.completed ? "✓  " + t("globalHistory.completed")
+                                        : globalHistoryRow.positionSeconds <= 0 ? t("history.noProgress")
+                                        : globalHistoryRow.durationSeconds > 0 ? Math.floor(globalHistoryRow.progress * 100)
+                                            + "%  ·  " + t("globalHistory.remaining").arg(root.formatPlaybackTime(
+                                                Math.max(0, globalHistoryRow.durationSeconds - globalHistoryRow.positionSeconds)))
+                                        : t("globalHistory.inProgress")
+                                    color: globalHistoryRow.completed ? theme.success : theme.muted
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                }
                             }
 
                             RowLayout {
@@ -20867,7 +21303,8 @@ ApplicationWindow {
                                     text: globalHistoryRow.subtitle && globalHistoryRow.subtitle !== globalHistoryRow.sourceType
                                         && globalHistoryRow.subtitle !== globalHistoryRow.serviceName
                                         ? globalHistoryRow.subtitle + (globalHistoryRow.serviceName ? " · " + globalHistoryRow.serviceName : "")
-                                        : globalHistoryRow.serviceName
+                                        : globalHistoryRow.serviceName !== globalHistoryFlick.sourceLabel(globalHistoryRow.sourceType)
+                                            ? globalHistoryRow.serviceName : ""
                                     elide: Text.ElideRight
                                 }
 
@@ -20912,37 +21349,21 @@ ApplicationWindow {
                                     }
                                 }
 
-                                Label {
-                                    Layout.preferredWidth: 132
-                                    Layout.minimumWidth: 132
-                                    Layout.maximumWidth: 132
-                                    text: globalHistoryRow.completed
-                                        ? t("globalHistory.completed")
-                                        : globalHistoryRow.durationSeconds > 0
-                                            ? Math.floor(globalHistoryRow.progress * 100) + "%  ·  "
-                                                + t("globalHistory.remaining").arg(root.formatPlaybackTime(
-                                                    globalHistoryRow.durationSeconds - globalHistoryRow.positionSeconds))
-                                            : t("globalHistory.started")
-                                    color: globalHistoryRow.completed ? theme.success : theme.muted
-                                    font.pixelSize: 11
-                                    font.bold: globalHistoryRow.completed
-                                    horizontalAlignment: Text.AlignRight
-                                    elide: Text.ElideRight
-                                }
-
                                 MutedText {
-                                    Layout.preferredWidth: 104
-                                    Layout.minimumWidth: 104
-                                    Layout.maximumWidth: 104
                                     text: globalHistoryRow.durationSeconds > 0
-                                        ? root.formatPlaybackTime(globalHistoryRow.positionSeconds)
-                                            + " / " + root.formatPlaybackTime(globalHistoryRow.durationSeconds)
-                                        : root.formatPlaybackTime(globalHistoryRow.positionSeconds) + " / --:--"
-                                    font.pixelSize: 11
-                                    horizontalAlignment: Text.AlignRight
-                                    elide: Text.ElideRight
+                                        ? (globalHistoryRow.completed ? root.formatPlaybackTime(globalHistoryRow.durationSeconds)
+                                            : root.formatPlaybackTime(globalHistoryRow.positionSeconds) + " / "
+                                                + root.formatPlaybackTime(globalHistoryRow.durationSeconds))
+                                        : globalHistoryRow.positionSeconds > 0 ? root.formatPlaybackTime(globalHistoryRow.positionSeconds) : ""
+                                    font.pixelSize: 12
                                 }
                             }
+                        }
+
+                        Rectangle {
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 54
+                            color: theme.border
                         }
 
                         ColumnLayout {
@@ -20961,6 +21382,7 @@ ApplicationWindow {
                                     horizontalAlignment: Text.AlignHCenter
                                 }
                                 ToolbarGlyphButton {
+                                    visible: !globalHistoryFlick.selecting
                                     implicitHeight: 32
                                     implicitWidth: 32
                                     glyphSize: 14
@@ -20971,6 +21393,7 @@ ApplicationWindow {
                             }
 
                             ModernButton {
+                                visible: !globalHistoryFlick.selecting
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 36
                                 text: globalHistoryRow.available
@@ -20980,6 +21403,12 @@ ApplicationWindow {
                                 enabled: globalHistoryRow.available
                                 onClicked: appViewModel.playGlobalHistory(globalHistoryRow.recordId)
                             }
+                            MutedText {
+                                Layout.alignment: Qt.AlignHCenter
+                                visible: globalHistoryFlick.selecting && !globalHistoryRow.available
+                                text: t("globalHistory.unavailable")
+                                color: theme.destructiveText
+                            }
                         }
                     }
                 }
@@ -20988,7 +21417,7 @@ ApplicationWindow {
             Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 190
-                visible: appViewModel.globalPlaybackHistory.count === 0 && !appViewModel.globalHistoryLoading
+                visible: appViewModel.globalPlaybackHistory.count === 0 && !appViewModel.globalHistoryLoading && !lastCardExit.running
                 opacity: globalHistoryFlick.filterReveal
                 transform: Translate { y: (1 - globalHistoryFlick.filterReveal) * 10 }
 
@@ -21006,7 +21435,7 @@ ApplicationWindow {
 
                     Label {
                         Layout.fillWidth: true
-                        text: t("globalHistory.empty")
+                        text: t(globalHistoryFlick.filtered ? "history.noMatches" : "globalHistory.empty")
                         color: theme.text
                         font.pixelSize: 17
                         font.bold: true
@@ -21016,6 +21445,7 @@ ApplicationWindow {
 
                     MutedText {
                         Layout.fillWidth: true
+                        visible: !globalHistoryFlick.filtered
                         text: t("globalHistory.emptyHint")
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
@@ -21033,7 +21463,7 @@ ApplicationWindow {
             ModernButton {
                 Layout.alignment: Qt.AlignHCenter
                 visible: appViewModel.globalHistoryHasMore
-                enabled: !appViewModel.globalHistoryLoading
+                enabled: !globalHistoryFlick.busy
                 text: t("globalHistory.loadMore")
                 onClicked: appViewModel.loadMoreGlobalHistory()
             }
@@ -21441,6 +21871,543 @@ ApplicationWindow {
         }
     }
 
+    component InsightPanel: Rectangle {
+        id: panel
+        required property string heading
+        required property real reveal
+        property string detail: ""
+        Layout.fillWidth: true
+        Layout.preferredWidth: 440
+        Layout.preferredHeight: 266
+        radius: theme.panelRadius
+        color: theme.elevated
+        border.color: theme.controlEdge
+        opacity: reveal
+        transform: Translate { y: (1 - panel.reveal) * 12 }
+        RowLayout {
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 18 }
+            spacing: 10
+            Label {
+                text: panel.heading
+                color: theme.text
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+            }
+            MutedText {
+                Layout.fillWidth: true
+                text: panel.detail
+                font.pixelSize: 12
+                horizontalAlignment: Text.AlignRight
+                elide: Text.ElideRight
+            }
+        }
+    }
+
+    component ViewingCalendar: InsightPanel {
+        id: calendar
+        objectName: "viewingCalendar"
+        required property var stats
+        readonly property var days: stats.heat ?? []
+        readonly property int weeks: stats.weeks ?? 53
+        readonly property int offset: stats.calendarOffset ?? 0
+        readonly property var months: t("history.months").split(",")
+        readonly property var weekdays: t("history.weekdays").split(",")
+        readonly property var legend: t("history.calendarLegend").split(",")
+        readonly property var shades: darkTheme
+            ? ["#30363d", "#125139", "#087c49", "#20aa5a", "#52d675"]
+            : ["#e9edf1", "#a3e7ad", "#55c977", "#259b53", "#14713e"]
+        readonly property color expired: darkTheme ? "#24252b" : "#f6f7f9"
+        readonly property color edge: root.withAlpha(theme.text, darkTheme ? 0.065 : 0.075)
+        readonly property real pitch: Math.max(1, Math.min(26, (width - 82) / weeks))
+        readonly property int side: Math.max(1, Math.floor(pitch * 0.81))
+        readonly property int gap: Math.round((pitch - side) / 2)
+        property int hovered: -1
+        property int selected: -1
+        property int legendHover: -1
+        readonly property int highlighted: hovered >= 0 ? hovered : selected
+        readonly property var day: days[highlighted]
+        readonly property string description: day ? day.date + "   ·   "
+            + (day.level < 0 ? t("history.notRetained") : day.seconds === 0 ? legend[0]
+               : root.formatPlaybackTime(day.seconds)) : ""
+        heading: t("history.heat")
+        detail: legendHover >= 0 ? legend[legendHover] : t("history.calendarActive").arg(stats.calendarActive ?? 0)
+        Layout.preferredHeight: Math.ceil(pitch * 7) + 122
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Graphic
+        Accessible.name: heading + " " + (description || detail)
+        onActiveFocusChanged: selected = activeFocus ? days.length - 1 : -1
+        onVisibleChanged: if (!visible) { hovered = -1; selected = -1 }
+        function step(delta) {
+            hovered = -1
+            selected = Math.max(0, Math.min(days.length - 1, (selected < 0 ? days.length - 1 : selected) + delta))
+        }
+        Keys.onLeftPressed: step(-7)
+        Keys.onRightPressed: step(7)
+        Keys.onUpPressed: step(-1)
+        Keys.onDownPressed: step(1)
+        Keys.onEscapePressed: { selected = -1; focus = false }
+
+        Item {
+            id: cells
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.horizontalCenterOffset: 20
+            y: 73
+            width: Math.ceil(calendar.pitch * calendar.weeks)
+            height: Math.ceil(calendar.pitch * 7)
+            function column(i) { return Math.floor((i + calendar.offset) / 7) }
+            function row(i) { return (i + calendar.offset) % 7 }
+            function cellX(i) { return Math.round(column(i) * calendar.pitch) + calendar.gap }
+            function cellY(i) { return Math.round(row(i) * calendar.pitch) + calendar.gap }
+            function indexAt(px, py) {
+                const column = Math.floor(px / calendar.pitch)
+                const row = Math.floor(py / calendar.pitch)
+                const i = column * 7 + row - calendar.offset
+                return row >= 0 && row < 7 && i >= 0 && i < calendar.days.length ? i : -1
+            }
+            Repeater {
+                model: calendar.stats.months ?? []
+                MutedText {
+                    required property var modelData
+                    x: Math.round(modelData.week * calendar.pitch) + calendar.gap
+                    y: -21
+                    text: calendar.months[modelData.month - 1]
+                    font.pixelSize: 12
+                }
+            }
+            Repeater {
+                model: [1, 3, 5]
+                MutedText {
+                    required property int modelData
+                    x: -42
+                    width: 34
+                    y: Math.round(modelData * calendar.pitch)
+                    height: calendar.pitch
+                    verticalAlignment: Text.AlignVCenter
+                    horizontalAlignment: Text.AlignRight
+                    text: calendar.weekdays[modelData]
+                    font.pixelSize: 12
+                }
+            }
+
+            // A single static grid. Moving the pointer only moves the highlight and callout.
+            Canvas {
+                id: yearGrid
+                objectName: "watchYearGrid"
+                anchors.fill: parent
+                onVisibleChanged: if (visible) requestPaint()
+                Connections {
+                    target: calendar
+                    function onDaysChanged() { yearGrid.requestPaint() }
+                    function onShadesChanged() { yearGrid.requestPaint() }
+                    function onPitchChanged() { yearGrid.requestPaint() }
+                }
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.reset()
+                    const size = calendar.side
+                    const radius = Math.max(2, Math.round(size * 0.2))
+                    ctx.lineWidth = 1
+                    ctx.strokeStyle = calendar.edge
+                    for (let i = 0; i < calendar.days.length; ++i) {
+                        const level = calendar.days[i].level
+                        ctx.fillStyle = level < 0 ? calendar.expired : calendar.shades[level]
+                        ctx.beginPath()
+                        ctx.roundedRect(cells.cellX(i) + 0.5, cells.cellY(i) + 0.5,
+                                        size - 1, size - 1, radius, radius)
+                        ctx.fill()
+                        ctx.stroke()
+                    }
+                }
+            }
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.LeftButton
+                onPositionChanged: mouse => calendar.hovered = cells.indexAt(mouse.x, mouse.y)
+                onExited: calendar.hovered = -1
+                onClicked: mouse => {
+                    calendar.forceActiveFocus()
+                    calendar.selected = cells.indexAt(mouse.x, mouse.y)
+                }
+            }
+            Rectangle {
+                id: outline
+                visible: !!calendar.day
+                x: cells.cellX(calendar.highlighted) - 1
+                y: cells.cellY(calendar.highlighted) - 1
+                width: calendar.side + 2
+                height: width
+                color: "transparent"
+                radius: 4
+                border.width: 1
+                border.color: theme.text
+            }
+            Rectangle {
+                visible: !!calendar.day
+                width: dayText.implicitWidth + 22
+                height: 32
+                x: Math.max(-32, Math.min(cells.width - width, outline.x + outline.width / 2 - width / 2))
+                y: outline.y - height - 7
+                radius: 9
+                color: darkTheme ? "#414852" : "#242a32"
+                Label {
+                    id: dayText
+                    anchors.centerIn: parent
+                    text: calendar.description
+                    color: "#ffffff"
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                }
+            }
+        }
+
+        RowLayout {
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 18 }
+            spacing: 5
+            MutedText {
+                Layout.fillWidth: true
+                text: calendar.days.length ? calendar.stats.calendarFrom + "  –  " + calendar.days[calendar.days.length - 1].date : ""
+                font.pixelSize: 12
+            }
+            Rectangle {
+                visible: calendar.stats.retention < 365
+                implicitWidth: 13
+                implicitHeight: 13
+                radius: 3
+                color: calendar.expired
+                border.color: calendar.edge
+            }
+            MutedText {
+                visible: calendar.stats.retention < 365
+                text: t("history.notRetained")
+                Layout.rightMargin: 14
+                font.pixelSize: 12
+            }
+            MutedText { text: t("history.less"); font.pixelSize: 12 }
+            Repeater {
+                model: calendar.shades
+                Rectangle {
+                    required property int index
+                    required property color modelData
+                    implicitWidth: 13
+                    implicitHeight: 13
+                    radius: 3
+                    color: modelData
+                    border.color: legendPointer.hovered ? theme.text : calendar.edge
+                    Accessible.name: calendar.legend[index]
+                    HoverHandler {
+                        id: legendPointer
+                        onHoveredChanged: {
+                            if (hovered) calendar.legendHover = parent.index
+                            else if (calendar.legendHover === parent.index) calendar.legendHover = -1
+                        }
+                    }
+                }
+            }
+            MutedText { text: t("history.more"); font.pixelSize: 12 }
+        }
+    }
+
+    component HistoryInsightsGrid: GridLayout {
+        id: charts
+        objectName: "historyInsights"
+        required property var overview
+        readonly property var stats: appViewModel.historyWatchSummary
+        readonly property var shares: stats.sources ?? []
+        readonly property var hours: stats.hours ?? []
+        Layout.fillWidth: true
+        columns: width >= 1370 ? 3 : 2
+        columnSpacing: 14
+        rowSpacing: 14
+        function duration(seconds) {
+            return seconds > 0 && seconds < 60 ? seconds + "s" : root.formatDuration(seconds)
+        }
+        function sourceName(type) {
+            return type === "Local" ? t("globalHistory.sourceLocal") : type === "Link" ? t("globalHistory.sourceLink") : type
+        }
+
+        ViewingCalendar {
+            Layout.columnSpan: charts.columns
+            stats: charts.stats
+            reveal: charts.overview.stage(2)
+        }
+
+        InsightPanel {
+            id: origins
+            heading: t("history.share")
+            detail: t("history.watch")
+            reveal: charts.overview.stage(3)
+            property int focusIndex: -1
+            readonly property var focused: charts.shares[focusIndex]
+            Layout.preferredHeight: Math.max(235, 72 + charts.shares.length * 28)
+            RowLayout {
+                anchors { fill: parent; margins: 18; topMargin: 52 }
+                spacing: 18
+                Item {
+                    Layout.preferredWidth: Math.min(172, origins.width * 0.36)
+                    Layout.preferredHeight: width
+                    Canvas {
+                        id: sourceRing
+                        objectName: "historySourceRing"
+                        anchors.fill: parent
+                        readonly property var slices: charts.shares
+                        readonly property color track: theme.border
+                        readonly property real phase: origins.reveal
+                        readonly property int activeSlice: origins.focusIndex
+                        onTrackChanged: requestPaint()
+                        onSlicesChanged: requestPaint()
+                        onPhaseChanged: requestPaint()
+                        onActiveSliceChanged: requestPaint()
+                        onVisibleChanged: if (visible) requestPaint()
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            ctx.reset()
+                            const r = Math.min(width, height) * 0.414
+                            if (r < 1) return
+                            ctx.lineWidth = r * 0.24
+                            ctx.strokeStyle = track
+                            ctx.beginPath()
+                            ctx.arc(width / 2, height / 2, r, 0, Math.PI * 2)
+                            ctx.stroke()
+                            let angle = -Math.PI / 2
+                            for (let i = 0; i < slices.length; ++i) {
+                                const span = slices[i].ratio * Math.PI * 2 * phase
+                                const gap = slices.length > 1 ? Math.min(0.018, span / 5) : 0
+                                ctx.strokeStyle = root.serviceAccentColor(slices[i].type)
+                                ctx.globalAlpha = activeSlice < 0 || activeSlice === i ? 1 : 0.35
+                                ctx.lineWidth = r * (activeSlice === i ? 0.30 : 0.24)
+                                ctx.beginPath()
+                                ctx.arc(width / 2, height / 2, r, angle + gap, angle + span - gap)
+                                ctx.stroke()
+                                angle += span
+                            }
+                        }
+                    }
+                    Column {
+                        anchors.centerIn: parent
+                        width: parent.width * 0.68
+                        spacing: 3
+                        Label {
+                            width: parent.width
+                            color: theme.text
+                            text: charts.duration(origins.focused?.seconds ?? appViewModel.historyTotalWatchSeconds)
+                            horizontalAlignment: Text.AlignHCenter
+                            font.pixelSize: 20
+                            minimumPixelSize: 12
+                            fontSizeMode: Text.HorizontalFit
+                            font.bold: true
+                        }
+                        MutedText {
+                            width: parent.width
+                            text: origins.focused ? charts.sourceName(origins.focused.type) : t("history.totalWatch")
+                            horizontalAlignment: Text.AlignHCenter
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    MutedText { visible: !charts.shares.length; text: t("history.noWatch") }
+                    Repeater {
+                        model: charts.shares
+                        Rectangle {
+                            required property var modelData
+                            required property int index
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 26
+                            radius: 7
+                            color: sourceHover.hovered ? theme.elevatedHover : "transparent"
+                            HoverHandler {
+                                id: sourceHover
+                                onHoveredChanged: {
+                                    if (hovered) origins.focusIndex = parent.index
+                                    else if (origins.focusIndex === parent.index) origins.focusIndex = -1
+                                }
+                            }
+                            RowLayout {
+                                anchors { fill: parent; leftMargin: 6; rightMargin: 5 }
+                                spacing: 7
+                                Rectangle {
+                                    implicitWidth: 9
+                                    implicitHeight: 9
+                                    radius: 5
+                                    color: root.serviceAccentColor(parent.parent.modelData.type)
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: charts.sourceName(parent.parent.modelData.type)
+                                    color: theme.text
+                                    font.pixelSize: 13
+                                    elide: Text.ElideRight
+                                }
+                                MutedText { text: charts.duration(parent.parent.modelData.seconds); font.pixelSize: 12 }
+                                Label {
+                                    Layout.preferredWidth: 51
+                                    text: (parent.parent.modelData.ratio * 100).toFixed(1) + "%"
+                                    horizontalAlignment: Text.AlignRight
+                                    color: theme.text
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        InsightPanel {
+            id: hourly
+            Layout.fillHeight: true
+            Layout.preferredHeight: 235
+            heading: t("history.timeOfDay")
+            reveal: charts.overview.stage(4)
+            property int hoveredHour: -1
+            readonly property int hour: hoveredHour >= 0 ? hoveredHour : (charts.stats.peakHour ?? 0)
+            detail: charts.stats.tracked ? String(hour).padStart(2, "0") + ":00 – "
+                + String(hour + 1).padStart(2, "0") + ":00   ·   " + charts.duration(charts.hours[hour]?.seconds ?? 0) : ""
+            Row {
+                id: hourBars
+                anchors { fill: parent; margins: 20; topMargin: 60; bottomMargin: 44 }
+                Repeater {
+                    model: charts.hours
+                    Item {
+                        required property int index
+                        required property var modelData
+                        width: hourBars.width / 24
+                        height: hourBars.height
+                        Accessible.name: index + ":00 " + charts.duration(modelData.seconds)
+                        HoverHandler {
+                            id: hourHover
+                            onHoveredChanged: {
+                                if (hovered) hourly.hoveredHour = parent.index
+                                else if (hourly.hoveredHour === parent.index) hourly.hoveredHour = -1
+                            }
+                        }
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 21
+                            width: parent.width * 0.71
+                            height: Math.max(3, (parent.height - 22) * parent.modelData.ratio * hourly.reveal)
+                            radius: width / 3
+                            color: !parent.modelData.seconds ? theme.border : hourly.hour === parent.index
+                                ? theme.mediaAccent : root.withAlpha(theme.mediaAccent, 0.53)
+                        }
+                        Label {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            visible: parent.index % 3 === 0
+                            text: String(parent.index).padStart(2, "0")
+                            color: theme.muted
+                            font.pixelSize: 11
+                        }
+                    }
+                }
+            }
+            MutedText {
+                anchors { left: parent.left; bottom: parent.bottom; margins: 18 }
+                font.pixelSize: 12
+                text: charts.stats.tracked && charts.stats.tracked === appViewModel.historyTotalWatchSeconds
+                    ? t("history.hourNote").arg(charts.duration(charts.stats.tracked)) : t("history.untracked")
+            }
+        }
+
+        InsightPanel {
+            id: comparison
+            Layout.columnSpan: charts.columns === 3 ? 1 : 2
+            Layout.fillHeight: true
+            Layout.preferredHeight: charts.columns === 3 ? 235 : 202
+            readonly property real valueWidth: Math.max(99, width * 0.22)
+            readonly property real changeWidth: Math.max(68, width * 0.17)
+            heading: t("history.compare")
+            reveal: charts.overview.stage(5)
+            readonly property var current: charts.stats.current ?? ({})
+            readonly property var previous: charts.stats.previous ?? ({})
+            readonly property bool comparable: charts.stats.comparable ?? false
+            function range(period) {
+                return period.from ? period.from.slice(5).replace("-", "/") + " – " + period.through.slice(5).replace("-", "/") : ""
+            }
+            function metric(key, amount) {
+                return key === "bytes" ? root.formatBytes(amount) : key === "watch" ? charts.duration(amount) : String(amount)
+            }
+            ColumnLayout {
+                anchors { fill: parent; margins: 18; topMargin: 52 }
+                spacing: 4
+                RowLayout {
+                    Layout.fillWidth: true
+                    Item { Layout.fillWidth: true }
+                    Repeater {
+                        model: [comparison.range(comparison.current), comparison.range(comparison.previous), t("history.delta")]
+                        MutedText {
+                            required property string modelData
+                            required property int index
+                            Layout.preferredWidth: index === 2 ? comparison.changeWidth : comparison.valueWidth
+                            horizontalAlignment: Text.AlignRight
+                            font.pixelSize: 11
+                            text: modelData
+                        }
+                    }
+                }
+                Repeater {
+                    model: [{ key: "watch", name: t("history.watch") }, { key: "days", name: t("globalHistory.activeDays") },
+                            { key: "bytes", name: t("history.traffic") }]
+                    RowLayout {
+                        id: comparisonRow
+                        required property var modelData
+                        readonly property real recent: comparison.current[modelData.key] ?? 0
+                        readonly property real prior: comparison.previous[modelData.key] ?? 0
+                        readonly property real change: recent - prior
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Label {
+                            Layout.fillWidth: true
+                            text: comparisonRow.modelData.name
+                            color: theme.muted
+                            font.pixelSize: 13
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            Layout.preferredWidth: comparison.valueWidth
+                            text: comparison.metric(comparisonRow.modelData.key, comparisonRow.recent)
+                            color: theme.text
+                            font.pixelSize: 14
+                            font.weight: Font.DemiBold
+                            horizontalAlignment: Text.AlignRight
+                        }
+                        MutedText {
+                            Layout.preferredWidth: comparison.valueWidth
+                            text: comparison.comparable ? comparison.metric(comparisonRow.modelData.key, comparisonRow.prior) : "—"
+                            horizontalAlignment: Text.AlignRight
+                        }
+                        Label {
+                            Layout.preferredWidth: comparison.changeWidth
+                            text: !comparison.comparable ? "—" : comparisonRow.prior === 0
+                                ? (comparisonRow.recent ? t("history.new") : "—")
+                                : (comparisonRow.change > 0 ? "+" : "") + (100 * comparisonRow.change / comparisonRow.prior).toFixed(1) + "%"
+                            color: !comparison.comparable || !comparisonRow.change ? theme.muted
+                                : comparisonRow.change > 0 ? theme.success : theme.mediaFocus
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            minimumPixelSize: 9
+                            fontSizeMode: Text.HorizontalFit
+                            horizontalAlignment: Text.AlignRight
+                        }
+                    }
+                }
+                MutedText {
+                    visible: !comparison.comparable
+                    Layout.fillWidth: true
+                    text: t("history.insufficient")
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                }
+            }
+        }
+    }
+
     component HistoryPage: Flickable {
         id: historyFlick
         contentWidth: width
@@ -21482,6 +22449,8 @@ ApplicationWindow {
                     { key: "history.watchAverage", value: root.formatDuration(appViewModel.historyWatchSummary.average), color: theme.primary }
                 ]
             }
+
+            HistoryInsightsGrid { overview: watchOverview }
 
             GridLayout {
                 Layout.fillWidth: true

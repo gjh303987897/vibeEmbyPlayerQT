@@ -1,4 +1,5 @@
 #include "viewmodels/AppViewModel.h"
+#include "viewmodels/HistoryInsights.h"
 
 #include "services/emby/EmbyRecommendationCache.h"
 #include "services/credentials/CredentialStore.h"
@@ -179,27 +180,12 @@ using TsslRestoreSummary = TsslImportSummary;
 
 struct GlobalHistoryPageData final {
     std::vector<PlaybackHistoryItem> items;
-    std::vector<ServiceCard> serviceCards;
+    int loadedCount {};
     QVariantMap summary;
 };
 
-using HistoryWeek = std::array<qint64, 7>;
-
-QVariantList historyWeekBars(const HistoryWeek& recent, QDate today, int retentionDays)
-{
-    QVariantList week;
-    const auto peak = std::max<qint64>(1, std::ranges::max(recent));
-    for (int age = static_cast<int>(recent.size()) - 1; age >= 0; --age) {
-        const auto value = recent[age];
-        week.append(QVariantMap {
-            {QStringLiteral("day"), today.addDays(-age).toString(QStringLiteral("M/d"))},
-            {QStringLiteral("value"), value},
-            {QStringLiteral("retained"), age < retentionDays},
-            {QStringLiteral("ratio"), static_cast<double>(value) / peak},
-        });
-    }
-    return week;
-}
+using HistoryInsights::historyWeekBars;
+using HistoryWeek = HistoryInsights::Week;
 
 QVariantMap summarizePlaybackHistory(const std::vector<PlaybackHistoryDay>& days, int retentionDays)
 {
@@ -1282,6 +1268,22 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("globalHistory.recentTitle"), QStringLiteral("Recent playback") },
         { QStringLiteral("globalHistory.recentSubtitle"), QStringLiteral("Each item appears on its most recent playback date") },
         { QStringLiteral("globalHistory.manageByDay"), QStringLiteral("Manage by day") },
+        { QStringLiteral("globalHistory.batch"), QStringLiteral("Manage") },
+        { QStringLiteral("globalHistory.selectLoaded"), QStringLiteral("Select loaded") },
+        { QStringLiteral("globalHistory.selectAll"), QStringLiteral("Select all") },
+        { QStringLiteral("globalHistory.clearSelection"), QStringLiteral("Deselect all") },
+        { QStringLiteral("globalHistory.selected"), QStringLiteral("%1 selected") },
+        { QStringLiteral("globalHistory.removeSelected"), QStringLiteral("Delete selected") },
+        { QStringLiteral("globalHistory.cleanInvalid"), QStringLiteral("Clean up invalid records") },
+        { QStringLiteral("globalHistory.scan"), QStringLiteral("Checking records…") },
+        { QStringLiteral("globalHistory.deleting"), QStringLiteral("Deleting…") },
+        { QStringLiteral("globalHistory.review"), QStringLiteral("Review selected records") },
+        { QStringLiteral("globalHistory.invalidHint"), QStringLiteral("Checked all pages in this filter for missing files, invalid links and missing services. Hidden services and inaccessible folders are skipped. No network checks.") },
+        { QStringLiteral("globalHistory.emptyInvalid"), QStringLiteral("No invalid records found in this filter") },
+        { QStringLiteral("globalHistory.deleteHint"), QStringLiteral("Only playback history will be removed. Media files and usage statistics are kept. This cannot be undone.") },
+        { QStringLiteral("globalHistory.confirm"), QStringLiteral("Delete (%1)") },
+        { QStringLiteral("globalHistory.removed"), QStringLiteral("Deleted %1 records") },
+        { QStringLiteral("globalHistory.batchFailed"), QStringLiteral("Could not delete the selected records") },
         { QStringLiteral("globalHistory.managementTitle"), QStringLiteral("Manage playback history by day") },
         { QStringLiteral("globalHistory.managementDate"), QStringLiteral("Playback date") },
         { QStringLiteral("globalHistory.managementEmpty"), QStringLiteral("No playback history on this date") },
@@ -1546,6 +1548,36 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("settings.minimizeToTray"), QStringLiteral("Minimize to tray") },
         { QStringLiteral("history.title"), QStringLiteral("History Stats") },
         { QStringLiteral("history.subtitle"), QStringLiteral("Viewing time and network usage from the last %1 days") },
+        { QStringLiteral("history.allStates"), QStringLiteral("All statuses") },
+        { QStringLiteral("history.noProgress"), QStringLiteral("No progress") },
+        { QStringLiteral("history.allDates"), QStringLiteral("All dates") },
+        { QStringLiteral("history.daysRange"), QStringLiteral("Last %1 days") },
+        { QStringLiteral("history.custom"), QStringLiteral("Custom dates") },
+        { QStringLiteral("history.dateError"), QStringLiteral("Enter valid dates in order, ending no later than today.") },
+        { QStringLiteral("history.from"), QStringLiteral("Start date") },
+        { QStringLiteral("history.through"), QStringLiteral("End date") },
+        { QStringLiteral("history.apply"), QStringLiteral("Apply") },
+        { QStringLiteral("history.reset"), QStringLiteral("Clear filters") },
+        { QStringLiteral("history.noMatches"), QStringLiteral("No matching records") },
+        { QStringLiteral("history.heat"), QStringLiteral("Viewing calendar") },
+        { QStringLiteral("history.share"), QStringLiteral("Watch time by source") },
+        { QStringLiteral("history.timeOfDay"), QStringLiteral("Watch time by hour") },
+        { QStringLiteral("history.compare"), QStringLiteral("Last 7 days vs. prior 7") },
+        { QStringLiteral("history.untracked"), QStringLiteral("Hourly tracking starts with this update") },
+        { QStringLiteral("history.insufficient"), QStringLiteral("Keep at least 14 days for a full comparison") },
+        { QStringLiteral("history.new"), QStringLiteral("New") },
+        { QStringLiteral("history.noWatch"), QStringLiteral("No watch time yet") },
+        { QStringLiteral("history.weekdays"), QStringLiteral("Sun,Mon,Tue,Wed,Thu,Fri,Sat") },
+        { QStringLiteral("history.months"), QStringLiteral("Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec") },
+        { QStringLiteral("history.calendarActive"), QStringLiteral("Active days in the past year · %1") },
+        { QStringLiteral("history.notRetained"), QStringLiteral("Outside retention") },
+        { QStringLiteral("history.calendarLegend"), QStringLiteral("No viewing,Under 30 min,30–59 min,1–2 h,2 h or more") },
+        { QStringLiteral("history.less"), QStringLiteral("Less") },
+        { QStringLiteral("history.more"), QStringLiteral("More") },
+        { QStringLiteral("history.traffic"), QStringLiteral("Traffic") },
+        { QStringLiteral("history.delta"), QStringLiteral("Change") },
+        { QStringLiteral("history.hourNote"), QStringLiteral("Local time · %1 tracked") },
+        { QStringLiteral("history.periodRange"), QStringLiteral("%1 – %2") },
         { QStringLiteral("history.totalWatch"), QStringLiteral("Total watch time") },
         { QStringLiteral("history.watchWeek"), QStringLiteral("Watch time · 7 days") },
         { QStringLiteral("history.watchAverage"), QStringLiteral("Per active day") },
@@ -2039,6 +2071,22 @@ const QHash<QString, QString>& chineseTexts()
         { QStringLiteral("globalHistory.recentTitle"), QStringLiteral("最近播放") },
         { QStringLiteral("globalHistory.recentSubtitle"), QStringLiteral("同一媒体仅保留最近一次播放记录") },
         { QStringLiteral("globalHistory.manageByDay"), QStringLiteral("按天管理") },
+        { QStringLiteral("globalHistory.batch"), QStringLiteral("批量管理") },
+        { QStringLiteral("globalHistory.selectLoaded"), QStringLiteral("全选已加载") },
+        { QStringLiteral("globalHistory.selectAll"), QStringLiteral("全选") },
+        { QStringLiteral("globalHistory.clearSelection"), QStringLiteral("取消全选") },
+        { QStringLiteral("globalHistory.selected"), QStringLiteral("已选 %1 条") },
+        { QStringLiteral("globalHistory.removeSelected"), QStringLiteral("删除所选") },
+        { QStringLiteral("globalHistory.cleanInvalid"), QStringLiteral("清理失效记录") },
+        { QStringLiteral("globalHistory.scan"), QStringLiteral("正在检查记录…") },
+        { QStringLiteral("globalHistory.deleting"), QStringLiteral("正在删除…") },
+        { QStringLiteral("globalHistory.review"), QStringLiteral("确认删除所选记录") },
+        { QStringLiteral("globalHistory.invalidHint"), QStringLiteral("已检查当前筛选下的全部记录，包括文件缺失、链接无效或来源已移除的记录。跳过隐藏服务和无法访问的目录，不联网检测。") },
+        { QStringLiteral("globalHistory.emptyInvalid"), QStringLiteral("当前筛选下未发现失效记录") },
+        { QStringLiteral("globalHistory.deleteHint"), QStringLiteral("仅删除播放记录，保留媒体文件和使用统计。删除后无法恢复。") },
+        { QStringLiteral("globalHistory.confirm"), QStringLiteral("删除 %1 条") },
+        { QStringLiteral("globalHistory.removed"), QStringLiteral("已删除 %1 条记录") },
+        { QStringLiteral("globalHistory.batchFailed"), QStringLiteral("批量删除失败，请重试") },
         { QStringLiteral("globalHistory.managementTitle"), QStringLiteral("按天管理播放历史") },
         { QStringLiteral("globalHistory.managementDate"), QStringLiteral("播放日期") },
         { QStringLiteral("globalHistory.managementEmpty"), QStringLiteral("这一天没有播放历史") },
@@ -2541,6 +2589,36 @@ const QHash<QString, QString>& historyChineseTexts()
         { QStringLiteral("nav.history"), QStringLiteral("历史统计") },
         { QStringLiteral("history.title"), QStringLiteral("历史统计") },
         { QStringLiteral("history.subtitle"), QStringLiteral("过去 %1 天的观看时长与网络流量") },
+        { QStringLiteral("history.allStates"), QStringLiteral("全部状态") },
+        { QStringLiteral("history.noProgress"), QStringLiteral("无进度") },
+        { QStringLiteral("history.allDates"), QStringLiteral("全部时间") },
+        { QStringLiteral("history.daysRange"), QStringLiteral("近 %1 天") },
+        { QStringLiteral("history.custom"), QStringLiteral("自定义日期") },
+        { QStringLiteral("history.dateError"), QStringLiteral("请输入有效日期，起始日不能晚于结束日，结束日不能晚于今天。") },
+        { QStringLiteral("history.from"), QStringLiteral("起始日期") },
+        { QStringLiteral("history.through"), QStringLiteral("结束日期") },
+        { QStringLiteral("history.apply"), QStringLiteral("应用") },
+        { QStringLiteral("history.reset"), QStringLiteral("清除筛选") },
+        { QStringLiteral("history.noMatches"), QStringLiteral("没有符合条件的记录") },
+        { QStringLiteral("history.heat"), QStringLiteral("观看热力图") },
+        { QStringLiteral("history.share"), QStringLiteral("来源占比") },
+        { QStringLiteral("history.timeOfDay"), QStringLiteral("观看时段分布") },
+        { QStringLiteral("history.compare"), QStringLiteral("近 7 日与前 7 日对比") },
+        { QStringLiteral("history.untracked"), QStringLiteral("时段数据从本次更新起累计") },
+        { QStringLiteral("history.insufficient"), QStringLiteral("保留至少 14 天记录后可对比完整周期") },
+        { QStringLiteral("history.new"), QStringLiteral("新增") },
+        { QStringLiteral("history.noWatch"), QStringLiteral("暂无观看时长") },
+        { QStringLiteral("history.weekdays"), QStringLiteral("周日,周一,周二,周三,周四,周五,周六") },
+        { QStringLiteral("history.months"), QStringLiteral("1 月,2 月,3 月,4 月,5 月,6 月,7 月,8 月,9 月,10 月,11 月,12 月") },
+        { QStringLiteral("history.calendarActive"), QStringLiteral("近一年活跃 %1 天") },
+        { QStringLiteral("history.notRetained"), QStringLiteral("超出保留期") },
+        { QStringLiteral("history.calendarLegend"), QStringLiteral("未观看,不足 30 分钟,30–59 分钟,1–2 小时,2 小时及以上") },
+        { QStringLiteral("history.less"), QStringLiteral("少") },
+        { QStringLiteral("history.more"), QStringLiteral("多") },
+        { QStringLiteral("history.traffic"), QStringLiteral("总流量") },
+        { QStringLiteral("history.delta"), QStringLiteral("变化") },
+        { QStringLiteral("history.hourNote"), QStringLiteral("本地时间 · 已统计 %1") },
+        { QStringLiteral("history.periodRange"), QStringLiteral("%1 至 %2") },
         { QStringLiteral("history.totalWatch"), QStringLiteral("总观看时长") },
         { QStringLiteral("history.watchWeek"), QStringLiteral("近 7 日观看时长") },
         { QStringLiteral("history.watchAverage"), QStringLiteral("活跃日均时长") },
@@ -5309,6 +5387,35 @@ void AppViewModel::setGlobalHistoryFilter(const QString& value)
     loadGlobalHistoryPage(HistoryLoad::Replace);
 }
 
+PlaybackHistoryFilter AppViewModel::historyFilter() const
+{
+    auto filter = m_historyFilter;
+    if (m_historyRange > 0) filter.from = QDate::currentDate().addDays(1 - m_historyRange);
+    return filter;
+}
+
+bool AppViewModel::setHistoryFilters(int status, int days, const QString& from, const QString& through)
+{
+    using Status = PlaybackHistoryFilter::Status;
+    if (status < 0 || status > static_cast<int>(Status::NoProgress)) return false;
+    if (days != -1 && days != 0 && days != 1 && days != 7 && days != 30) return false;
+    const auto first = days == -1 ? QDate::fromString(from, Qt::ISODate) : QDate();
+    const auto last = days == -1 ? QDate::fromString(through, Qt::ISODate) : QDate();
+    if (days == -1 && (!first.isValid() || !last.isValid() || first.toString(Qt::ISODate) != from
+        || last.toString(Qt::ISODate) != through || first > last || last > QDate::currentDate())) return false;
+    m_historyFilter = {static_cast<Status>(status), first, last};
+    m_historyRange = days;
+    emit globalHistoryFilterChanged();
+    loadGlobalHistoryPage(HistoryLoad::Replace);
+    return true;
+}
+
+void AppViewModel::resetHistoryFilters()
+{
+    m_globalHistoryFilter = QStringLiteral("All");
+    setHistoryFilters(0, 0, {}, {});
+}
+
 bool AppViewModel::globalHistoryHasMore() const
 {
     return m_globalHistoryHasMore;
@@ -6729,6 +6836,7 @@ void AppViewModel::openGlobalHistory()
     const auto refreshDelay = pageTransitionsEnabled() ? builtInServiceRefreshDelayMs : 0;
     QTimer::singleShot(refreshDelay, this, [this, refreshGeneration]() {
         if (m_currentView == QStringLiteral("globalHistory")
+            && !m_historyBatchBusy && !m_historyBatchPreview.count() && !m_globalPlaybackHistory.selectedCount()
             && refreshGeneration == m_globalHistoryRequestGeneration) {
             loadGlobalHistoryPage(HistoryLoad::Replace);
         }
@@ -6749,12 +6857,15 @@ void AppViewModel::loadMoreGlobalHistory()
 
 void AppViewModel::loadGlobalHistoryPage(HistoryLoad mode)
 {
-    // Opening or switching sources swaps the visible page in one step. Deletion
-    // and privacy changes must still discard the previous snapshot immediately.
+    // Keep the loaded window on deletion so surviving cards retain their delegates.
+    const bool afterDelete = mode == HistoryLoad::AfterDelete;
+    const int pageSize = afterDelete ? std::max(m_globalHistoryNextStartIndex, m_globalHistoryPageSize) : m_globalHistoryPageSize;
     const bool resetItems = mode != HistoryLoad::Append;
     const auto generation = ++m_globalHistoryRequestGeneration;
     m_globalHistoryLoading = true;
     if (resetItems) {
+        cancelHistoryBatch();
+        m_globalPlaybackHistory.selectLoaded(false);
         m_globalHistoryHasMore = false;
         m_globalHistoryNextStartIndex = 0;
     }
@@ -6766,11 +6877,10 @@ void AppViewModel::loadGlobalHistoryPage(HistoryLoad mode)
 
     const auto privacyMode = m_privacyMode;
     const auto startIndex = m_globalHistoryNextStartIndex;
-    const auto pageSize = m_globalHistoryPageSize;
     const auto source = selectedGlobalHistorySource();
     auto* watcher = new QFutureWatcher<GlobalHistoryPageResult>(this);
     connect(watcher, &QFutureWatcherBase::finished, this,
-            [this, watcher, generation, resetItems, privacyMode]() mutable {
+            [this, watcher, generation, resetItems, privacyMode, afterDelete, pageSize]() mutable {
                 auto result = watcher->future().takeResult();
                 watcher->deleteLater();
                 if (generation != m_globalHistoryRequestGeneration) {
@@ -6795,54 +6905,60 @@ void AppViewModel::loadGlobalHistoryPage(HistoryLoad mode)
                     return;
                 }
 
-                const auto loadedCount = static_cast<int>(result->items.size());
-                auto items = prepareGlobalHistoryItems(std::move(result->items), result->serviceCards);
+                const auto loadedCount = result->loadedCount;
+                auto items = std::move(result->items);
                 if (resetItems) {
                     m_globalHistorySummary = std::move(result->summary);
-                    m_globalPlaybackHistory.setItems(std::move(items));
+                    if (afterDelete) m_globalPlaybackHistory.reconcileAfterDeletion(std::move(items));
+                    else m_globalPlaybackHistory.setItems(std::move(items));
                 } else {
                     m_globalPlaybackHistory.appendItems(std::move(items));
                 }
                 m_globalHistoryNextStartIndex += loadedCount;
-                m_globalHistoryHasMore = loadedCount == m_globalHistoryPageSize
+                m_globalHistoryHasMore = loadedCount == pageSize
                     && m_globalHistoryNextStartIndex < m_globalHistorySummary.value(QStringLiteral("total")).toInt();
                 m_globalHistoryLoading = false;
                 emit globalHistoryStateChanged();
             });
-    watcher->setFuture(QtConcurrent::run([privacyMode, startIndex, pageSize, source, resetItems, path = m_databasePathOverride]() -> GlobalHistoryPageResult {
+    watcher->setFuture(QtConcurrent::run([privacyMode, startIndex, pageSize, source, resetItems, filter = historyFilter(),
+                                          localTitle = trText(QStringLiteral("local.title")),
+                                          linkTitle = trText(QStringLiteral("link.title")),
+                                          path = m_databasePathOverride]() -> GlobalHistoryPageResult {
         SessionRepository repository(serviceActivationConnectionName(), path);
-        auto history = repository.loadPlaybackHistory(privacyMode, startIndex, pageSize, source);
-        if (!history) {
-            return std::unexpected(history.error());
-        }
         GlobalHistoryPageData pageData;
+        while (std::ssize(pageData.items) < pageSize) {
+            const auto offset = static_cast<int>(pageData.items.size());
+            const auto limit = std::min(500, pageSize - offset);
+            auto chunk = repository.loadPlaybackHistory(privacyMode, startIndex + offset, limit, source, filter);
+            if (!chunk) return std::unexpected(chunk.error());
+            std::ranges::move(*chunk, std::back_inserter(pageData.items));
+            if (std::ssize(*chunk) < limit) break;
+        }
         if (resetItems) {
-            const auto days = repository.loadPlaybackHistoryBreakdown(privacyMode, source);
+            const auto days = repository.loadPlaybackHistoryBreakdown(privacyMode, source, filter);
             if (!days) {
                 return std::unexpected(days.error());
             }
             pageData.summary = summarizePlaybackHistory(*days, repository.historyRetentionDays());
         }
-        pageData.items = std::move(*history);
-        if (const auto cards = repository.loadAllServiceCards(); cards) {
-            pageData.serviceCards = std::move(*cards);
-        }
+        pageData.loadedCount = static_cast<int>(pageData.items.size());
+        const auto cards = repository.loadAllServiceCards();
+        if (!cards) return std::unexpected(cards.error());
+        pageData.items = prepareGlobalHistoryItems(std::move(pageData.items), *cards, localTitle, linkTitle);
         return pageData;
     }));
 }
 
 std::vector<PlaybackHistoryItem> AppViewModel::prepareGlobalHistoryItems(std::vector<PlaybackHistoryItem> items)
 {
-    if (const auto cards = m_repository.loadAllServiceCards(); cards) {
-        return prepareGlobalHistoryItems(std::move(items), *cards);
-    }
-
-    return prepareGlobalHistoryItems(std::move(items), std::vector<ServiceCard> {});
+    auto cards = m_repository.loadAllServiceCards();
+    return prepareGlobalHistoryItems(std::move(items), std::move(cards).value_or(std::vector<ServiceCard> {}),
+                                     trText(QStringLiteral("local.title")), trText(QStringLiteral("link.title")));
 }
 
 std::vector<PlaybackHistoryItem> AppViewModel::prepareGlobalHistoryItems(
-    std::vector<PlaybackHistoryItem> items,
-    const std::vector<ServiceCard>& cards)
+    std::vector<PlaybackHistoryItem> items, const std::vector<ServiceCard>& cards,
+    const QString& localTitle, const QString& linkTitle)
 {
     QHash<QString, ServiceCard> serviceCards;
     for (const auto& card : cards) {
@@ -6873,7 +6989,7 @@ std::vector<PlaybackHistoryItem> AppViewModel::prepareGlobalHistoryItems(
                 item.title = fileInfo.fileName();
             }
             if (item.serviceName.isEmpty()) {
-                item.serviceName = trText(QStringLiteral("local.title"));
+                item.serviceName = localTitle;
             }
             break;
         }
@@ -6887,7 +7003,7 @@ std::vector<PlaybackHistoryItem> AppViewModel::prepareGlobalHistoryItems(
                 }
             }
             if (item.serviceName.isEmpty() || item.serviceName == QStringLiteral("Link Playback")) {
-                item.serviceName = trText(QStringLiteral("link.title"));
+                item.serviceName = linkTitle;
             }
             break;
         }
@@ -6899,7 +7015,7 @@ std::vector<PlaybackHistoryItem> AppViewModel::prepareGlobalHistoryItems(
             displayUrl.setQuery(QString {});
             displayUrl.setFragment(QString {});
             displayUrl.setUserInfo(QString {});
-            item.displayTarget = displayUrl.toString(QUrl::FullyDecoded);
+            item.displayTarget = displayUrl.toDisplayString();
             break;
         }
         case PlaybackHistorySource::Iptv:
@@ -6933,7 +7049,7 @@ std::optional<ServiceCard> AppViewModel::serviceCardForHistory(const QString& se
     return card == cards->cend() ? std::nullopt : std::optional<ServiceCard> { *card };
 }
 
-bool AppViewModel::webDavHistoryTargetIsValid(const ServerConfig& server, const QUrl& target) const
+bool AppViewModel::webDavHistoryTargetIsValid(const ServerConfig& server, const QUrl& target)
 {
     if (!target.isValid() || target.isRelative() || !target.userInfo().isEmpty()) {
         return false;
@@ -7040,7 +7156,8 @@ void AppViewModel::deleteGlobalHistory(const QString& recordId)
     clearError();
     const auto* item = m_globalPlaybackHistory.itemById(recordId);
     const auto source = item ? item->source : PlaybackHistorySource::Unknown;
-    if (auto result = m_repository.deletePlaybackHistory(recordId); !result) {
+    if (!item || m_globalHistoryLoading || m_historyBatchBusy) return;
+    if (auto result = m_repository.deletePlaybackHistoryBatch({recordId}, m_privacyMode, selectedGlobalHistorySource(), historyFilter()); !result) {
         AppLogger::warning(QStringLiteral("global-history"),
                            QStringLiteral("Delete playback history failed: %1").arg(result.error()));
         setError(trText(QStringLiteral("globalHistory.deleteFailed")));
@@ -7049,7 +7166,143 @@ void AppViewModel::deleteGlobalHistory(const QString& recordId)
     if (source == PlaybackHistorySource::Link) {
         refreshLinkPlaybackHistory();
     }
-    refreshGlobalHistory();
+    loadGlobalHistoryPage(HistoryLoad::AfterDelete);
+}
+
+std::expected<std::vector<PlaybackHistoryItem>, QString> AppViewModel::findInvalidHistory(
+    SessionRepository& repository, bool includePrivate, PlaybackHistorySource source, const QSet<QString>& restrictTo,
+    PlaybackHistoryFilter filter)
+{
+    auto cards = repository.loadAllServiceCards();
+    if (!cards) return std::unexpected(cards.error());
+    QHash<QString, ServerConfig> servers;
+    for (const auto& card : *cards) servers.insert(card.server.id, card.server);
+
+    // Only local evidence qualifies. Never probe a remote service or treat a
+    // disconnected drive, hidden service or inaccessible directory as deleted.
+    const auto invalid = [&servers](const PlaybackHistoryItem& item) {
+        if (item.serviceHidden) return false;
+        switch (item.source) {
+        case PlaybackHistorySource::Local: {
+            const QFileInfo file(item.replayTarget);
+            if (!file.isAbsolute() || file.exists()) return false;
+            const QFileInfo parent(file.absolutePath());
+            return parent.isDir() && parent.isReadable();
+        }
+        case PlaybackHistorySource::Link:
+            return !LinkPlaybackService::resolvePlaybackUrl(item.replayTarget);
+        case PlaybackHistorySource::WebDav: {
+            const auto server = servers.constFind(item.serviceId);
+            return server == servers.cend() || !webDavHistoryTargetIsValid(*server, QUrl(item.replayTarget, QUrl::StrictMode));
+        }
+        case PlaybackHistorySource::Emby:
+        case PlaybackHistorySource::Jellyfin:
+        case PlaybackHistorySource::Iptv:
+            return !servers.contains(item.serviceId);
+        case PlaybackHistorySource::Unknown:
+            return false;
+        }
+        return false;
+    };
+
+    std::vector<PlaybackHistoryItem> candidates;
+    constexpr int pageSize = 500;
+    for (int offset = 0; ; offset += pageSize) {
+        auto page = repository.loadPlaybackHistory(includePrivate, offset, pageSize, source, filter);
+        if (!page) return std::unexpected(page.error());
+        for (auto& item : *page) {
+            if ((!restrictTo.isEmpty() && !restrictTo.contains(item.id)) || !invalid(item)) continue;
+            item.replayTarget.clear();
+            candidates.push_back(std::move(item));
+        }
+        if (page->size() < pageSize) break;
+    }
+    return candidates;
+}
+
+void AppViewModel::cancelHistoryBatch()
+{
+    ++m_historyBatchGeneration;
+    if (m_historyBatchPreview.count()) m_historyBatchPreview.clear();
+}
+
+void AppViewModel::previewHistoryBatch(bool invalidOnly)
+{
+    if (m_currentView != QStringLiteral("globalHistory") || m_globalHistoryLoading || m_historyBatchBusy) return;
+    clearError();
+    cancelHistoryBatch();
+    m_historyBatchInvalidOnly = invalidOnly;
+    if (!invalidOnly) {
+        if (!m_globalPlaybackHistory.selectedCount()) return;
+        m_historyBatchPreview.setItems(m_globalPlaybackHistory.selectedItems());
+        m_historyBatchPreview.selectLoaded(true);
+        emit historyBatchReady(false);
+        return;
+    }
+    m_historyBatchBusy = true;
+    emit historyBatchBusyChanged();
+    using Result = std::expected<std::vector<PlaybackHistoryItem>, QString>;
+    auto* watcher = new QFutureWatcher<Result>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, generation = m_historyBatchGeneration]() {
+        auto result = watcher->future().takeResult();
+        watcher->deleteLater();
+        m_historyBatchBusy = false;
+        emit historyBatchBusyChanged();
+        if (generation != m_historyBatchGeneration) return;
+        if (!result) {
+            AppLogger::warning(QStringLiteral("global-history"), QStringLiteral("Invalid history scan failed: %1").arg(result.error()));
+            setError(trText(QStringLiteral("globalHistory.loadFailed")));
+            return;
+        }
+        m_historyBatchPreview.setItems(std::move(*result));
+        m_historyBatchPreview.selectLoaded(true);
+        emit historyBatchReady(true);
+    });
+    watcher->setFuture(QtConcurrent::run([path = m_databasePathOverride, privacy = m_privacyMode,
+                                          source = selectedGlobalHistorySource(), filter = historyFilter()] {
+        SessionRepository repository(serviceActivationConnectionName(), path);
+        return findInvalidHistory(repository, privacy, source, {}, filter);
+    }));
+}
+
+void AppViewModel::confirmHistoryBatch()
+{
+    if (m_currentView != QStringLiteral("globalHistory") || m_historyBatchBusy || m_globalHistoryLoading
+        || !m_historyBatchPreview.selectedCount()) return;
+    const auto ids = m_historyBatchPreview.selectedIds();
+    m_historyBatchPreview.clear();
+    m_historyBatchBusy = true;
+    emit historyBatchBusyChanged();
+    using Result = std::expected<int, QString>;
+    auto* watcher = new QFutureWatcher<Result>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, generation = m_historyBatchGeneration]() {
+        const auto result = watcher->result();
+        watcher->deleteLater();
+        m_historyBatchBusy = false;
+        emit historyBatchBusyChanged();
+        if (!result) {
+            AppLogger::warning(QStringLiteral("global-history"), QStringLiteral("Batch removal failed: %1").arg(result.error()));
+            if (generation == m_historyBatchGeneration) setError(trText(QStringLiteral("globalHistory.batchFailed")));
+            return;
+        }
+        const bool stillOnPage = generation == m_historyBatchGeneration;
+        refreshLinkPlaybackHistory();
+        loadGlobalHistoryPage(stillOnPage ? HistoryLoad::AfterDelete : HistoryLoad::Reset);
+        if (!m_globalHistoryDates.isEmpty()) loadGlobalHistoryManagementDates();
+        if (stillOnPage) emit historyBatchFinished(*result);
+    });
+    watcher->setFuture(QtConcurrent::run([path = m_databasePathOverride, privacy = m_privacyMode,
+                                          source = selectedGlobalHistorySource(), cleanup = m_historyBatchInvalidOnly,
+                                          filter = historyFilter(), ids]() -> Result {
+        SessionRepository repository(serviceActivationConnectionName(), path);
+        if (!cleanup) return repository.deletePlaybackHistoryBatch(ids, privacy, source, filter);
+        // A file may have been restored while the confirmation was open.
+        const auto invalid = findInvalidHistory(repository, privacy, source, ids, filter);
+        if (!invalid) return std::unexpected(invalid.error());
+        QSet<QString> confirmed;
+        for (const auto& item : *invalid) confirmed.insert(item.id);
+        return repository.deletePlaybackHistoryBatch(confirmed, privacy, source, filter);
+    }));
 }
 
 void AppViewModel::openGlobalHistoryManagement()
@@ -9629,6 +9882,7 @@ void AppViewModel::setPrivacyCardPrivate(int row, bool privateMode)
     }
     m_serviceCredentials.forget(card->server.id);
     m_scheduledPlaybackManager.stop();
+    applyUsageStats({});
     refreshPrivacyCards();
     refreshServiceCards();
     refreshUsageStats();
@@ -11765,9 +12019,6 @@ void AppViewModel::reportPlaybackStarted()
         return;
     }
     recordGlobalPlaybackStarted();
-    if (m_playbackOrigin == PlaybackOrigin::Local || m_playbackOrigin == PlaybackOrigin::Link) {
-        return;
-    }
     beginPlaybackUsageTracking();
     if (m_playbackOrigin != PlaybackOrigin::MediaServer || !m_session || !m_selectedItem || m_playbackStartedReported) {
         return;
@@ -11798,9 +12049,6 @@ void AppViewModel::reportPlaybackProgress(double positionSeconds, double duratio
         recordGlobalPlaybackStarted();
     }
     updateGlobalPlaybackProgress(positionSeconds, durationSeconds, paused);
-    if (m_playbackOrigin == PlaybackOrigin::Local || m_playbackOrigin == PlaybackOrigin::Link) {
-        return;
-    }
     if (!m_playbackUsageActive) {
         beginPlaybackUsageTracking();
     }
@@ -11996,6 +12244,7 @@ MediaServiceClient* AppViewModel::clientFor(ServiceType type)
     case ServiceType::SMB:
     case ServiceType::Navidrome:
         return nullptr;
+    case ServiceType::Local:
     case ServiceType::Link:
         return nullptr;
     }
@@ -13035,15 +13284,17 @@ bool AppViewModel::accumulateUsage(const ServerConfig& server,
                                    qint64 watchSeconds,
                                    qint64 bytesReceived,
                                    qint64 bytesSent,
-                                   NetworkTrafficCategory trafficCategory)
+                                   NetworkTrafficCategory trafficCategory, QDateTime bucket)
 {
     if (server.id.isEmpty() || (watchSeconds <= 0 && bytesReceived <= 0 && bytesSent <= 0)) {
         return false;
     }
 
-    const auto key = QStringLiteral("%1:%2").arg(server.id, privacyMode ? QStringLiteral("private") : QStringLiteral("normal"));
+    const auto key = server.id + (privacyMode ? QStringLiteral(":private:") : QStringLiteral(":normal:"))
+        + bucket.toString(QStringLiteral("yyyyMMddHH"));
     auto& pending = m_pendingUsageStats[key];
     pending.server = server;
+    pending.bucket = bucket;
     pending.privacyMode = privacyMode;
     pending.watchSeconds += std::max<qint64>(0, watchSeconds);
     if (trafficCategory == NetworkTrafficCategory::KeepAlive) {
@@ -13078,11 +13329,12 @@ void AppViewModel::flushPendingUsageStats(bool refreshAfterFlush)
                                                      stat.networkBytesIn,
                                                      stat.networkBytesOut,
                                                      stat.keepAliveNetworkBytesIn,
-                                                     stat.keepAliveNetworkBytesOut);
+                                                     stat.keepAliveNetworkBytesOut, stat.bucket);
             !result) {
             AppLogger::warning(QStringLiteral("history"), QStringLiteral("Flush usage stats failed: %1").arg(result.error()));
             auto& retry = m_pendingUsageStats[it.key()];
             retry.server = stat.server;
+            retry.bucket = stat.bucket;
             retry.privacyMode = stat.privacyMode;
             retry.watchSeconds += stat.watchSeconds;
             retry.networkBytesIn += stat.networkBytesIn;
@@ -13101,53 +13353,54 @@ void AppViewModel::flushPendingUsageStats(bool refreshAfterFlush)
 
 void AppViewModel::refreshUsageStats()
 {
-    const auto result = m_repository.loadDailyUsageStats(m_privacyMode);
-    if (!result) {
-        AppLogger::warning(QStringLiteral("history"), QStringLiteral("Load usage stats failed: %1").arg(result.error()));
-        return;
+    using Result = std::expected<HistoryInsights::Snapshot, QString>;
+    const auto generation = ++m_usageGeneration;
+    if (m_usagePrivacy != m_privacyMode || m_usageRetention != m_historyRetentionDays) {
+        m_usagePrivacy = m_privacyMode;
+        m_usageRetention = m_historyRetentionDays;
+        applyUsageStats({});
     }
-
-    qint64 watchSeconds = 0;
-    qint64 normalNetworkBytesIn = 0;
-    qint64 normalNetworkBytesOut = 0;
-    qint64 keepAliveNetworkBytesIn = 0;
-    qint64 keepAliveNetworkBytesOut = 0;
-    HistoryWeek recent {};
-    const auto today = QDate::currentDate();
-    QSet<QString> activeDays;
-    for (const auto& stat : *result) {
-        if (stat.watchSeconds > 0) {
-            activeDays.insert(stat.date);
-            const auto age = QDate::fromString(stat.date, Qt::ISODate).daysTo(today);
-            if (age >= 0 && age < std::ssize(recent)) {
-                recent[static_cast<size_t>(age)] += stat.watchSeconds;
-            }
+    if (m_usageLoading) return;
+    m_usageLoading = true;
+    auto* watcher = new QFutureWatcher<Result>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, generation] {
+        auto result = watcher->future().takeResult();
+        watcher->deleteLater();
+        m_usageLoading = false;
+        if (generation != m_usageGeneration) {
+            refreshUsageStats();
+            return;
         }
-        watchSeconds += stat.watchSeconds;
-        normalNetworkBytesIn += stat.networkBytesIn;
-        normalNetworkBytesOut += stat.networkBytesOut;
-        keepAliveNetworkBytesIn += stat.keepAliveNetworkBytesIn;
-        keepAliveNetworkBytesOut += stat.keepAliveNetworkBytesOut;
-    }
+        if (!result) {
+            AppLogger::warning(QStringLiteral("history"), QStringLiteral("Load usage stats failed: %1").arg(result.error()));
+            return;
+        }
+        applyUsageStats(std::move(*result));
+    });
+    watcher->setFuture(QtConcurrent::run([path = m_databasePathOverride, privacy = m_privacyMode]() -> Result {
+        SessionRepository repository(serviceActivationConnectionName(), path);
+        auto rows = repository.loadDailyUsageStats(privacy);
+        if (!rows) return std::unexpected(rows.error());
+        const auto hours = repository.loadHourlyWatchStats(privacy);
+        if (!hours) return std::unexpected(hours.error());
+        return HistoryInsights::summarize(std::move(*rows), *hours, QDate::currentDate(), repository.historyRetentionDays());
+    }));
+}
 
-    const auto normalNetworkBytes = normalNetworkBytesIn + normalNetworkBytesOut;
-    const auto keepAliveNetworkBytes = keepAliveNetworkBytesIn + keepAliveNetworkBytesOut;
-    m_historyTotalWatchSeconds = watchSeconds;
-    m_historyWatchSummary = {
-        {QStringLiteral("activeDays"), static_cast<int>(activeDays.size())},
-        {QStringLiteral("average"), activeDays.isEmpty() ? 0 : watchSeconds / activeDays.size()},
-        {QStringLiteral("week"), historyWeekBars(recent, today, m_historyRetentionDays)},
-    };
-    m_historyNormalNetworkBytesIn = normalNetworkBytesIn;
-    m_historyNormalNetworkBytesOut = normalNetworkBytesOut;
-    m_historyNormalNetworkBytes = normalNetworkBytes;
-    m_historyKeepAliveNetworkBytesIn = keepAliveNetworkBytesIn;
-    m_historyKeepAliveNetworkBytesOut = keepAliveNetworkBytesOut;
-    m_historyKeepAliveNetworkBytes = keepAliveNetworkBytes;
-    m_historyTotalNetworkBytesIn = normalNetworkBytesIn + keepAliveNetworkBytesIn;
-    m_historyTotalNetworkBytesOut = normalNetworkBytesOut + keepAliveNetworkBytesOut;
-    m_historyTotalNetworkBytes = normalNetworkBytes + keepAliveNetworkBytes;
-    m_usageStats.setStats(*result);
+void AppViewModel::applyUsageStats(HistoryInsights::Snapshot snapshot)
+{
+    m_historyTotalWatchSeconds = snapshot.watch;
+    m_historyWatchSummary = std::move(snapshot.summary);
+    m_historyNormalNetworkBytesIn = snapshot.normalIn;
+    m_historyNormalNetworkBytesOut = snapshot.normalOut;
+    m_historyNormalNetworkBytes = snapshot.normalIn + snapshot.normalOut;
+    m_historyKeepAliveNetworkBytesIn = snapshot.keepAliveIn;
+    m_historyKeepAliveNetworkBytesOut = snapshot.keepAliveOut;
+    m_historyKeepAliveNetworkBytes = snapshot.keepAliveIn + snapshot.keepAliveOut;
+    m_historyTotalNetworkBytesIn = snapshot.normalIn + snapshot.keepAliveIn;
+    m_historyTotalNetworkBytesOut = snapshot.normalOut + snapshot.keepAliveOut;
+    m_historyTotalNetworkBytes = m_historyNormalNetworkBytes + m_historyKeepAliveNetworkBytes;
+    m_usageStats.setStats(std::move(snapshot.rows));
     emit historyStatsChanged();
 }
 
@@ -13215,6 +13468,10 @@ std::optional<ServerConfig> AppViewModel::currentPlaybackServerForUsage() const
     if (m_playbackOrigin == PlaybackOrigin::WebDav && m_currentWebDavCard) {
         return m_currentWebDavCard->server;
     }
+    if (m_playbackOrigin == PlaybackOrigin::Local) {
+        return ServerConfig {.id = QStringLiteral("builtin-local-playback"), .name = trText(QStringLiteral("local.title")),
+                             .serviceType = ServiceType::Local};
+    }
     if (m_playbackOrigin == PlaybackOrigin::Link) {
         return linkPlaybackUsageServer();
     }
@@ -13257,9 +13514,12 @@ void AppViewModel::recordPlaybackUsageUntilNow()
     if (elapsedSeconds <= 0) {
         return;
     }
+    bool shouldFlush = false;
+    forEachUsageHour(m_playbackUsageLastWallClock, elapsedSeconds, [&](QDateTime bucket, qint64 seconds) {
+        shouldFlush |= accumulateUsage(*m_playbackUsageServer, m_privacyMode || m_playbackUsageServer->privateMode,
+                                       seconds, 0, 0, NetworkTrafficCategory::Normal, bucket);
+    });
     m_playbackUsageLastWallClock = m_playbackUsageLastWallClock.addSecs(elapsedSeconds);
-
-    const auto shouldFlush = accumulateUsage(*m_playbackUsageServer, m_privacyMode || m_playbackUsageServer->privateMode, elapsedSeconds, 0, 0);
     const auto onHistoryPage = m_currentView == QStringLiteral("history");
     if (shouldFlush || onHistoryPage) {
         flushPendingUsageStats(onHistoryPage);
@@ -13393,6 +13653,10 @@ void AppViewModel::setCurrentView(QString view)
     if (m_currentView == QStringLiteral("m3u8sManager")
         && view != QStringLiteral("m3u8sManager")) {
         ++m_tsslRefreshGeneration;
+    }
+    if (m_currentView == QStringLiteral("globalHistory") && view != m_currentView) {
+        cancelHistoryBatch();
+        m_globalPlaybackHistory.selectLoaded(false);
     }
     if (m_currentView == QStringLiteral("globalHistory") &&
         view != QStringLiteral("globalHistory") && view != QStringLiteral("player")) {

@@ -57,9 +57,24 @@ height relative to the peak. A dash denotes a day outside the retention window.
   contribute to the active day count and its average. Network traffic alone
   does not count as viewing.
 
-History rows show progress, remaining time, position and duration. Records
-without a known duration display the position against `--:--` and omit the
-percentage and remaining time. Completed records render a full track.
+See [HistoryInsights.md](HistoryInsights.md) for the calendar, source shares,
+hourly watch counters and rolling period comparison.
+
+### Filters and cards
+
+Source, state and date filters combine. A finished row counts as completed
+regardless of position. Other rows split into positive position (in progress)
+and zero position (no saved progress). Date presets cover today or the most
+recent 7 or 30 local calendar days including today. Custom ISO dates are
+inclusive. Invalid, reversed and future dates are rejected. Retention always
+limits the result. The source, state and range can be cleared together.
+
+All three filters apply to counts, paginated rows, cleanup review and deletion.
+Changing any filter clears the selection. The separate day-management dialog
+and cumulative usage stats remain independent of the list filters.
+Cards show remaining time, position and duration when known. Without a known
+duration they omit the percentage and remaining time. Completed records show
+a check and a full progress track.
 
 ### Motion and refresh
 
@@ -74,11 +89,48 @@ The source selector uses `OptionSegmentedControl`. Its thumb moves on selection.
 While a switch is pending, actions on those rows are disabled. The latest
 successful request replaces the summary and rows together. Rows enter from
 the selected direction over 260 ms, while bar heights settle over 320 ms.
-Deleting records and changing privacy use `HistoryLoad::Reset` to discard the
-previous page immediately. Pagination uses `HistoryLoad::Append`.
+Privacy changes use `HistoryLoad::Reset` to discard the previous page immediately.
+Pagination uses `HistoryLoad::Append`. After a successful single or batch delete,
+`HistoryLoad::AfterDelete` reloads the loaded window in chunks of at most 500.
+The model removes missing rows, keeps surviving delegates and appends replacements.
+A concurrent reorder falls back to reset. The list fades and shrinks removed
+cards and moves their neighbors up without resetting the scroll position.
 
 Turning off page transitions skips the history entrance, chart interpolation,
 source slide and list reveals. Hover feedback still indicates interactive items.
+
+## Batch management
+
+Enter **Manage** on Global History. The action bar stays at the bottom of
+the viewport while scrolling. In this mode the entire row toggles selection,
+including unavailable rows. Playback and immediate single-row removal are
+hidden. **Select loaded** covers the loaded pages only. Loading more preserves
+the checked IDs, and starts the new rows unchecked. Changing the source,
+resetting the list, leaving the page or choosing **Done** clears selection.
+
+`PlaybackHistoryListModel` maintains a set of record IDs. The `marked` role
+and `selectedCount` drive the row highlights and action bar. **Delete selected**
+copies the selected rows into a separate review model. The user may uncheck
+individual entries, cancel without changing the original selection, or confirm
+the displayed count.
+
+**Clean up invalid records** reviews every page under the current source, state, date,
+retention and privacy filters, independently of the manual selection.
+`AppViewModel::findInvalidHistory` checks local metadata on a worker connection
+in batches of 500 rows. Candidates are missing files with accessible parent
+directories, invalid playback URLs, missing service definitions and WebDAV
+targets outside their configured origin or root. Hidden services and missing
+parent directories are skipped. No remote requests are sent. An offline host,
+expired signed link, deleted remote item or removed playlist channel cannot be
+detected by this scan alone.
+
+Confirming a cleanup rechecks the reviewed IDs and skips recovered entries.
+`SessionRepository::deletePlaybackHistoryBatch` rechecks the current source, state, date,
+retention and privacy predicates inside a single SQLite write transaction.
+It removes the corresponding link history by ID. Errors roll the transaction
+back. Media files and daily usage statistics remain untouched. The page reports
+the actual number removed and refreshes the list, overview, link history and
+loaded day selection.
 
 ## Persistence Model
 
@@ -119,7 +171,7 @@ The saved value in `history/retentionDays` defaults to 30 and accepts 1–3650
 calendar days including today. Editing or choosing a preset leaves the data
 unchanged until the user saves. Shortening the period shows a permanent
 deletion warning. A single transaction removes expired global records, link
-history and daily usage across all sources, including private records. The
+history, daily usage and hourly watch time across all sources, including private records. The
 cutoff is strictly before local today minus (N - 1) days.
 
 Initialization runs cleanup. After saving, the desktop app schedules a prune
@@ -173,5 +225,11 @@ Official references:
 `AppViewModelStateTest::historyOverviewAndRetention` exercises the shared QML
 dialog, input validation, cancellation, deletion, summary pagination, privacy
 and watch time across services using temporary settings and a temporary database.
+
+`AppViewModelStateTest::historyBatchReviewAndCleanup` covers cross-page
+selection, cancellation, source changes, hidden services, offline directories,
+private rows, recovery before confirmation and actual deletion counts.
+`PlaybackHistoryTest::batchSelectionAndAtomicRemoval` also simulates failure
+halfway through a coordinated delete to verify rollback.
 
 `LinkPlaybackHistoryTest` additionally verifies privacy filtering for the legacy page. Manual verification should cover all six sources, completed and resumable rows, unavailable local/source states, private-mode switching, source filters, pagination, deletion, and both mouse and keyboard/remote activation.

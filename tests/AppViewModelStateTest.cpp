@@ -888,12 +888,35 @@ private slots:
         vm.setGlobalHistoryFilter("All");
         QTRY_COMPARE(vm.globalHistorySummary().value("total").toInt(), 11);
         QVERIFY(slide.isEmpty());
+        QVERIFY(vm.setHistoryFilters(1, 1, {}, {}));
+        QTRY_COMPARE(vm.globalHistorySummary().value("total").toInt(), 2);
+        QCOMPARE(vm.globalPlaybackHistory()->count(), 2);
+        QVERIFY(!vm.globalHistoryHasMore());
+        const auto day = QDate::currentDate().addDays(-1).toString(Qt::ISODate);
+        QVERIFY(!vm.setHistoryFilters(2, -1, "2025-02-30", day));
+        QVERIFY(!vm.setHistoryFilters(2, -1, QDate::currentDate().toString(Qt::ISODate), day));
+        QVERIFY(vm.setHistoryFilters(2, -1, day, day));
+        QTRY_VERIFY(!vm.globalHistoryLoading());
+        QCOMPARE(vm.globalHistorySummary().value("completed").toInt(), 2);
+        QCOMPARE(vm.globalPlaybackHistory()->count(), 2);
+        vm.resetHistoryFilters();
+        QTRY_COMPARE(vm.globalHistorySummary().value("total").toInt(), 11);
         vm.setPageTransitionsEnabled(true);
         vm.openGlobalHistoryManagement();
         QCOMPARE(vm.globalHistoryDates().size(), 5);
         const auto evaluate = [window](const QString& script) {
             return QQmlExpression(qmlContext(window), window, script).evaluate();
         };
+        evaluate("historyRangeDialog.open()");
+        QTRY_VERIFY(evaluate("historyRangeDialog.opened").toBool());
+        evaluate("rangeStart.text = 'invalid'; historyRangeDialog.applyRange()");
+        QVERIFY(evaluate("historyRangeDialog.invalid").toBool());
+        QCOMPARE(vm.historyRange(), 0);
+        evaluate("rangeStart.text = rangeEnd.text; historyRangeDialog.applyRange()");
+        QTRY_COMPARE(vm.globalHistorySummary().value("total").toInt(), 3);
+        QCOMPARE(vm.historyRange(), -1);
+        vm.resetHistoryFilters();
+        QTRY_COMPARE(vm.globalHistorySummary().value("total").toInt(), 11);
         evaluate("historyRetentionDialog.open()");
         QTRY_VERIFY(evaluate("historyRetentionDialog.opened").toBool());
         evaluate("historyDaysInput.text = '3651'");
@@ -913,7 +936,7 @@ private slots:
         QTRY_COMPARE(vm.globalHistorySummary().value("total").toInt(), 10);
         QCOMPARE(vm.globalHistoryDates().size(), 4);
         QVERIFY(!vm.globalHistorySummary().value("week").toList().first().toMap().value("retained").toBool());
-        repository.setHistoryRetentionDays(30);
+        vm.setHistoryRetentionDays(30);
         const auto remaining = repository.loadPlaybackHistory(true, 0, 20);
         QVERIFY(remaining);
         QCOMPARE(remaining->size(), size_t {10});
@@ -923,9 +946,180 @@ private slots:
         QVERIFY(repository.saveServer(card("one").server));
         QVERIFY(repository.addDailyUsage(card("one").server, true, 300, 10240, 1024, 0, 0));
         vm.openHistoryStats();
-        QCOMPARE(vm.historyWatchSummary().value("activeDays").toInt(), 1);
+        QTRY_COMPARE(vm.historyWatchSummary().value("activeDays").toInt(), 1);
+        QCOMPARE(vm.historyWatchSummary().value("tracked").toLongLong(), 4500);
+        QCOMPARE(vm.historyWatchSummary().value("hours").toList().size(), 24);
+        QCOMPARE(vm.historyWatchSummary().value("current").toMap().value("watch").toLongLong(), 4500);
+        QCOMPARE(vm.historyWatchSummary().value("sources").toList().size(), 1);
+        QVERIFY(!vm.historyWatchSummary().value("heat").toList().isEmpty());
         QCOMPARE(vm.historyWatchSummary().value("average").toLongLong(), 4500);
         QCOMPARE(vm.historyWatchSummary().value("week").toList().last().toMap().value("value").toLongLong(), 4500);
+        auto local = card("local-watch").server;
+        local.serviceType = ServiceType::Local;
+        QVERIFY(repository.addDailyUsage(local, false, 1500, 0, 0, 0, 0));
+        vm.refreshHistoryStats();
+        QTRY_COMPARE(vm.historyTotalWatchSeconds(), 6000);
+        const auto sources = vm.historyWatchSummary().value("sources").toList();
+        QCOMPARE(sources.size(), 2);
+        QCOMPARE(sources.last().toMap().value("type").toString(), QString("Local"));
+        QCOMPARE(sources.last().toMap().value("ratio").toDouble(), 0.25);
+        const auto heat = vm.historyWatchSummary().value("heat").toList();
+        const auto today = QDate::currentDate();
+        QCOMPARE(heat.size(), 365);
+        const auto cell = heat.last().toMap();
+        QCOMPARE(cell.value("level").toInt(), 3);
+        QCOMPARE(vm.historyWatchSummary().value("calendarActive").toInt(), 1);
+        QCOMPARE(heat.at(334).toMap().value("level").toInt(), -1);
+        QCOMPARE(heat.at(335).toMap().value("level").toInt(), 0);
+        QCOMPARE(cell.value("date").toString(), today.toString(Qt::ISODate));
+        QCOMPARE(cell.value("seconds").toLongLong(), 6000);
+        auto* calendar = window->findChild<QQuickItem*>("viewingCalendar");
+        auto* grid = window->findChild<QQuickItem*>("watchYearGrid");
+        QVERIFY(calendar && grid);
+        QTRY_VERIFY(calendar->isVisible() && grid->width() > 0);
+        QTRY_VERIFY(calendar->property("reveal").toDouble() > 0.99);
+        const auto pitch = calendar->property("pitch").toReal();
+        QVERIFY(pitch > 1 && pitch <= 26);
+        QVERIFY(std::abs(grid->height() - pitch * 7) < 1);
+        const auto offset = calendar->property("offset").toInt();
+        QCOMPARE(offset, today.dayOfWeek() % 7);
+        const auto point = grid->mapToScene({52.5 * pitch, (offset + 0.5) * pitch}).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
+        QTRY_COMPARE(calendar->property("selected").toInt(), 364);
+        QTest::keyClick(window, Qt::Key_Left);
+        QTRY_COMPARE(calendar->property("selected").toInt(), 357);
+        QVERIFY(calendar->property("description").toString().contains(today.addDays(-7).toString(Qt::ISODate)));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(calendar->property("selected").toInt(), -1);
+    }
+
+    void historyBatchReviewAndCleanup()
+    {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const auto path = temporary.filePath("history-batch.db");
+        SessionRepository repository("history-batch-test", path);
+        QVERIFY(repository.initialize());
+        const auto today = QDate::currentDate();
+        const auto seed = [&](int id, PlaybackHistorySource source, const QString& target,
+                              bool privacy = false, const QString& service = {}) {
+            const auto time = QDateTime(today, QTime(20, 59 - id)).toUTC();
+            return repository.savePlaybackHistory({
+                .id = QString::number(id), .source = source, .serviceId = service,
+                .replayTarget = target, .title = QString("Coastlines · Episode %1").arg(id + 1),
+                .playedDate = today, .playedAt = time, .updatedAt = time,
+                .positionSeconds = 420, .durationSeconds = 1200, .privacyMode = privacy,
+            }).has_value();
+        };
+        for (int i = 0; i < 10; ++i)
+            QVERIFY(seed(i, PlaybackHistorySource::Link, QString("https://example.org/%1.mp4").arg(i)));
+        const auto restored = temporary.filePath("restored.mp4");
+        QVERIFY(seed(10, PlaybackHistorySource::Local, restored));
+        QVERIFY(seed(11, PlaybackHistorySource::Local, temporary.filePath("missing.mp4")));
+        QVERIFY(seed(12, PlaybackHistorySource::Local, temporary.filePath("offline/file.mp4")));
+        QVERIFY(seed(13, PlaybackHistorySource::Local, temporary.filePath("private.mp4"), true));
+        QVERIFY(seed(14, PlaybackHistorySource::Link, "file:///unusable"));
+        QVERIFY(repository.saveServer(card("hidden").server));
+        QVERIFY(repository.deleteServer("hidden", false));
+        QVERIFY(seed(15, PlaybackHistorySource::WebDav, "https://localhost/video.mp4", false, "hidden"));
+        QVERIFY(seed(16, PlaybackHistorySource::Iptv, "channel", false, "removed"));
+
+        AppViewModel vm(nullptr, path);
+        vm.setAutomaticUpdateCheck(false);
+        suppressStartupFfmpegWarning(vm);
+        TrayController tray;
+        WindowAppearanceController appearance;
+        ThemeSnapshotController snapshot;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("appViewModel", &vm);
+        engine.rootContext()->setContextProperty("trayController", &tray);
+        engine.rootContext()->setContextProperty("windowAppearanceController", &appearance);
+        engine.rootContext()->setContextProperty("themeSnapshotController", &snapshot);
+        engine.loadFromModule(QStringLiteral("VibePlayerTest"), QStringLiteral("Main"));
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        const auto click = [window](const QString& name) {
+            auto* button = window->findChild<QQuickItem*>(name);
+            return button && button->isEnabled() && QMetaObject::invokeMethod(button, "clicked");
+        };
+        const auto dialog = [window](const QString& expression) {
+            return QQmlExpression(qmlContext(window), window, "historyBatchDialog." + expression).evaluate();
+        };
+        vm.openGlobalHistory();
+        vm.refreshGlobalHistory();
+        auto* rows = vm.globalPlaybackHistory();
+        auto* preview = vm.historyBatchPreview();
+        QTRY_COMPARE(rows->count(), 10);
+        QVERIFY(click("manageHistoryBatch"));
+        QVERIFY(click("selectLoadedHistory"));
+        QCOMPARE(rows->selectedCount(), 10);
+        vm.loadMoreGlobalHistory();
+        QTRY_COMPARE(rows->count(), 16);
+        QCOMPARE(rows->selectedCount(), 10);
+        rows->toggleSelection(10);
+        QCOMPARE(rows->selectedCount(), 11);
+        QVERIFY(click("deleteSelectedHistory"));
+        QTRY_VERIFY(dialog("opened").toBool());
+        QCOMPARE(preview->selectedCount(), 11);
+        dialog("reject()");
+        QTRY_VERIFY(!dialog("visible").toBool());
+        QCOMPARE(rows->selectedCount(), 11);
+        QCOMPARE(preview->count(), 0);
+        vm.setGlobalHistoryFilter("Local");
+        QTRY_COMPARE(rows->count(), 3);
+        QCOMPARE(rows->selectedCount(), 0);
+        QVERIFY(click("scanInvalidHistory"));
+        QTRY_VERIFY(dialog("opened").toBool());
+        QCOMPARE(preview->count(), 2);
+        dialog("reject()");
+        QTRY_VERIFY(!dialog("visible").toBool());
+        vm.setGlobalHistoryFilter("All");
+        QTRY_COMPARE(rows->count(), 10);
+        QVERIFY(click("scanInvalidHistory"));
+        QTRY_VERIFY(dialog("opened").toBool());
+        QCOMPARE(preview->count(), 4);
+        QVERIFY(preview->itemById("16"));
+        QVERIFY(preview->itemById("14"));
+        preview->toggleSelection(3);
+        QFile file(restored);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        QSignalSpy finished(&vm, &AppViewModel::historyBatchFinished);
+        dialog("accept()");
+        QTRY_COMPARE(finished.count(), 1);
+        QCOMPARE(finished.first().first().toInt(), 2);
+        QTRY_COMPARE(vm.globalHistorySummary().value("total").toInt(), 14);
+        QVERIFY(QFileInfo::exists(restored));
+        const auto records = repository.loadPlaybackHistory(true, 0, 50);
+        QVERIFY(records);
+        QCOMPARE(records->size(), size_t {15});
+        for (const auto& item : *records) QVERIFY(item.id != "11" && item.id != "14");
+
+        QVERIFY(click("manageHistoryBatch"));
+        rows->toggleSelection(0);
+        rows->toggleSelection(1);
+        QVERIFY(click("deleteSelectedHistory"));
+        QTRY_VERIFY(dialog("opened").toBool());
+        dialog("accept()");
+        QTRY_COMPARE(finished.count(), 2);
+        QCOMPARE(finished.last().first().toInt(), 2);
+        QTRY_COMPARE(vm.globalHistorySummary().value("total").toInt(), 12);
+        QCOMPARE(rows->selectedCount(), 0);
+        vm.setGlobalHistoryFilter("Local");
+        QTRY_COMPARE(rows->count(), 2);
+        QVERIFY(click("manageHistoryBatch"));
+        QVERIFY(click("scanInvalidHistory"));
+        QTRY_VERIFY(dialog("opened").toBool());
+        QCOMPARE(preview->count(), 0);
+        dialog("reject()");
+        QTRY_VERIFY(!dialog("visible").toBool());
+        QCOMPARE(finished.count(), 2);
+        QSignalSpy removed(rows, &QAbstractItemModel::rowsRemoved);
+        QSignalSpy reset(rows, &QAbstractItemModel::modelReset);
+        vm.deleteGlobalHistory(rows->data(rows->index(0), PlaybackHistoryListModel::RecordIdRole).toString());
+        QTRY_COMPARE(rows->count(), 1);
+        QCOMPARE(removed.count(), 1);
+        QCOMPARE(reset.count(), 0);
     }
 
     void interfaceFontAppliesAndPersists()

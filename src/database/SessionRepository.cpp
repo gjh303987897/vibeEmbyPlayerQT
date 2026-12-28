@@ -252,6 +252,15 @@ std::expected<void, QString> SessionRepository::initialize()
         }
     }
 
+    QSqlQuery hourly(m_database);
+    if (!hourly.exec(QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS hourly_watch_stats ("
+            "stat_date TEXT NOT NULL, service_id TEXT NOT NULL, privacy_mode INTEGER NOT NULL, "
+            "hour INTEGER NOT NULL CHECK(hour BETWEEN 0 AND 23), watch_seconds INTEGER NOT NULL, "
+            "PRIMARY KEY(stat_date, service_id, privacy_mode, hour))"))) {
+        return std::unexpected(sqlError(hourly));
+    }
+
     if (auto migrateUsageResult = migrateDailyUsageStatsTable(); !migrateUsageResult) {
         return migrateUsageResult;
     }
@@ -663,7 +672,8 @@ std::expected<void, QString> SessionRepository::addDailyUsage(const ServerConfig
                                                               qint64 networkBytesIn,
                                                               qint64 networkBytesOut,
                                                               qint64 keepAliveNetworkBytesIn,
-                                                              qint64 keepAliveNetworkBytesOut)
+                                                              qint64 keepAliveNetworkBytesOut,
+                                                              QDateTime bucket)
 {
     if (server.id.isEmpty()) {
         return {};
@@ -676,7 +686,12 @@ std::expected<void, QString> SessionRepository::addDailyUsage(const ServerConfig
         return openResult;
     }
 
-    const auto today = QDate::currentDate().toString(Qt::ISODate);
+    SqlTransaction transaction(m_database);
+    if (watchSeconds > 0) {
+        if (auto result = transaction.begin(); !result) return result;
+    }
+    bucket = bucket.toLocalTime();
+    const auto today = bucket.date().toString(Qt::ISODate);
     const auto now = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
@@ -709,7 +724,38 @@ std::expected<void, QString> SessionRepository::addDailyUsage(const ServerConfig
     if (!query.exec()) {
         return std::unexpected(sqlError(query));
     }
-    return {};
+    if (watchSeconds <= 0) return {};
+    query.prepare(QStringLiteral(
+        "INSERT INTO hourly_watch_stats (stat_date, service_id, privacy_mode, hour, watch_seconds) "
+        "VALUES (?, ?, ?, ?, ?) ON CONFLICT(stat_date, service_id, privacy_mode, hour) "
+        "DO UPDATE SET watch_seconds = watch_seconds + excluded.watch_seconds"));
+    query.addBindValue(today);
+    query.addBindValue(server.id);
+    query.addBindValue(privacyMode ? 1 : 0);
+    query.addBindValue(bucket.time().hour());
+    query.addBindValue(watchSeconds);
+    if (!query.exec()) return std::unexpected(sqlError(query));
+    return transaction.commit();
+}
+
+std::expected<std::array<qint64, 24>, QString> SessionRepository::loadHourlyWatchStats(bool includePrivacyMode)
+{
+    if (auto result = ensureOpen(); !result) return std::unexpected(result.error());
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "SELECT stats.hour, SUM(stats.watch_seconds) FROM hourly_watch_stats stats "
+        "LEFT JOIN servers ON servers.id = stats.service_id "
+        "WHERE stats.stat_date >= ? AND (? OR (stats.privacy_mode = 0 AND COALESCE(servers.private_mode, 0) = 0)) "
+        "GROUP BY stats.hour"));
+    query.addBindValue(QDate::currentDate().addDays(1 - historyRetentionDays()).toString(Qt::ISODate));
+    query.addBindValue(includePrivacyMode ? 1 : 0);
+    if (!query.exec()) return std::unexpected(sqlError(query));
+    std::array<qint64, 24> hours {};
+    while (query.next()) {
+        const auto hour = query.value(0).toUInt();
+        if (hour < hours.size()) hours[hour] = query.value(1).toLongLong();
+    }
+    return hours;
 }
 
 std::expected<std::vector<DailyUsageStat>, QString> SessionRepository::loadDailyUsageStats(bool includePrivacyMode)
@@ -788,6 +834,9 @@ std::expected<void, QString> SessionRepository::pruneOldHistory()
     }
 
     QSqlQuery usageQuery(m_database);
+    usageQuery.prepare(QStringLiteral("DELETE FROM hourly_watch_stats WHERE stat_date < :cutoff"));
+    usageQuery.bindValue(QStringLiteral(":cutoff"), cutoff);
+    if (!usageQuery.exec()) return std::unexpected(sqlError(usageQuery));
     usageQuery.prepare(QStringLiteral("DELETE FROM daily_usage_stats WHERE stat_date < :cutoff"));
     usageQuery.bindValue(QStringLiteral(":cutoff"), cutoff);
     if (!usageQuery.exec()) {
@@ -920,11 +969,23 @@ const auto playbackHistoryScope = QStringLiteral(
     "FROM playback_history history "
     "LEFT JOIN servers ON servers.id = history.service_id "
     "WHERE history.played_date >= :cutoff AND (:include_privacy = 1 OR (history.privacy_mode <> 0 OR COALESCE(servers.private_mode, 0) <> 0) = 0) "
+    "AND history.played_date <= :through "
+    "AND (:status = 'all' OR (:status = 'completed' AND history.completed = 1) "
+    "OR (:status = 'progress' AND history.completed = 0 AND history.position_seconds > 0) "
+    "OR (:status = 'none' AND history.completed = 0 AND history.position_seconds <= 0)) "
     "AND (:source_type = '' OR history.source_type = :source_type) ");
 
-void bindPlaybackHistoryScope(QSqlQuery& query, int retentionDays, bool includePrivacyMode, PlaybackHistorySource source)
+void bindPlaybackHistoryScope(QSqlQuery& query, int retentionDays, bool includePrivacyMode, PlaybackHistorySource source,
+                              const PlaybackHistoryFilter& filter)
 {
-    query.bindValue(QStringLiteral(":cutoff"), QDate::currentDate().addDays(1 - retentionDays).toString(Qt::ISODate));
+    const auto today = QDate::currentDate();
+    query.bindValue(QStringLiteral(":cutoff"), std::max(today.addDays(1 - retentionDays), filter.from).toString(Qt::ISODate));
+    query.bindValue(QStringLiteral(":through"), (filter.through.isValid() ? filter.through : today).toString(Qt::ISODate));
+    using Status = PlaybackHistoryFilter::Status;
+    const auto status = filter.status == Status::Completed ? QStringLiteral("completed")
+        : filter.status == Status::InProgress ? QStringLiteral("progress")
+        : filter.status == Status::NoProgress ? QStringLiteral("none") : QStringLiteral("all");
+    query.bindValue(QStringLiteral(":status"), status);
     query.bindValue(QStringLiteral(":include_privacy"), includePrivacyMode ? 1 : 0);
     query.bindValue(QStringLiteral(":source_type"), source == PlaybackHistorySource::Unknown
             ? QStringLiteral("")
@@ -933,7 +994,7 @@ void bindPlaybackHistoryScope(QSqlQuery& query, int retentionDays, bool includeP
 }
 
 std::expected<std::vector<PlaybackHistoryDay>, QString> SessionRepository::loadPlaybackHistoryBreakdown(
-    bool includePrivacyMode, PlaybackHistorySource source)
+    bool includePrivacyMode, PlaybackHistorySource source, PlaybackHistoryFilter filter)
 {
     if (auto result = ensureOpen(); !result) {
         return std::unexpected(result.error());
@@ -943,7 +1004,7 @@ std::expected<std::vector<PlaybackHistoryDay>, QString> SessionRepository::loadP
         "SELECT history.played_date, COUNT(*), SUM(history.completed = 1), "
         "SUM(history.completed = 0 AND history.position_seconds > 0) ")
         + playbackHistoryScope + QStringLiteral("GROUP BY history.played_date"));
-    bindPlaybackHistoryScope(query, historyRetentionDays(), includePrivacyMode, source);
+    bindPlaybackHistoryScope(query, historyRetentionDays(), includePrivacyMode, source, filter);
     if (!query.exec()) {
         return std::unexpected(sqlError(query));
     }
@@ -959,7 +1020,7 @@ std::expected<std::vector<PlaybackHistoryItem>, QString> SessionRepository::load
     bool includePrivacyMode,
     int startIndex,
     int limit,
-    PlaybackHistorySource source)
+    PlaybackHistorySource source, PlaybackHistoryFilter filter)
 {
     if (auto openResult = ensureOpen(); !openResult) {
         return std::unexpected(openResult.error());
@@ -970,11 +1031,11 @@ std::expected<std::vector<PlaybackHistoryItem>, QString> SessionRepository::load
         "SELECT history.id, history.source_type, history.service_id, history.service_name, history.replay_target, "
         "history.title, history.subtitle, history.played_date, history.played_at, history.updated_at, "
         "history.position_seconds, history.duration_seconds, history.completed, "
-        "(history.privacy_mode <> 0 OR COALESCE(servers.private_mode, 0) <> 0) ")
+        "(history.privacy_mode <> 0 OR COALESCE(servers.private_mode, 0) <> 0), COALESCE(servers.enabled, 1) ")
         + playbackHistoryScope + QStringLiteral(
         "ORDER BY history.played_at DESC, history.id DESC "
         "LIMIT :limit OFFSET :offset"));
-    bindPlaybackHistoryScope(query, historyRetentionDays(), includePrivacyMode, source);
+    bindPlaybackHistoryScope(query, historyRetentionDays(), includePrivacyMode, source, filter);
     query.bindValue(QStringLiteral(":limit"), std::clamp(limit, 1, 500));
     query.bindValue(QStringLiteral(":offset"), std::max(0, startIndex));
     if (!query.exec()) {
@@ -1005,6 +1066,7 @@ std::expected<std::vector<PlaybackHistoryItem>, QString> SessionRepository::load
             .durationSeconds = query.value(11).toLongLong(),
             .completed = query.value(12).toInt() == 1,
             .privacyMode = query.value(13).toInt() == 1,
+            .serviceHidden = query.value(14).toInt() == 0,
         });
     }
     return items;
@@ -1153,6 +1215,41 @@ std::expected<void, QString> SessionRepository::deletePlaybackHistory(const QStr
         return std::unexpected(sqlError(linkQuery));
     }
     return transaction.commit();
+}
+
+std::expected<int, QString> SessionRepository::deletePlaybackHistoryBatch(
+    const QSet<QString>& ids, bool includePrivacyMode, PlaybackHistorySource source, PlaybackHistoryFilter filter)
+{
+    if (ids.isEmpty()) return 0;
+    if (auto result = ensureOpen(); !result) return std::unexpected(result.error());
+    SqlTransaction transaction(m_database);
+    if (auto result = transaction.begin(); !result) return std::unexpected(result.error());
+
+    // Recheck the live privacy and filter scope under the write lock. Only
+    // remove a link counterpart if the corresponding global row was removed.
+    QSqlQuery history(m_database);
+    if (!history.prepare(QStringLiteral("DELETE FROM playback_history WHERE id IN (SELECT history.id ")
+                         + playbackHistoryScope + QStringLiteral("AND history.id = :id)"))) {
+        return std::unexpected(sqlError(history));
+    }
+    bindPlaybackHistoryScope(history, historyRetentionDays(), includePrivacyMode, source, filter);
+    QSqlQuery link(m_database);
+    if (!link.prepare(QStringLiteral("DELETE FROM link_playback_history WHERE id = :id AND (:include_privacy = 1 OR privacy_mode = 0)"))) {
+        return std::unexpected(sqlError(link));
+    }
+    link.bindValue(QStringLiteral(":include_privacy"), includePrivacyMode ? 1 : 0);
+    int deleted = 0;
+    for (const auto& id : ids) {
+        if (id.isEmpty()) continue;
+        history.bindValue(QStringLiteral(":id"), id);
+        if (!history.exec()) return std::unexpected(sqlError(history));
+        if (history.numRowsAffected() != 1) continue;
+        link.bindValue(QStringLiteral(":id"), id);
+        if (!link.exec()) return std::unexpected(sqlError(link));
+        ++deleted;
+    }
+    if (auto result = transaction.commit(); !result) return std::unexpected(result.error());
+    return deleted;
 }
 
 std::expected<std::vector<ServiceCard>, QString> SessionRepository::loadServiceCards(bool privacyMode)

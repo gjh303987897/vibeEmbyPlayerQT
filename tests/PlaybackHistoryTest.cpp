@@ -1,6 +1,7 @@
 #include "database/SessionRepository.h"
 #include "viewmodels/PlaybackHistoryListModel.h"
 #include "TimeFixtures.h"
+#include "viewmodels/HistoryInsights.h"
 
 #include <QSqlDatabase>
 #include <QSqlQuery>
@@ -26,6 +27,9 @@ private slots:
     void cleanupTestCase() { QSettings::setDefaultFormat(m_originalFormat); }
     void persistsFiltersUpdatesAndDeletesRecords();
     void supportsDateManagement();
+    void filtersAndUsageBuckets();
+    void viewingCalendar();
+    void batchSelectionAndAtomicRemoval();
     void configuresHistoryRetentionAndPrunesExpiredRecords();
     void keepsSameTargetFromDifferentServices();
     void migratesExistingLinkHistory();
@@ -184,6 +188,146 @@ void PlaybackHistoryTest::keepsSameTargetFromDifferentServices()
     QCOMPARE(loaded->size(), size_t { 2 });
     QCOMPARE(loaded->at(0).id, QStringLiteral("second-service"));
     QCOMPARE(loaded->at(1).id, QStringLiteral("first-service"));
+}
+
+void PlaybackHistoryTest::batchSelectionAndAtomicRemoval()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto connection = uniqueConnectionName();
+    SessionRepository repository(connection, directory.filePath("batch.db"));
+    QVERIFY(repository.initialize());
+    const auto local = historyItem("local", PlaybackHistorySource::Local, "sample.mp4", stampAt(0, 10));
+    const auto link = historyItem("link", PlaybackHistorySource::Link, "https://example.org/sample.mp4", stampAt(0, 11));
+    const auto hidden = historyItem("hidden", PlaybackHistorySource::Link, "https://example.org/private", stampAt(0, 12), true);
+    for (const auto& item : {local, link, hidden}) QVERIFY(repository.savePlaybackHistory(item));
+    for (const auto& item : {link, hidden}) {
+        QVERIFY(repository.saveLinkPlaybackHistory({
+            .id = item.id, .playbackUrl = QUrl(item.replayTarget), .playedDate = item.playedDate,
+            .playedAt = item.playedAt, .privacyMode = item.privacyMode,
+        }));
+    }
+    PlaybackHistoryListModel model;
+    model.setItems({local});
+    model.toggleSelection(0);
+    model.appendItems({link});
+    QCOMPARE(model.selectedCount(), 1);
+    QVERIFY(model.data(model.index(0), PlaybackHistoryListModel::MarkedRole).toBool());
+    model.selectLoaded(true);
+    QCOMPARE(model.selectedCount(), 2);
+    model.setItems({link});
+    QCOMPARE(model.selectedCount(), 0);
+
+    QSqlQuery query(QSqlDatabase::database(connection));
+    QVERIFY(query.exec("CREATE TRIGGER reject_link BEFORE DELETE ON link_playback_history "
+                       "BEGIN SELECT RAISE(ABORT, 'fixture'); END"));
+    const QSet<QString> ids {local.id, link.id, hidden.id, "missing"};
+    QVERIFY(!repository.deletePlaybackHistoryBatch(ids, false, PlaybackHistorySource::Unknown));
+    const auto unchanged = repository.loadPlaybackHistory(true, 0, 10);
+    QVERIFY(unchanged);
+    QCOMPARE(unchanged->size(), size_t {3});
+    QVERIFY(query.exec("DROP TRIGGER reject_link"));
+    const auto removed = repository.deletePlaybackHistoryBatch(ids, false, PlaybackHistorySource::Link);
+    QVERIFY(removed);
+    QCOMPARE(*removed, 1);
+    const auto links = repository.loadLinkPlaybackHistory(true);
+    QVERIFY(links);
+    QCOMPARE(links->size(), size_t {1});
+    QCOMPARE(links->front().id, hidden.id);
+    const auto remaining = repository.loadPlaybackHistory(true, 0, 10);
+    QVERIFY(remaining);
+    QCOMPARE(remaining->size(), size_t {2});
+    QCOMPARE(remaining->back().id, local.id);
+}
+
+void PlaybackHistoryTest::viewingCalendar()
+{
+    // Exercise all seven alignments, including a leap day and month boundary.
+    for (int i = 0; i < 7; ++i) {
+        const auto today = QDate(2024, 3, 1).addDays(i);
+        std::vector<DailyUsageStat> rows;
+        const std::array<qint64, 6> samples {0, 1, 1799, 1800, 3600, 7200};
+        for (int j = 0; j < std::ssize(samples); ++j) {
+            rows.push_back({.date = today.addDays(j - 5).toString(Qt::ISODate), .serviceType = "Local",
+                            .watchSeconds = samples[j]});
+        }
+        rows.push_back({.date = today.addDays(-365).toString(Qt::ISODate), .serviceType = "Local", .watchSeconds = 60});
+        const auto summary = HistoryInsights::summarize(rows, {}, today, 730).summary;
+        const auto days = summary.value("heat").toList();
+        const auto offset = summary.value("calendarOffset").toInt();
+        QCOMPARE(days.size(), 365);
+        QCOMPARE(summary.value("calendarActive").toInt(), 5);
+        QCOMPARE(summary.value("activeDays").toInt(), 6);
+        QCOMPARE(offset, today.dayOfWeek() % 7);
+        QCOMPARE(days.front().toMap().value("date").toString(), today.addDays(-364).toString(Qt::ISODate));
+        const std::array expected {0, 1, 1, 2, 3, 4};
+        for (int j = 0; j < std::ssize(expected); ++j)
+            QCOMPARE(days.at(359 + j).toMap().value("level").toInt(), expected[j]);
+        const auto months = summary.value("months").toList();
+        QVERIFY(months.size() >= 11);
+        for (const auto& label : months) {
+            const auto week = label.toMap().value("week").toInt();
+            const auto start = today.addDays(-364 - offset + week * 7);
+            const auto first = start.day() == 1 ? start : QDate(start.year(), start.month(), 1).addMonths(1);
+            QVERIFY(start.daysTo(first) < 7);
+            QCOMPARE(label.toMap().value("month").toInt(), first.month());
+        }
+    }
+}
+
+void PlaybackHistoryTest::filtersAndUsageBuckets()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SessionRepository repository(uniqueConnectionName(), directory.filePath("usage.sqlite3"));
+    QVERIFY(repository.initialize());
+    repository.setHistoryRetentionDays(30);
+    using Source = PlaybackHistorySource;
+    using Status = PlaybackHistoryFilter::Status;
+    auto item = historyItem("started", Source::Local, "/a.mp4", stampAt(1, 10));
+    QVERIFY(repository.savePlaybackHistory(item));
+    item = historyItem("progress", Source::Local, "/b.mp4", stampAt(1, 11));
+    item.positionSeconds = 50;
+    QVERIFY(repository.savePlaybackHistory(item));
+    item = historyItem("today", Source::Local, "/c.mp4", stampAt(0, 11));
+    item.positionSeconds = 50;
+    QVERIFY(repository.savePlaybackHistory(item));
+    PlaybackHistoryFilter filter {Status::NoProgress, dayAt(1), dayAt(1)};
+    auto page = repository.loadPlaybackHistory(false, 0, 10, Source::Local, filter);
+    QVERIFY(page && page->size() == 1);
+    QCOMPARE(page->front().id, "started");
+    filter.status = Status::InProgress;
+    const auto deleted = repository.deletePlaybackHistoryBatch({"started", "progress", "today"}, false, Source::Local, filter);
+    QVERIFY(deleted && *deleted == 1);
+    auto remaining = repository.loadPlaybackHistory(false, 0, 10);
+    QVERIFY(remaining && remaining->size() == 2);
+
+    const ServerConfig source {.id = "one", .name = "One", .serviceType = ServiceType::WebDAV};
+    const auto start = QDateTime(dayAt(1), QTime(23, 59, 50));
+    forEachUsageHour(start.toUTC(), 25, [&](QDateTime bucket, qint64 seconds) {
+        QVERIFY(repository.addDailyUsage(source, false, seconds, 0, 0, 0, 0, bucket));
+    });
+    QVERIFY(repository.addDailyUsage(source, true, 120, 0, 0, 0, 0, start));
+    QVERIFY(repository.addDailyUsage(source, false, 90, 42, 0, 0, 0, start.addDays(-7)));
+    const auto hours = repository.loadHourlyWatchStats(false);
+    QVERIFY(hours);
+    QCOMPARE(hours->at(23), 100);
+    QCOMPARE(hours->at(0), 15);
+    const auto all = repository.loadHourlyWatchStats(true);
+    QVERIFY(all && all->at(23) == 220);
+    const auto rows = repository.loadDailyUsageStats(false);
+    QVERIFY(rows && rows->size() == 3);
+    const auto insights = HistoryInsights::summarize(*rows, *hours, dayAt(0), 30);
+    QCOMPARE(insights.watch, 115);
+    QCOMPARE(insights.summary.value("current").toMap().value("days").toInt(), 2);
+    QCOMPARE(insights.summary.value("previous").toMap().value("watch").toLongLong(), 90);
+    QCOMPARE(insights.summary.value("previous").toMap().value("bytes").toLongLong(), 42);
+    QCOMPARE(insights.summary.value("peakHour").toInt(), 23);
+    repository.setHistoryRetentionDays(1);
+    QVERIFY(repository.pruneOldHistory());
+    repository.setHistoryRetentionDays(30);
+    const auto pruned = repository.loadHourlyWatchStats(true);
+    QVERIFY(pruned && pruned->at(23) == 0 && pruned->at(0) == 15);
 }
 
 void PlaybackHistoryTest::supportsDateManagement()

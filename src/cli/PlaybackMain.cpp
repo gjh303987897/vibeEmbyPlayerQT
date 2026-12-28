@@ -70,23 +70,40 @@ int main(int argc, char* argv[])
     QJsonObject historyRequest;
     qint64 networkBytes = 0;
     QElapsedTimer usageElapsed; usageElapsed.start();
+    bool usagePaused = false;
+    qint64 usageRemainder = 0;
+    auto flushUsage = [&] {
+        if (historyId.isEmpty()) return;
+        ServerConfig source;
+        source.serviceType = serviceTypeFromString(historyRequest.value("historySource").toString());
+        source.id = source.serviceType == ServiceType::Local ? QStringLiteral("builtin-local-playback")
+            : historyRequest.value("serviceId").toString("builtin-link-playback");
+        source.name = historyRequest.value("serviceName").toString(historyRequest.value("historySource").toString());
+        const auto elapsed = usageElapsed.restart();
+        const auto activeMs = usagePaused ? 0 : elapsed + usageRemainder;
+        usageRemainder = activeMs % 1000;
+        const auto seconds = activeMs / 1000;
+        const auto now = QDateTime::currentDateTimeUtc();
+        const auto saveUsage = [&](QDateTime bucket, qint64 part) {
+            const auto usage = repository.addDailyUsage(source, privatePlayback, part, networkBytes, 0, 0, 0, bucket);
+            if (!usage) AppLogger::warning("global-history","Unable to update CLI playback statistics");
+            networkBytes = 0;
+        };
+        if (seconds) forEachUsageHour(now.addMSecs(-activeMs), seconds, saveUsage);
+        else saveUsage(now, 0);
+    };
+    QObject::connect(&player, &PlayerController::playbackStateChanged, &app, [&] {
+        if (usagePaused == player.paused()) return;
+        flushUsage();
+        usagePaused = player.paused();
+    });
     auto saveProgress = [&](bool completed = false) {
         if (historyId.isEmpty()) return;
         historyCompleted |= completed;
         const auto saved = repository.updatePlaybackHistoryProgress(historyId,
             static_cast<qint64>(player.position()),static_cast<qint64>(player.duration()),historyCompleted,QDateTime::currentDateTimeUtc());
         if (!saved) AppLogger::warning("global-history","Unable to update CLI playback progress");
-        if (historyRequest.value("historySource").toString() == "Local") {
-            usageElapsed.restart(); networkBytes = 0; return;
-        }
-        ServerConfig source;
-        source.id = historyRequest.value("serviceId").toString("builtin-link-playback");
-        source.name = historyRequest.value("serviceName").toString(historyRequest.value("historySource").toString());
-        source.serviceType = serviceTypeFromString(historyRequest.value("historySource").toString());
-        const auto seconds = usageElapsed.restart() / 1000;
-        const auto usage = repository.addDailyUsage(source,privatePlayback,player.paused() ? 0 : seconds,networkBytes,0,0,0);
-        if (!usage) AppLogger::warning("global-history","Unable to update CLI playback statistics");
-        networkBytes = 0;
+        flushUsage();
     };
     auto client = [&]() -> MediaServiceClient* {
         return !session ? nullptr : session->server.serviceType == ServiceType::Emby
@@ -125,6 +142,8 @@ int main(int argc, char* argv[])
                 if (saved) historyId = item.id;
                 else AppLogger::warning("global-history","Unable to save CLI playback history");
             }
+            usagePaused = player.paused();
+            usageRemainder = 0;
             usageElapsed.restart(); networkBytes = 0;
         }
         if (auto* media = client(); media && !reportStarted) {

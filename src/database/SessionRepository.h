@@ -14,10 +14,12 @@
 #include <QByteArray>
 #include <QDateTime>
 #include <QSettings>
+#include <QSet>
 #include <QSqlDatabase>
 #include <QString>
 #include <QStringList>
 
+#include <array>
 #include <expected>
 #include <optional>
 #include <vector>
@@ -56,7 +58,9 @@ public:
                                                qint64 networkBytesIn,
                                                qint64 networkBytesOut,
                                                qint64 keepAliveNetworkBytesIn,
-                                               qint64 keepAliveNetworkBytesOut);
+                                               qint64 keepAliveNetworkBytesOut,
+                                               QDateTime bucket = QDateTime::currentDateTime());
+    std::expected<std::array<qint64, 24>, QString> loadHourlyWatchStats(bool includePrivacyMode);
     std::expected<std::vector<DailyUsageStat>, QString> loadDailyUsageStats(bool includePrivacyMode);
     std::expected<void, QString> pruneOldDailyUsage();
     std::expected<void, QString> pruneOldHistory();
@@ -64,12 +68,12 @@ public:
     std::expected<std::vector<LinkPlaybackHistoryItem>, QString> loadLinkPlaybackHistory(bool includePrivacyMode = false);
     std::expected<void, QString> deleteLinkPlaybackHistory(const QString& recordId);
     std::expected<void, QString> savePlaybackHistory(const PlaybackHistoryItem& item);
-    std::expected<std::vector<PlaybackHistoryItem>, QString> loadPlaybackHistory(bool includePrivacyMode,
-                                                                                 int startIndex,
-                                                                                 int limit,
-                                                                                 PlaybackHistorySource source = PlaybackHistorySource::Unknown);
+    std::expected<std::vector<PlaybackHistoryItem>, QString> loadPlaybackHistory(
+        bool includePrivacyMode, int startIndex, int limit,
+        PlaybackHistorySource source = PlaybackHistorySource::Unknown, PlaybackHistoryFilter filter = {});
     std::expected<std::vector<PlaybackHistoryDay>, QString> loadPlaybackHistoryBreakdown(
-        bool includePrivacyMode, PlaybackHistorySource source = PlaybackHistorySource::Unknown);
+        bool includePrivacyMode, PlaybackHistorySource source = PlaybackHistorySource::Unknown,
+        PlaybackHistoryFilter filter = {});
     std::expected<QStringList, QString> loadPlaybackHistoryDates(bool includePrivacyMode);
     std::expected<std::vector<PlaybackHistoryItem>, QString> loadPlaybackHistoryForDate(
         bool includePrivacyMode,
@@ -80,6 +84,8 @@ public:
                                                                bool completed,
                                                                const QDateTime& updatedAt);
     std::expected<void, QString> deletePlaybackHistory(const QString& recordId);
+    std::expected<int, QString> deletePlaybackHistoryBatch(const QSet<QString>& ids, bool includePrivacyMode,
+                                                          PlaybackHistorySource source, PlaybackHistoryFilter filter = {});
     std::expected<void, QString> deletePlaybackHistoryForDate(bool includePrivacyMode,
                                                               const QDate& date);
     std::expected<std::vector<ServiceCard>, QString> loadServiceCards(bool privacyMode);
