@@ -55,7 +55,8 @@ language.
 
 The day level is independent of other entries. A long session cannot recolor
 previous dates. Level -1 marks dates outside retention. Level 0 means no
-recorded watch time. Green levels 1 through 4 represent positive time under
+recorded watch time. The grid and legend use the same amber accent as the
+watch-time bars at 25%, 50%, 75% and 100% opacity. Levels 1 through 4 represent positive time under
 30 minutes, 30 to under 60 minutes, 60 to under 120 minutes and at least
 120 minutes. `calendarFrom` is the first date within both the year and the
 retention window. `calendarActive` counts positive days in that intersection.

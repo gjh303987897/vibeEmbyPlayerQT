@@ -21913,9 +21913,13 @@ ApplicationWindow {
         readonly property var months: t("history.months").split(",")
         readonly property var weekdays: t("history.weekdays").split(",")
         readonly property var legend: t("history.calendarLegend").split(",")
-        readonly property var shades: darkTheme
-            ? ["#30363d", "#125139", "#087c49", "#20aa5a", "#52d675"]
-            : ["#e9edf1", "#a3e7ad", "#55c977", "#259b53", "#14713e"]
+        readonly property var shades: [
+            darkTheme ? "#30363d" : "#e9edf1",
+            root.withAlpha(theme.mediaAccent, 0.25),
+            root.withAlpha(theme.mediaAccent, 0.50),
+            root.withAlpha(theme.mediaAccent, 0.75),
+            theme.mediaAccent
+        ]
         readonly property color expired: darkTheme ? "#24252b" : "#f6f7f9"
         readonly property color edge: root.withAlpha(theme.text, darkTheme ? 0.065 : 0.075)
         readonly property real pitch: Math.max(1, Math.min(26, (width - 82) / weeks))
