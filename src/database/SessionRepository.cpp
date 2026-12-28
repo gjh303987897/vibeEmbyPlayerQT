@@ -724,13 +724,13 @@ std::expected<std::vector<DailyUsageStat>, QString> SessionRepository::loadDaily
         "SELECT stats.stat_date, stats.service_id, MAX(stats.service_name), MAX(stats.service_type), "
         "SUM(stats.watch_seconds), SUM(stats.network_bytes_in), SUM(stats.network_bytes_out), "
         "SUM(stats.keep_alive_network_bytes_in), SUM(stats.keep_alive_network_bytes_out), "
-        "COALESCE(servers.private_mode, stats.privacy_mode) "
+        "(stats.privacy_mode <> 0 OR COALESCE(servers.private_mode, 0) <> 0) AS is_private "
         "FROM daily_usage_stats stats "
         "LEFT JOIN servers ON servers.id = stats.service_id "
         "WHERE stats.stat_date >= :cutoff "
-        "AND (:include_privacy = 1 OR COALESCE(servers.private_mode, stats.privacy_mode) = 0) "
-        "GROUP BY stats.stat_date, stats.service_id, COALESCE(servers.private_mode, stats.privacy_mode) "
-        "ORDER BY stats.stat_date DESC, COALESCE(servers.private_mode, stats.privacy_mode) ASC, "
+        "AND (:include_privacy = 1 OR (stats.privacy_mode = 0 AND COALESCE(servers.private_mode, 0) = 0)) "
+        "GROUP BY stats.stat_date, stats.service_id, is_private "
+        "ORDER BY stats.stat_date DESC, is_private ASC, "
         "MAX(stats.service_name) COLLATE NOCASE ASC"));
     query.bindValue(QStringLiteral(":cutoff"), cutoff);
     query.bindValue(QStringLiteral(":include_privacy"), includePrivacyMode ? 1 : 0);
@@ -914,6 +914,47 @@ std::expected<void, QString> SessionRepository::savePlaybackHistory(const Playba
     return {};
 }
 
+namespace {
+// Both the overview and paged rows must respect changes to a service's privacy.
+const auto playbackHistoryScope = QStringLiteral(
+    "FROM playback_history history "
+    "LEFT JOIN servers ON servers.id = history.service_id "
+    "WHERE history.played_date >= :cutoff AND (:include_privacy = 1 OR (history.privacy_mode <> 0 OR COALESCE(servers.private_mode, 0) <> 0) = 0) "
+    "AND (:source_type = '' OR history.source_type = :source_type) ");
+
+void bindPlaybackHistoryScope(QSqlQuery& query, int retentionDays, bool includePrivacyMode, PlaybackHistorySource source)
+{
+    query.bindValue(QStringLiteral(":cutoff"), QDate::currentDate().addDays(1 - retentionDays).toString(Qt::ISODate));
+    query.bindValue(QStringLiteral(":include_privacy"), includePrivacyMode ? 1 : 0);
+    query.bindValue(QStringLiteral(":source_type"), source == PlaybackHistorySource::Unknown
+            ? QStringLiteral("")
+            : playbackHistorySourceToString(source));
+}
+}
+
+std::expected<std::vector<PlaybackHistoryDay>, QString> SessionRepository::loadPlaybackHistoryBreakdown(
+    bool includePrivacyMode, PlaybackHistorySource source)
+{
+    if (auto result = ensureOpen(); !result) {
+        return std::unexpected(result.error());
+    }
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "SELECT history.played_date, COUNT(*), SUM(history.completed = 1), "
+        "SUM(history.completed = 0 AND history.position_seconds > 0) ")
+        + playbackHistoryScope + QStringLiteral("GROUP BY history.played_date"));
+    bindPlaybackHistoryScope(query, historyRetentionDays(), includePrivacyMode, source);
+    if (!query.exec()) {
+        return std::unexpected(sqlError(query));
+    }
+    std::vector<PlaybackHistoryDay> days;
+    while (query.next()) {
+        days.push_back({QDate::fromString(query.value(0).toString(), Qt::ISODate),
+                        query.value(1).toInt(), query.value(2).toInt(), query.value(3).toInt()});
+    }
+    return days;
+}
+
 std::expected<std::vector<PlaybackHistoryItem>, QString> SessionRepository::loadPlaybackHistory(
     bool includePrivacyMode,
     int startIndex,
@@ -929,18 +970,11 @@ std::expected<std::vector<PlaybackHistoryItem>, QString> SessionRepository::load
         "SELECT history.id, history.source_type, history.service_id, history.service_name, history.replay_target, "
         "history.title, history.subtitle, history.played_date, history.played_at, history.updated_at, "
         "history.position_seconds, history.duration_seconds, history.completed, "
-        "(history.privacy_mode <> 0 OR COALESCE(servers.private_mode, 0) <> 0) "
-        "FROM playback_history history "
-        "LEFT JOIN servers ON servers.id = history.service_id "
-        "WHERE history.played_date >= :cutoff AND (:include_privacy = 1 OR (history.privacy_mode <> 0 OR COALESCE(servers.private_mode, 0) <> 0) = 0) "
-        "AND (:source_type = '' OR history.source_type = :source_type) "
+        "(history.privacy_mode <> 0 OR COALESCE(servers.private_mode, 0) <> 0) ")
+        + playbackHistoryScope + QStringLiteral(
         "ORDER BY history.played_at DESC, history.id DESC "
         "LIMIT :limit OFFSET :offset"));
-    query.bindValue(QStringLiteral(":cutoff"), QDate::currentDate().addDays(-(historyRetentionDays() - 1)).toString(Qt::ISODate));
-    query.bindValue(QStringLiteral(":include_privacy"), includePrivacyMode ? 1 : 0);
-    query.bindValue(QStringLiteral(":source_type"), source == PlaybackHistorySource::Unknown
-            ? QStringLiteral("")
-            : playbackHistorySourceToString(source));
+    bindPlaybackHistoryScope(query, historyRetentionDays(), includePrivacyMode, source);
     query.bindValue(QStringLiteral(":limit"), std::clamp(limit, 1, 500));
     query.bindValue(QStringLiteral(":offset"), std::max(0, startIndex));
     if (!query.exec()) {

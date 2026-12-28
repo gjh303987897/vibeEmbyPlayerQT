@@ -295,12 +295,14 @@ class AppViewModel final : public QObject {
     Q_PROPERTY(PlaybackHistoryListModel* globalPlaybackHistory READ globalPlaybackHistory CONSTANT)
     Q_PROPERTY(QString globalHistoryFilter READ globalHistoryFilter WRITE setGlobalHistoryFilter NOTIFY globalHistoryFilterChanged)
     Q_PROPERTY(bool globalHistoryHasMore READ globalHistoryHasMore NOTIFY globalHistoryStateChanged)
+    Q_PROPERTY(QVariantMap globalHistorySummary READ globalHistorySummary NOTIFY globalHistoryStateChanged)
     Q_PROPERTY(bool globalHistoryLoading READ globalHistoryLoading NOTIFY globalHistoryStateChanged)
     Q_PROPERTY(QStringList globalHistoryDates READ globalHistoryDates NOTIFY globalHistoryManagementChanged)
     Q_PROPERTY(QString globalHistoryManagementDate READ globalHistoryManagementDate NOTIFY globalHistoryManagementChanged)
     Q_PROPERTY(PlaybackHistoryListModel* globalHistoryDayItems READ globalHistoryDayItems CONSTANT)
     Q_PROPERTY(bool globalHistoryManagementLoading READ globalHistoryManagementLoading NOTIFY globalHistoryManagementChanged)
     Q_PROPERTY(qint64 historyTotalWatchSeconds READ historyTotalWatchSeconds NOTIFY historyStatsChanged)
+    Q_PROPERTY(QVariantMap historyWatchSummary READ historyWatchSummary NOTIFY historyStatsChanged)
     Q_PROPERTY(qint64 historyTotalNetworkBytes READ historyTotalNetworkBytes NOTIFY historyStatsChanged)
     Q_PROPERTY(qint64 historyTotalNetworkBytesIn READ historyTotalNetworkBytesIn NOTIFY historyStatsChanged)
     Q_PROPERTY(qint64 historyTotalNetworkBytesOut READ historyTotalNetworkBytesOut NOTIFY historyStatsChanged)
@@ -639,12 +641,14 @@ public:
     QString globalHistoryFilter() const;
     void setGlobalHistoryFilter(const QString& value);
     bool globalHistoryHasMore() const;
+    QVariantMap globalHistorySummary() const { return m_globalHistorySummary; }
     bool globalHistoryLoading() const;
     QStringList globalHistoryDates() const;
     QString globalHistoryManagementDate() const;
     PlaybackHistoryListModel* globalHistoryDayItems();
     bool globalHistoryManagementLoading() const;
     qint64 historyTotalWatchSeconds() const;
+    QVariantMap historyWatchSummary() const { return m_historyWatchSummary; }
     qint64 historyTotalNetworkBytes() const;
     qint64 historyTotalNetworkBytesIn() const;
     qint64 historyTotalNetworkBytesOut() const;
@@ -1084,6 +1088,7 @@ private:
     void startNextIptvProbe();
     void persistIptvMetadata(const IptvChannel& channel);
     void loadGlobalHistoryPage(bool resetItems);
+    void pruneHistoryIfDue();
     void loadGlobalHistoryManagementDates();
     void loadTsslPackagePage(bool resetItems);
     void loadGlobalHistoryManagementDate(const QString& date);
@@ -1297,6 +1302,7 @@ private:
     int m_globalHistoryNextStartIndex { 0 };
     int m_globalHistoryPageSize { 10 };
     bool m_globalHistoryHasMore { false };
+    QVariantMap m_globalHistorySummary;
     bool m_globalHistoryLoading { false };
     quint64 m_globalHistoryRequestGeneration { 0 };
     QStringList m_globalHistoryDates;
@@ -1440,10 +1446,13 @@ private:
     QString m_tsslBackupStatus;
     std::shared_ptr<std::atomic_bool> m_tsslBackupCancellation;
     qint64 m_historyTotalWatchSeconds { 0 };
+    QVariantMap m_historyWatchSummary;
     qint64 m_historyTotalNetworkBytes { 0 };
     qint64 m_historyTotalNetworkBytesIn { 0 };
     qint64 m_historyTotalNetworkBytesOut { 0 };
     int m_historyRetentionDays { 30 };
+    QDate m_lastHistoryPruneDate;
+    bool m_historyPruning { false };
     qint64 m_historyNormalNetworkBytes { 0 };
     qint64 m_historyNormalNetworkBytesIn { 0 };
     qint64 m_historyNormalNetworkBytesOut { 0 };

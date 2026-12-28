@@ -588,13 +588,6 @@ ApplicationWindow {
         }
     }
 
-    function formatHistoryDate(value) {
-        if (!value || value.length < 10) {
-            return value
-        }
-        return value.substring(5, 10)
-    }
-
     function formatPlaybackTime(seconds) {
         if (!Number.isFinite(seconds) || seconds < 0) {
             return "0:00"
@@ -2431,6 +2424,101 @@ ApplicationWindow {
     }
 
     ModernDialog {
+        id: historyRetentionDialog
+        title: t("history.cleanupTitle")
+        width: Math.min(root.width - 64, 466)
+        readonly property int days: Number(historyDaysInput.text)
+        readonly property bool validDays: historyDaysInput.acceptableInput && days >= 1 && days <= 3650
+        readonly property bool shortening: validDays && days < appViewModel.historyRetentionDays
+        onAboutToShow: historyDaysInput.text = String(appViewModel.historyRetentionDays)
+        onOpened: {
+            historyDaysInput.forceActiveFocus()
+            historyDaysInput.selectAll()
+        }
+        onAccepted: {
+            if (validDays) appViewModel.historyRetentionDays = days
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 14
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: t("history.keep")
+                    color: theme.text
+                    font.pixelSize: 15
+                    font.weight: Font.DemiBold
+                }
+                ModernTextField {
+                    id: historyDaysInput
+                    Layout.preferredWidth: 96
+                    Accessible.name: t("history.keep")
+                    horizontalAlignment: Text.AlignHCenter
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    validator: RegularExpressionValidator { regularExpression: /[1-9][0-9]{0,3}/ }
+                    color: historyRetentionDialog.validDays ? theme.text : theme.destructiveText
+                }
+                MutedText { text: t("history.days") }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Repeater {
+                    model: [7, 14, 30, 60, 90, 180, 365]
+                    delegate: ModernButton {
+                        required property int modelData
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        leftPadding: 4
+                        rightPadding: 4
+                        text: String(modelData)
+                        accent: historyRetentionDialog.days === modelData
+                        onClicked: historyDaysInput.text = String(modelData)
+                    }
+                }
+            }
+
+            MutedText {
+                Layout.fillWidth: true
+                text: t("history.cleanupHint")
+                wrapMode: Text.WordWrap
+                lineHeight: 1.25
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: historyRetentionDialog.shortening
+                text: t("history.cleanupWarning")
+                color: theme.destructiveText
+                wrapMode: Text.WordWrap
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                spacing: 10
+                Item { Layout.fillWidth: true }
+                ModernButton {
+                    text: t("action.cancel")
+                    onClicked: historyRetentionDialog.reject()
+                }
+                ModernButton {
+                    id: historyDaysSave
+                    text: t(historyRetentionDialog.shortening ? "history.saveDelete" : "action.save")
+                    enabled: historyRetentionDialog.validDays && historyRetentionDialog.days !== appViewModel.historyRetentionDays
+                    danger: historyRetentionDialog.shortening
+                    accent: !danger
+                    onClicked: historyRetentionDialog.accept()
+                }
+            }
+        }
+    }
+
+    ModernDialog {
         id: globalHistoryManagementDialog
         title: t("globalHistory.managementTitle")
         standardButtons: Dialog.Cancel
@@ -3155,6 +3243,7 @@ ApplicationWindow {
                     visible: !root.usesMacUnifiedTitleBar || appViewModel.currentView !== "services"
                     text: appViewModel.currentView === "settings" ? t("settings.subtitle")
                         : appViewModel.currentView === "history" ? (appViewModel.privacyMode ? t("history.subtitlePrivacy") : t("history.subtitle"))
+                            .arg(appViewModel.historyRetentionDays)
                         : appViewModel.currentView === "globalHistory" ? t("globalHistory.subtitle")
                         : appViewModel.currentView === "m3u8sManager" ? t("m3u8s.subtitle")
                         : appViewModel.currentView === "encryptedHlsRestore" ? t("restore.subtitle")
@@ -20246,8 +20335,154 @@ ApplicationWindow {
         }
     }
 
+    component HistoryRetentionButton: ModernButton {
+        text: t("history.cleanup").arg(appViewModel.historyRetentionDays)
+        onClicked: historyRetentionDialog.open()
+    }
+
+    component HistoryOverview: Rectangle {
+        id: overview
+        required property var metrics
+        required property var week
+        required property color accent
+        property bool watchTime: false
+        Layout.fillWidth: true
+        Layout.preferredHeight: 148
+        radius: theme.panelRadius
+        color: theme.elevated
+        border.color: theme.controlEdge
+
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop {
+                    position: 0
+                    color: root.withAlpha(overview.accent, darkTheme ? 0.13 : 0.10)
+                    Behavior on color { ColorAnimation { duration: 200 } }
+                }
+                GradientStop { position: 0.74; color: "transparent" }
+            }
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: 16
+            spacing: 0
+
+            Repeater {
+                model: overview.metrics
+                delegate: ColumnLayout {
+                    id: historyMetric
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 130
+                    spacing: 8
+
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: historyMetric.modelData.value ?? "–"
+                        color: theme.text
+                        Layout.maximumWidth: Math.max(1, historyMetric.width - 6)
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: 16
+                        font.pixelSize: overview.watchTime || overview.width < 860 ? 26 : 32
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: -0.8
+                    }
+                    Row {
+                        Layout.alignment: Qt.AlignHCenter
+                        spacing: 6
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 7
+                            height: 7
+                            radius: 4
+                            color: historyMetric.modelData.color
+                        }
+                        MutedText {
+                            text: t(historyMetric.modelData.key)
+                            font.pixelSize: overview.width < 860 ? 11 : 13
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                Layout.preferredWidth: 1
+                Layout.preferredHeight: 86
+                Layout.leftMargin: 12
+                Layout.rightMargin: 22
+                color: theme.controlEdge
+            }
+            ColumnLayout {
+                Layout.fillWidth: false
+                Layout.preferredWidth: overview.width * (overview.watchTime ? 0.43 : 0.36)
+                Layout.fillHeight: true
+                spacing: 4
+                Label {
+                    text: t(overview.watchTime ? "history.watchWeek" : "globalHistory.week")
+                    color: theme.text
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 0
+                    Repeater {
+                        model: overview.week
+                        delegate: Item {
+                            id: historyBar
+                            required property var modelData
+                            required property int index
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Rectangle {
+                                id: historyBarFill
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 22
+                                width: Math.min(24, parent.width * 0.50)
+                                height: Math.max(3, (parent.height - 44) * historyBar.modelData.ratio)
+                                radius: Math.min(5, height / 2)
+                                color: !historyBar.modelData.value ? theme.border
+                                    : root.withAlpha(overview.accent, historyBar.index === 6 ? 1 : 0.64)
+                            }
+                            Label {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottom: historyBarFill.top
+                                anchors.bottomMargin: 3
+                                width: parent.width - 2
+                                horizontalAlignment: Text.AlignHCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 9
+                                text: !historyBar.modelData.retained ? "–"
+                                    : overview.watchTime ? root.formatDuration(historyBar.modelData.value)
+                                    : historyBar.modelData.value
+                                color: historyBar.modelData.value ? theme.text : theme.subtle
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                            }
+                            MutedText {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottom: parent.bottom
+                                text: historyBar.index === 6 ? t("globalHistory.today") : historyBar.modelData.day
+                                font.pixelSize: 11
+                                color: historyBar.index === 6 ? theme.text : theme.muted
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     component GlobalHistoryPage: Flickable {
         id: globalHistoryFlick
+        readonly property var summary: appViewModel.globalHistorySummary
+        readonly property color accent: appViewModel.globalHistoryFilter === "All"
+            ? theme.mediaAccent : root.serviceAccentColor(appViewModel.globalHistoryFilter)
         contentWidth: width
         contentHeight: globalHistoryColumn.implicitHeight
         clip: true
@@ -20291,20 +20526,31 @@ ApplicationWindow {
                     subtitle: t("globalHistory.recentSubtitle")
                 }
 
+                HistoryRetentionButton {}
+
                 ModernButton {
                     text: t("globalHistory.manageByDay")
                     enabled: !appViewModel.globalHistoryLoading
                     onClicked: globalHistoryManagementDialog.open()
                 }
 
-                IconButton {
-                    text: "↻"
-                    font.pixelSize: 20
+                ToolbarGlyphButton {
+                    glyphSource: "qrc:/app/icons/glyphs/refresh.svg"
+                    description: t("action.refresh")
                     enabled: !appViewModel.globalHistoryLoading
-                    ToolTip.visible: hovered
-                    ToolTip.text: t("action.refresh")
                     onClicked: appViewModel.refreshGlobalHistory()
                 }
+            }
+
+            HistoryOverview {
+                accent: globalHistoryFlick.accent
+                week: globalHistoryFlick.summary.week ?? []
+                metrics: [
+                    { key: "globalHistory.total", value: globalHistoryFlick.summary.total, color: accent },
+                    { key: "globalHistory.inProgress", value: globalHistoryFlick.summary.inProgress, color: theme.primary },
+                    { key: "globalHistory.completed", value: globalHistoryFlick.summary.completed, color: theme.success },
+                    { key: "globalHistory.activeDays", value: globalHistoryFlick.summary.activeDays, color: theme.muted }
+                ]
             }
 
             Flickable {
@@ -20330,8 +20576,9 @@ ApplicationWindow {
                             required property var modelData
                             readonly property bool selected: appViewModel.globalHistoryFilter.toLowerCase()
                                 === String(modelData.value).toLowerCase()
-                            height: 36
-                            width: Math.max(68, historyFilterLabel.implicitWidth + 26)
+                            height: 34
+                            width: Math.max(60, historyFilterLabel.implicitWidth + 28)
+                            hoverEnabled: true
                             leftPadding: 13
                             rightPadding: 13
                             onClicked: appViewModel.globalHistoryFilter = modelData.value
@@ -20339,7 +20586,7 @@ ApplicationWindow {
                             contentItem: Label {
                                 id: historyFilterLabel
                                 text: t(historyFilterButton.modelData.labelKey)
-                                color: historyFilterButton.selected ? "#ffffff" : theme.text
+                                color: historyFilterButton.selected ? theme.mediaInk : theme.muted
                                 font.pixelSize: 13
                                 font.bold: historyFilterButton.selected
                                 horizontalAlignment: Text.AlignHCenter
@@ -20347,14 +20594,13 @@ ApplicationWindow {
                             }
 
                             background: Rectangle {
-                                radius: 8
+                                radius: height / 2
                                 color: historyFilterButton.selected
-                                    ? root.serviceAccentColor("History")
+                                    ? theme.mediaAccent
                                     : historyFilterButton.hovered ? theme.elevatedHover : theme.elevated
-                                border.color: historyFilterButton.selected
-                                    ? root.serviceAccentColor("History")
-                                    : historyFilterButton.hovered ? root.withAlpha(root.serviceAccentColor("History"), 0.72)
-                                    : theme.border
+                                border.color: historyFilterButton.visualFocus ? theme.mediaFocus
+                                    : historyFilterButton.selected ? "transparent" : theme.controlEdge
+                                Behavior on color { ColorAnimation { duration: 140 } }
                             }
                         }
                     }
@@ -20363,11 +20609,14 @@ ApplicationWindow {
 
             RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 24
+                Layout.preferredHeight: 20
+                Layout.topMargin: -6
+                Layout.bottomMargin: -8
                 spacing: 8
 
                 Label {
                     text: t("globalHistory.recordCount").arg(appViewModel.globalPlaybackHistory.count)
+                        .arg(globalHistoryFlick.summary.total ?? 0)
                     color: theme.muted
                     font.pixelSize: 13
                     font.bold: true
@@ -20415,15 +20664,16 @@ ApplicationWindow {
                 section.delegate: Item {
                     required property string section
                     width: globalHistoryList.width
-                    height: 38
+                    height: 36
 
                     Label {
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        text: root.formatHistoryDate(section)
-                        color: theme.muted
-                        font.pixelSize: 13
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: section === globalHistoryFlick.summary.today ? t("globalHistory.today")
+                            : section === globalHistoryFlick.summary.yesterday ? t("globalHistory.yesterday") : section
+                        color: theme.text
+                        font.pixelSize: 16
                         font.bold: true
                         elide: Text.ElideRight
                     }
@@ -20447,11 +20697,12 @@ ApplicationWindow {
                     readonly property color accentColor: root.serviceAccentColor(sourceType)
 
                     width: globalHistoryList.width
-                    height: 126
-                    radius: 8
+                    height: extraTarget ? 124 : 104
+                    readonly property bool extraTarget: displayTarget.length > 0 && displayTarget !== serviceName
+                        && displayTarget !== subtitle && displayTarget !== title
+                    radius: 16
                     color: globalHistoryMouse.containsMouse ? theme.elevatedHover : theme.elevated
-                    border.color: !available ? root.withAlpha(theme.danger, 0.50)
-                        : globalHistoryMouse.containsMouse ? root.withAlpha(accentColor, 0.78) : theme.border
+                    border.color: globalHistoryMouse.containsMouse ? root.withAlpha(accentColor, 0.55) : theme.border
                     opacity: available ? 1.0 : 0.76
 
                     Behavior on color { ColorAnimation { duration: 120 } }
@@ -20471,11 +20722,17 @@ ApplicationWindow {
                         anchors.margins: 14
                         spacing: 13
 
-                        ServiceTypeIcon {
-                            Layout.preferredWidth: 48
-                            Layout.preferredHeight: 48
-                            Layout.alignment: Qt.AlignTop
-                            serviceType: globalHistoryRow.sourceType
+                        Rectangle {
+                            Layout.preferredWidth: 56
+                            Layout.preferredHeight: 56
+                            radius: 16
+                            color: root.withAlpha(globalHistoryRow.accentColor, darkTheme ? 0.16 : 0.10)
+                            ServiceTypeIcon {
+                                anchors.fill: parent
+                                serviceType: globalHistoryRow.sourceType
+                                markMode: true
+                                glyphRatio: 0.58
+                            }
                         }
 
                         ColumnLayout {
@@ -20485,6 +20742,7 @@ ApplicationWindow {
 
                             Label {
                                 Layout.fillWidth: true
+                                textFormat: Text.PlainText
                                 text: globalHistoryRow.title
                                 color: theme.text
                                 font.pixelSize: 16
@@ -20501,23 +20759,26 @@ ApplicationWindow {
                                     Layout.preferredHeight: 21
                                     radius: 7
                                     color: root.withAlpha(globalHistoryRow.accentColor, darkTheme ? 0.20 : 0.11)
-                                    border.color: root.withAlpha(globalHistoryRow.accentColor, 0.46)
+
 
                                     Label {
                                         id: globalHistorySourceLabel
                                         anchors.centerIn: parent
                                         text: globalHistoryFlick.sourceLabel(globalHistoryRow.sourceType)
-                                        color: globalHistoryRow.accentColor
-                                        font.pixelSize: 10
+                                        color: darkTheme ? Qt.lighter(globalHistoryRow.accentColor, 1.2)
+                                            : Qt.darker(globalHistoryRow.accentColor, 1.55)
+                                        font.pixelSize: 11
                                         font.bold: true
                                     }
                                 }
 
                                 MutedText {
                                     Layout.fillWidth: true
-                                    text: globalHistoryRow.subtitle.length > 0 && globalHistoryRow.serviceName.length > 0
-                                        ? globalHistoryRow.subtitle + " · " + globalHistoryRow.serviceName
-                                        : globalHistoryRow.subtitle.length > 0 ? globalHistoryRow.subtitle : globalHistoryRow.serviceName
+                                    textFormat: Text.PlainText
+                                    text: globalHistoryRow.subtitle && globalHistoryRow.subtitle !== globalHistoryRow.sourceType
+                                        && globalHistoryRow.subtitle !== globalHistoryRow.serviceName
+                                        ? globalHistoryRow.subtitle + (globalHistoryRow.serviceName ? " · " + globalHistoryRow.serviceName : "")
+                                        : globalHistoryRow.serviceName
                                     elide: Text.ElideRight
                                 }
 
@@ -20529,17 +20790,12 @@ ApplicationWindow {
                                     font.bold: true
                                 }
 
-                                Label {
-                                    visible: !globalHistoryRow.available
-                                    text: t("globalHistory.unavailable")
-                                    color: theme.danger
-                                    font.pixelSize: 10
-                                    font.bold: true
-                                }
                             }
 
                             MutedText {
                                 Layout.fillWidth: true
+                                visible: globalHistoryRow.extraTarget
+                                textFormat: Text.PlainText
                                 text: globalHistoryRow.displayTarget
                                 font.pixelSize: 12
                                 elide: Text.ElideMiddle
@@ -20552,9 +20808,9 @@ ApplicationWindow {
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    Layout.minimumWidth: 120
-                                    Layout.preferredHeight: 4
-                                    radius: 2
+                                    Layout.minimumWidth: 48
+                                    Layout.preferredHeight: 5
+                                    radius: 2.5
                                     color: theme.border
 
                                     Rectangle {
@@ -20562,18 +20818,20 @@ ApplicationWindow {
                                             : Math.max(0, Math.min(1, globalHistoryRow.progress)))
                                         height: parent.height
                                         radius: parent.radius
-                                        color: globalHistoryRow.accentColor
+                                        color: globalHistoryRow.completed ? theme.success : globalHistoryRow.accentColor
                                     }
                                 }
 
                                 Label {
-                                    Layout.preferredWidth: 118
-                                    Layout.minimumWidth: 118
-                                    Layout.maximumWidth: 118
+                                    Layout.preferredWidth: 132
+                                    Layout.minimumWidth: 132
+                                    Layout.maximumWidth: 132
                                     text: globalHistoryRow.completed
                                         ? t("globalHistory.completed")
-                                        : globalHistoryRow.positionSeconds > 0
-                                            ? t("globalHistory.resumeAt").arg(root.formatPlaybackTime(globalHistoryRow.positionSeconds))
+                                        : globalHistoryRow.durationSeconds > 0
+                                            ? Math.floor(globalHistoryRow.progress * 100) + "%  ·  "
+                                                + t("globalHistory.remaining").arg(root.formatPlaybackTime(
+                                                    globalHistoryRow.durationSeconds - globalHistoryRow.positionSeconds))
                                             : t("globalHistory.started")
                                     color: globalHistoryRow.completed ? theme.success : theme.muted
                                     font.pixelSize: 11
@@ -20604,13 +20862,23 @@ ApplicationWindow {
                             Layout.fillHeight: true
                             spacing: 7
 
-                            MutedText {
-                                Layout.alignment: Qt.AlignRight
-                                text: globalHistoryRow.playedTime
-                                font.pixelSize: 11
+                            RowLayout {
+                                Layout.fillWidth: true
+                                MutedText {
+                                    Layout.fillWidth: true
+                                    text: globalHistoryRow.playedTime
+                                    font.pixelSize: 12
+                                    horizontalAlignment: Text.AlignHCenter
+                                }
+                                ToolbarGlyphButton {
+                                    implicitHeight: 32
+                                    implicitWidth: 32
+                                    glyphSize: 14
+                                    glyphSource: "qrc:/app/icons/glyphs/x.svg"
+                                    description: t("action.delete")
+                                    onClicked: appViewModel.deleteGlobalHistory(globalHistoryRow.recordId)
+                                }
                             }
-
-                            Item { Layout.fillHeight: true }
 
                             ModernButton {
                                 Layout.fillWidth: true
@@ -20621,17 +20889,6 @@ ApplicationWindow {
                                     : t("globalHistory.unavailable")
                                 enabled: globalHistoryRow.available
                                 onClicked: appViewModel.playGlobalHistory(globalHistoryRow.recordId)
-                            }
-
-                            IconButton {
-                                Layout.alignment: Qt.AlignRight
-                                implicitWidth: 34
-                                implicitHeight: 30
-                                text: "×"
-                                danger: true
-                                ToolTip.visible: hovered
-                                ToolTip.text: t("action.delete")
-                                onClicked: appViewModel.deleteGlobalHistory(globalHistoryRow.recordId)
                             }
                         }
                     }
@@ -20799,17 +21056,19 @@ ApplicationWindow {
         property color accentColor: theme.primary
 
         Layout.fillWidth: true
+        Layout.preferredWidth: 280
         Layout.preferredHeight: 116
-        radius: 10
+        radius: theme.panelRadius
         color: theme.elevated
         border.color: theme.border
-        clip: true
 
         Rectangle {
-            anchors.left: parent.left
+            anchors.right: parent.right
             anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            width: 4
+            anchors.margins: 18
+            width: 9
+            height: 9
+            radius: 5
             color: accentColor
         }
 
@@ -20914,6 +21173,7 @@ ApplicationWindow {
     }
 
     component HistoryStatRow: Rectangle {
+        id: historyStatRow
         property string date: ""
         property string serviceName: ""
         property string serviceType: ""
@@ -20931,9 +21191,9 @@ ApplicationWindow {
 
         width: parent ? parent.width : 0
         implicitHeight: 92
-        radius: 10
+        radius: 16
         color: rowMouse.containsMouse ? theme.elevatedHover : theme.elevated
-        border.color: rowMouse.containsMouse ? theme.primary : theme.border
+        border.color: rowMouse.containsMouse ? theme.hoverEdge : theme.border
 
         MouseArea {
             id: rowMouse
@@ -20947,22 +21207,11 @@ ApplicationWindow {
             anchors.margins: 14
             spacing: 14
 
-            Rectangle {
-                Layout.preferredWidth: 76
-                Layout.preferredHeight: 50
-                radius: 8
-                color: theme.input
-                border.color: theme.border
-
-                Label {
-                    anchors.centerIn: parent
-                    text: root.formatHistoryDate(date)
-                    color: theme.text
-                    font.pixelSize: 15
-                    font.bold: true
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
+            ServiceTypeIcon {
+                Layout.preferredWidth: 52
+                Layout.preferredHeight: 52
+                serviceType: historyStatRow.serviceType
+                markMode: true
             }
 
             ColumnLayout {
@@ -20988,6 +21237,7 @@ ApplicationWindow {
                     Rectangle {
                         Layout.preferredHeight: 24
                         Layout.minimumWidth: 58
+                        Layout.preferredWidth: 88
                         Layout.maximumWidth: 96
                         radius: 8
                         color: theme.input
@@ -21108,9 +21358,11 @@ ApplicationWindow {
 
                 SectionHeader {
                     Layout.fillWidth: true
-                    title: t("history.title")
+                    title: t("history.watch")
                     subtitle: t("history.retention").arg(appViewModel.historyRetentionDays)
                 }
+
+                HistoryRetentionButton {}
 
                 ModernButton {
                     text: t("action.refresh")
@@ -21119,36 +21371,21 @@ ApplicationWindow {
                 }
             }
 
+            HistoryOverview {
+                accent: theme.mediaAccent
+                watchTime: true
+                week: appViewModel.historyWatchSummary.week ?? []
+                metrics: [
+                    { key: "history.totalWatch", value: root.formatDuration(appViewModel.historyTotalWatchSeconds), color: accent },
+                    { key: "globalHistory.activeDays", value: appViewModel.historyWatchSummary.activeDays ?? 0, color: theme.success },
+                    { key: "history.watchAverage", value: root.formatDuration(appViewModel.historyWatchSummary.average), color: theme.primary }
+                ]
+            }
+
             GridLayout {
                 Layout.fillWidth: true
-                columns: bindingOptimizer.calculateColumns(historyFlick.width, [
-                    {width: 760, columns: 1},
-                    {width: 1180, columns: 2},
-                    {width: 9999, columns: 3}
-                ])
+                columns: 3
                 columnSpacing: 12
-                rowSpacing: 12
-
-                HistorySummaryCard {
-                    title: t("history.totalWatch")
-                    value: root.formatDuration(appViewModel.historyTotalWatchSeconds)
-                    subtitle: t("history.watch")
-                    accentColor: theme.primary
-                }
-
-                HistorySummaryCard {
-                    title: t("history.totalDownload")
-                    value: root.formatBytes(appViewModel.historyTotalNetworkBytesIn)
-                    subtitle: t("history.traffic")
-                    accentColor: theme.success
-                }
-
-                HistorySummaryCard {
-                    title: t("history.totalUpload")
-                    value: root.formatBytes(appViewModel.historyTotalNetworkBytesOut)
-                    subtitle: t("history.traffic")
-                    accentColor: theme.primary
-                }
 
                 HistorySummaryCard {
                     title: t("history.normalTraffic")
@@ -21178,8 +21415,6 @@ ApplicationWindow {
             SectionHeader {
                 Layout.fillWidth: true
                 title: t("history.dailyRecords")
-                subtitle: (appViewModel.privacyMode ? t("history.subtitlePrivacy") : t("history.subtitle"))
-                    .arg(appViewModel.historyRetentionDays)
             }
 
             ListView {
@@ -21201,8 +21436,8 @@ ApplicationWindow {
                     Label {
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        text: root.formatHistoryDate(section)
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: section
                         color: theme.muted
                         font.pixelSize: 13
                         font.bold: true
@@ -23381,27 +23616,7 @@ ApplicationWindow {
 
                 SettingRow {
                     label: t("settings.historyRetention")
-                    ModernComboBox {
-                        Layout.preferredWidth: 220
-                        textRole: "label"
-                        valueRole: "value"
-                        model: [
-                            { label: "7 " + t("history.days"), value: 7 },
-                            { label: "14 " + t("history.days"), value: 14 },
-                            { label: "30 " + t("history.days"), value: 30 },
-                            { label: "60 " + t("history.days"), value: 60 },
-                            { label: "90 " + t("history.days"), value: 90 },
-                            { label: "180 " + t("history.days"), value: 180 },
-                            { label: "365 " + t("history.days"), value: 365 }
-                        ]
-                        currentIndex: appViewModel.historyRetentionDays === 7 ? 0
-                            : appViewModel.historyRetentionDays === 14 ? 1
-                            : appViewModel.historyRetentionDays === 30 ? 2
-                            : appViewModel.historyRetentionDays === 60 ? 3
-                            : appViewModel.historyRetentionDays === 90 ? 4
-                            : appViewModel.historyRetentionDays === 180 ? 5 : 6
-                        onActivated: appViewModel.historyRetentionDays = model[index].value
-                    }
+                    HistoryRetentionButton { Layout.preferredWidth: 220 }
                 }
             }
 

@@ -38,12 +38,28 @@ The module follows the existing layer boundaries:
 
 QML never queries SQLite, constructs service API requests, handles credentials, or calls libmpv.
 
-History rows reserve fixed-width status, duration, and action columns. The
-progress track consumes the remaining width, so every visible row has an equal
-track length and an equal replay-button size at a given viewport width. Records
-without a known duration keep an empty track and display the current position
-against `--:--`; completed records render a full track even if their duration was
-not reported.
+## History overview
+
+Both history views use the QML `HistoryOverview` component. It takes a list of
+label keys, formatted values and accent colors, plus seven daily bars in local
+calendar order. Each bar includes a date label, raw value, retained flag and
+height relative to the peak. A dash denotes a day outside the retention window.
+
+- Global History counts distinct saved media by their last start date.
+  `SessionRepository::loadPlaybackHistoryBreakdown` groups records by date
+  using the same source, service privacy and retention filters as the list.
+  The first page loads these aggregates in the existing background task.
+  Loading another page reuses the totals. A positive saved position on an
+  unfinished record counts as in progress. An active day has at least one
+  visible record. Replaying a title can move its count to another day.
+- History Stats uses the daily usage counters. The weekly chart sums actual
+  watch seconds across visible services. Only days with positive watch time
+  contribute to the active day count and its average. Network traffic alone
+  does not count as viewing.
+
+History rows show progress, remaining time, position and duration. Records
+without a known duration display the position against `--:--` and omit the
+percentage and remaining time. Completed records render a full track.
 
 ## Persistence Model
 
@@ -79,15 +95,21 @@ Normal mode excludes private history. Privacy mode includes both normal and priv
 
 Deleting a service with local data also deletes its global history. Hiding a service without deleting local data preserves its history rows, but marks them unavailable until the service is enabled again.
 
-The retention period is configurable in Settings > Playback history. It defaults
-to 30 days and applies to both global playback rows and daily usage statistics.
-Changing the value prunes records older than the selected number of calendar
-days immediately; the current day counts as the first day. The same cleanup is
-also performed during database initialization. History and daily usage reads
-filter expired dates without deleting rows, so read-only CLI queries work while
-another connection holds a reserved write lock. Physical cleanup remains in
-initialization and explicit pruning. Indexes on `played_date` support cleanup,
-and the global history table also indexes `service_id`.
+Global History, History Stats and Settings share the same retention dialog.
+The saved value in `history/retentionDays` defaults to 30 and accepts 1–3650
+calendar days including today. Editing or choosing a preset leaves the data
+unchanged until the user saves. Shortening the period shows a permanent
+deletion warning. A single transaction removes expired global records, link
+history and daily usage across all sources, including private records. The
+cutoff is strictly before local today minus (N - 1) days.
+
+Initialization runs cleanup. After saving, the desktop app schedules a prune
+on a separate database connection. The 15-second usage timer also checks for
+a date change, including after sleep. Concurrent requests are coalesced and
+failed cleanup remains due for retry. On completion the app refreshes the
+summary, paged rows, link history, usage stats and any loaded day selection.
+Reads still filter expired dates without writing, including read-only CLI
+queries. Indexes on `played_date` support cleanup.
 
 Because pruning runs during `initialize()`, history fixtures must never use calendar dates: a hardcoded
 timestamp silently leaves the retention window and the test then fails as "writes succeed, reads return
@@ -122,10 +144,15 @@ Official references:
 - Persistence and deterministic newest-first ordering.
 - Normal/private visibility rules.
 - Source filtering and pagination.
+- Daily aggregates, retention boundaries and physical removal after the read window is widened again.
 - Position, duration, and completion updates.
 - Stable-id lookup in `PlaybackHistoryListModel`.
 - Coordinated deletion.
 - Migration of existing Link Playback history without losing encoded replay URLs.
 - Replacement of repeated playback for the same stable media target and cleanup of pre-existing duplicates.
+
+`AppViewModelStateTest::historyOverviewAndRetention` exercises the shared QML
+dialog, input validation, cancellation, deletion, summary pagination, privacy
+and watch time across services using temporary settings and a temporary database.
 
 `LinkPlaybackHistoryTest` additionally verifies privacy filtering for the legacy page. Manual verification should cover all six sources, completed and resumable rows, unavailable local/source states, private-mode switching, source filters, pagination, deletion, and both mouse and keyboard/remote activation.

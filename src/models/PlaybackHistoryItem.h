@@ -58,6 +58,13 @@ inline PlaybackHistorySource playbackHistorySourceFromString(const QString& valu
     return PlaybackHistorySource::Unknown;
 }
 
+struct PlaybackHistoryDay {
+    QDate date;
+    int records {};
+    int completed {};
+    int inProgress {};
+};
+
 struct PlaybackHistoryItem {
     QString id;
     PlaybackHistorySource source { PlaybackHistorySource::Unknown };

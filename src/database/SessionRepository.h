@@ -68,6 +68,8 @@ public:
                                                                                  int startIndex,
                                                                                  int limit,
                                                                                  PlaybackHistorySource source = PlaybackHistorySource::Unknown);
+    std::expected<std::vector<PlaybackHistoryDay>, QString> loadPlaybackHistoryBreakdown(
+        bool includePrivacyMode, PlaybackHistorySource source = PlaybackHistorySource::Unknown);
     std::expected<QStringList, QString> loadPlaybackHistoryDates(bool includePrivacyMode);
     std::expected<std::vector<PlaybackHistoryItem>, QString> loadPlaybackHistoryForDate(
         bool includePrivacyMode,

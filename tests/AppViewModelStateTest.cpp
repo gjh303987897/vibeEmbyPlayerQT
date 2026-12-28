@@ -805,6 +805,102 @@ private slots:
         QCOMPARE(window->position(), position);
     }
 #endif
+    void historyOverviewAndRetention()
+    {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        const auto path = temporary.filePath("history.db");
+        SessionRepository repository("history-overview-test", path);
+        QVERIFY(repository.initialize());
+        const auto previousDays = repository.historyRetentionDays();
+        const auto resetDays = qScopeGuard([&] { repository.setHistoryRetentionDays(previousDays); });
+        repository.setHistoryRetentionDays(30);
+        for (int i = 0; i < 12; ++i) {
+            const auto date = QDate::currentDate().addDays(i < 10 ? -i / 3 : -9);
+            const auto time = QDateTime(date, QTime(21 - i, 15)).toUTC();
+            const auto url = QString("https://example.org/media/%1.mkv").arg(i);
+            QVERIFY(repository.savePlaybackHistory({
+                .id = QString::number(i),
+                .source = i < 10 ? PlaybackHistorySource::Link : PlaybackHistorySource::Local,
+                .replayTarget = i < 10 ? url : temporary.filePath(QString::number(i) + ".mp4"),
+                .title = QString("Coastlines · Episode %1").arg(i + 1),
+                .playedDate = date, .playedAt = time, .updatedAt = time,
+                .positionSeconds = i % 2 == 0 ? 600 : 1200, .durationSeconds = 1200,
+                .completed = i % 2 != 0, .privacyMode = i == 11,
+            }));
+        }
+        AppViewModel vm(nullptr, path);
+        vm.setAutomaticUpdateCheck(false);
+        suppressStartupFfmpegWarning(vm);
+        TrayController tray;
+        WindowAppearanceController appearance;
+        ThemeSnapshotController snapshot;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("appViewModel", &vm);
+        engine.rootContext()->setContextProperty("trayController", &tray);
+        engine.rootContext()->setContextProperty("windowAppearanceController", &appearance);
+        engine.rootContext()->setContextProperty("themeSnapshotController", &snapshot);
+        engine.loadFromModule(QStringLiteral("VibePlayerTest"), QStringLiteral("Main"));
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        vm.openGlobalHistory();
+        vm.refreshGlobalHistory();
+        QTRY_COMPARE(vm.globalHistorySummary().value("total").toInt(), 11);
+        QCOMPARE(vm.globalPlaybackHistory()->count(), 10);
+        QVERIFY(vm.globalHistoryHasMore());
+        QCOMPARE(vm.globalHistorySummary().value("activeDays").toInt(), 5);
+        QCOMPARE(vm.globalHistorySummary().value("inProgress").toInt(), 6);
+        QCOMPARE(vm.globalHistorySummary().value("completed").toInt(), 5);
+        const auto week = vm.globalHistorySummary().value("week").toList();
+        QCOMPARE(week.size(), 7);
+        QCOMPARE(week.last().toMap().value("value").toInt(), 3);
+        vm.loadMoreGlobalHistory();
+        QTRY_COMPARE(vm.globalPlaybackHistory()->count(), 11);
+        QVERIFY(!vm.globalHistoryHasMore());
+        vm.setGlobalHistoryFilter("Link");
+        QTRY_COMPARE(vm.globalHistorySummary().value("total").toInt(), 10);
+        QVERIFY(!vm.globalHistoryHasMore());
+        vm.setGlobalHistoryFilter("All");
+        QTRY_COMPARE(vm.globalHistorySummary().value("total").toInt(), 11);
+        vm.openGlobalHistoryManagement();
+        QCOMPARE(vm.globalHistoryDates().size(), 5);
+        const auto evaluate = [window](const QString& script) {
+            return QQmlExpression(qmlContext(window), window, script).evaluate();
+        };
+        evaluate("historyRetentionDialog.open()");
+        QTRY_VERIFY(evaluate("historyRetentionDialog.opened").toBool());
+        evaluate("historyDaysInput.text = '3651'");
+        QVERIFY(!evaluate("historyDaysSave.enabled").toBool());
+        evaluate("historyDaysInput.text = '5'");
+        QVERIFY(evaluate("historyDaysSave.enabled").toBool());
+        QVERIFY(evaluate("historyRetentionDialog.shortening").toBool());
+        evaluate("historyRetentionDialog.reject()");
+        QCOMPARE(vm.historyRetentionDays(), 30);
+        QTRY_VERIFY(!evaluate("historyRetentionDialog.visible").toBool());
+        evaluate("historyRetentionDialog.open()");
+        QTRY_VERIFY(evaluate("historyRetentionDialog.opened").toBool());
+        QCOMPARE(evaluate("historyDaysInput.text").toString(), QString("30"));
+        evaluate("historyDaysInput.text = '5'");
+        evaluate("historyRetentionDialog.accept()");
+        QCOMPARE(repository.historyRetentionDays(), 5);
+        QTRY_COMPARE(vm.globalHistorySummary().value("total").toInt(), 10);
+        QCOMPARE(vm.globalHistoryDates().size(), 4);
+        QVERIFY(!vm.globalHistorySummary().value("week").toList().first().toMap().value("retained").toBool());
+        repository.setHistoryRetentionDays(30);
+        const auto remaining = repository.loadPlaybackHistory(true, 0, 20);
+        QVERIFY(remaining);
+        QCOMPARE(remaining->size(), size_t {10});
+        QVERIFY(repository.addDailyUsage(card("one").server, false, 3600, 20480, 1024, 0, 0));
+        QVERIFY(repository.addDailyUsage(card("two").server, false, 900, 10240, 1024, 0, 0));
+        // A public server can also have private viewing sessions.
+        QVERIFY(repository.saveServer(card("one").server));
+        QVERIFY(repository.addDailyUsage(card("one").server, true, 300, 10240, 1024, 0, 0));
+        vm.openHistoryStats();
+        QCOMPARE(vm.historyWatchSummary().value("activeDays").toInt(), 1);
+        QCOMPARE(vm.historyWatchSummary().value("average").toLongLong(), 4500);
+        QCOMPARE(vm.historyWatchSummary().value("week").toList().last().toMap().value("value").toLongLong(), 4500);
+    }
+
     void interfaceFontAppliesAndPersists()
     {
         QTemporaryDir temporary;

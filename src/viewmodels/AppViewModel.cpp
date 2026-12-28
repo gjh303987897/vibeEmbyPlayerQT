@@ -180,7 +180,54 @@ using TsslRestoreSummary = TsslImportSummary;
 struct GlobalHistoryPageData final {
     std::vector<PlaybackHistoryItem> items;
     std::vector<ServiceCard> serviceCards;
+    QVariantMap summary;
 };
+
+using HistoryWeek = std::array<qint64, 7>;
+
+QVariantList historyWeekBars(const HistoryWeek& recent, QDate today, int retentionDays)
+{
+    QVariantList week;
+    const auto peak = std::max<qint64>(1, std::ranges::max(recent));
+    for (int age = static_cast<int>(recent.size()) - 1; age >= 0; --age) {
+        const auto value = recent[age];
+        week.append(QVariantMap {
+            {QStringLiteral("day"), today.addDays(-age).toString(QStringLiteral("M/d"))},
+            {QStringLiteral("value"), value},
+            {QStringLiteral("retained"), age < retentionDays},
+            {QStringLiteral("ratio"), static_cast<double>(value) / peak},
+        });
+    }
+    return week;
+}
+
+QVariantMap summarizePlaybackHistory(const std::vector<PlaybackHistoryDay>& days, int retentionDays)
+{
+    const auto today = QDate::currentDate();
+    HistoryWeek recent {};
+    int total = 0;
+    int completed = 0;
+    int inProgress = 0;
+    for (const auto& day : days) {
+        total += day.records;
+        completed += day.completed;
+        inProgress += day.inProgress;
+        const auto age = day.date.daysTo(today);
+        if (age >= 0 && age < std::ssize(recent)) {
+            recent[static_cast<size_t>(age)] = day.records;
+        }
+    }
+
+    return {
+        {QStringLiteral("total"), total},
+        {QStringLiteral("completed"), completed},
+        {QStringLiteral("inProgress"), inProgress},
+        {QStringLiteral("activeDays"), static_cast<int>(days.size())},
+        {QStringLiteral("today"), today.toString(Qt::ISODate)},
+        {QStringLiteral("yesterday"), today.addDays(-1).toString(Qt::ISODate)},
+        {QStringLiteral("week"), historyWeekBars(recent, today, retentionDays)},
+    };
+}
 
 using GlobalHistoryPageResult = std::expected<GlobalHistoryPageData, QString>;
 
@@ -1218,9 +1265,22 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("m3u8s.invalidOutput"), QStringLiteral("Choose an available writable output folder") },
         { QStringLiteral("m3u8s.openFolderFailed"), QStringLiteral("The folder could not be opened") },
         { QStringLiteral("globalHistory.localIndex"), QStringLiteral("Local index") },
-        { QStringLiteral("globalHistory.recordCount"), QStringLiteral("%1 loaded") },
+        { QStringLiteral("globalHistory.total"), QStringLiteral("Records") },
+        { QStringLiteral("globalHistory.inProgress"), QStringLiteral("In progress") },
+        { QStringLiteral("globalHistory.activeDays"), QStringLiteral("Active days") },
+        { QStringLiteral("globalHistory.week"), QStringLiteral("Records by last play · 7 days") },
+        { QStringLiteral("globalHistory.today"), QStringLiteral("Today") },
+        { QStringLiteral("globalHistory.yesterday"), QStringLiteral("Yesterday") },
+        { QStringLiteral("globalHistory.remaining"), QStringLiteral("%1 left") },
+        { QStringLiteral("history.cleanup"), QStringLiteral("Auto-delete · %1 days") },
+        { QStringLiteral("history.cleanupTitle"), QStringLiteral("Auto-delete history") },
+        { QStringLiteral("history.keep"), QStringLiteral("Days to keep") },
+        { QStringLiteral("history.cleanupHint"), QStringLiteral("Keep 1–3650 calendar days, including today. Older playback records, link history and usage statistics from all sources, including private records, are deleted automatically.") },
+        { QStringLiteral("history.cleanupWarning"), QStringLiteral("Saving will permanently delete records older than the new limit.") },
+        { QStringLiteral("history.saveDelete"), QStringLiteral("Save and delete") },
+        { QStringLiteral("globalHistory.recordCount"), QStringLiteral("%1 of %2 records") },
         { QStringLiteral("globalHistory.recentTitle"), QStringLiteral("Recent playback") },
-        { QStringLiteral("globalHistory.recentSubtitle"), QStringLiteral("Newest activity first, with progress kept locally") },
+        { QStringLiteral("globalHistory.recentSubtitle"), QStringLiteral("Each item appears on its most recent playback date") },
         { QStringLiteral("globalHistory.manageByDay"), QStringLiteral("Manage by day") },
         { QStringLiteral("globalHistory.managementTitle"), QStringLiteral("Manage playback history by day") },
         { QStringLiteral("globalHistory.managementDate"), QStringLiteral("Playback date") },
@@ -1487,6 +1547,8 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("history.title"), QStringLiteral("History Stats") },
         { QStringLiteral("history.subtitle"), QStringLiteral("Viewing time and network usage from the last %1 days") },
         { QStringLiteral("history.totalWatch"), QStringLiteral("Total watch time") },
+        { QStringLiteral("history.watchWeek"), QStringLiteral("Watch time · 7 days") },
+        { QStringLiteral("history.watchAverage"), QStringLiteral("Per active day") },
         { QStringLiteral("history.totalTraffic"), QStringLiteral("Total traffic") },
         { QStringLiteral("history.dailyRecords"), QStringLiteral("Daily records") },
         { QStringLiteral("history.empty"), QStringLiteral("No playback history yet") },
@@ -1960,9 +2022,22 @@ const QHash<QString, QString>& chineseTexts()
         { QStringLiteral("m3u8s.invalidOutput"), QStringLiteral("请选择可用且可写的输出目录") },
         { QStringLiteral("m3u8s.openFolderFailed"), QStringLiteral("无法打开该目录") },
         { QStringLiteral("globalHistory.localIndex"), QStringLiteral("本地索引") },
-        { QStringLiteral("globalHistory.recordCount"), QStringLiteral("已加载 %1 条") },
+        { QStringLiteral("globalHistory.total"), QStringLiteral("播放记录") },
+        { QStringLiteral("globalHistory.inProgress"), QStringLiteral("观看中") },
+        { QStringLiteral("globalHistory.activeDays"), QStringLiteral("活跃天数") },
+        { QStringLiteral("globalHistory.week"), QStringLiteral("近 7 日记录分布") },
+        { QStringLiteral("globalHistory.today"), QStringLiteral("今天") },
+        { QStringLiteral("globalHistory.yesterday"), QStringLiteral("昨天") },
+        { QStringLiteral("globalHistory.remaining"), QStringLiteral("剩余 %1") },
+        { QStringLiteral("history.cleanup"), QStringLiteral("自动清理 · %1 天") },
+        { QStringLiteral("history.cleanupTitle"), QStringLiteral("自动清理历史记录") },
+        { QStringLiteral("history.keep"), QStringLiteral("保留天数") },
+        { QStringLiteral("history.cleanupHint"), QStringLiteral("可保留 1–3650 天，今天算第 1 天。所有来源的播放记录、链接历史和使用统计（含隐私记录）过期后都会自动删除。") },
+        { QStringLiteral("history.cleanupWarning"), QStringLiteral("保存后将立即删除超出新期限的记录，无法恢复。") },
+        { QStringLiteral("history.saveDelete"), QStringLiteral("保存并删除") },
+        { QStringLiteral("globalHistory.recordCount"), QStringLiteral("已显示 %1 / %2 条") },
         { QStringLiteral("globalHistory.recentTitle"), QStringLiteral("最近播放") },
-        { QStringLiteral("globalHistory.recentSubtitle"), QStringLiteral("按时间倒序展示，本地保存播放进度") },
+        { QStringLiteral("globalHistory.recentSubtitle"), QStringLiteral("同一媒体仅保留最近一次播放记录") },
         { QStringLiteral("globalHistory.manageByDay"), QStringLiteral("按天管理") },
         { QStringLiteral("globalHistory.managementTitle"), QStringLiteral("按天管理播放历史") },
         { QStringLiteral("globalHistory.managementDate"), QStringLiteral("播放日期") },
@@ -2466,7 +2541,9 @@ const QHash<QString, QString>& historyChineseTexts()
         { QStringLiteral("nav.history"), QStringLiteral("历史统计") },
         { QStringLiteral("history.title"), QStringLiteral("历史统计") },
         { QStringLiteral("history.subtitle"), QStringLiteral("过去 %1 天的观看时长与网络流量") },
-        { QStringLiteral("history.totalWatch"), QStringLiteral("总观看") },
+        { QStringLiteral("history.totalWatch"), QStringLiteral("总观看时长") },
+        { QStringLiteral("history.watchWeek"), QStringLiteral("近 7 日观看时长") },
+        { QStringLiteral("history.watchAverage"), QStringLiteral("活跃日均时长") },
         { QStringLiteral("history.totalTraffic"), QStringLiteral("总流量") },
         { QStringLiteral("history.dailyRecords"), QStringLiteral("每日记录") },
         { QStringLiteral("history.empty"), QStringLiteral("暂无播放历史") },
@@ -2760,6 +2837,9 @@ AppViewModel::AppViewModel(QObject* parent, QString databasePath)
     m_usageFlushTimer.setSingleShot(false);
     connect(&m_usageFlushTimer, &QTimer::timeout, this, [this]() {
         flushPendingUsageStats(m_currentView == QStringLiteral("history"));
+        if (m_lastHistoryPruneDate.isValid()) {
+            pruneHistoryIfDue();
+        }
     });
     m_usageFlushTimer.start();
     if (auto* app = QCoreApplication::instance()) {
@@ -5322,12 +5402,50 @@ void AppViewModel::setHistoryRetentionDays(int value)
     }
     m_historyRetentionDays = normalized;
     m_repository.setHistoryRetentionDays(m_historyRetentionDays);
-    if (auto result = m_repository.pruneOldHistory(); !result) {
-        setError(result.error());
-    }
     emit historyRetentionChanged();
-    refreshUsageStats();
-    refreshGlobalHistory();
+    m_lastHistoryPruneDate = {};
+    pruneHistoryIfDue();
+}
+
+void AppViewModel::pruneHistoryIfDue()
+{
+    const auto today = QDate::currentDate();
+    if (m_historyPruning || m_lastHistoryPruneDate == today) {
+        return;
+    }
+    m_historyPruning = true;
+    using Result = std::expected<void, QString>;
+    auto* watcher = new QFutureWatcher<Result>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this,
+            [this, watcher, today, days = m_historyRetentionDays]() {
+        const auto result = watcher->result();
+        watcher->deleteLater();
+        m_historyPruning = false;
+        if (days != m_historyRetentionDays) {
+            pruneHistoryIfDue();
+            return;
+        }
+        if (!result) {
+            AppLogger::warning(QStringLiteral("history"), QStringLiteral("Cleanup failed: %1").arg(result.error()));
+            if (!m_lastHistoryPruneDate.isValid()) {
+                setError(result.error());
+            }
+            // Leave cleanup due so the next periodic tick retries it.
+            m_lastHistoryPruneDate = today.addDays(-1);
+        } else {
+            m_lastHistoryPruneDate = today;
+        }
+        refreshUsageStats();
+        refreshLinkPlaybackHistory();
+        refreshGlobalHistory();
+        if (!m_globalHistoryDates.isEmpty()) {
+            loadGlobalHistoryManagementDates();
+        }
+    });
+    watcher->setFuture(QtConcurrent::run([path = m_databasePathOverride]() {
+        SessionRepository repository(serviceActivationConnectionName(), path);
+        return repository.pruneOldHistory();
+    }));
 }
 
 ScheduledPlaybackTaskListModel* AppViewModel::scheduledPlaybackTasks()
@@ -5566,6 +5684,7 @@ void AppViewModel::initialize()
     m_themeMode = normalizedTheme(m_repository.themeMode());
     m_languageMode = normalizedLanguage(m_repository.languageMode());
     m_historyRetentionDays = m_repository.historyRetentionDays();
+    m_lastHistoryPruneDate = QDate::currentDate(); // initialize() already pruned the database.
     m_defaultDownloadDirectory = m_repository.defaultDownloadDirectory();
     m_webDavShowM3u8sIdentifier = m_repository.webDavShowM3u8sIdentifier();
     m_webDavShowM3u8sSourceFileName = m_repository.webDavShowM3u8sSourceFileName();
@@ -6639,11 +6758,13 @@ void AppViewModel::loadGlobalHistoryPage(bool resetItems)
         return;
     }
     m_globalHistoryLoading = true;
-    emit globalHistoryStateChanged();
     if (resetItems) {
+        m_globalHistorySummary.clear();
+        m_globalHistoryHasMore = false;
         m_globalHistoryNextStartIndex = 0;
         m_globalPlaybackHistory.clear();
     }
+    emit globalHistoryStateChanged();
 
     const auto generation = ++m_globalHistoryRequestGeneration;
     const auto privacyMode = m_privacyMode;
@@ -6676,22 +6797,31 @@ void AppViewModel::loadGlobalHistoryPage(bool resetItems)
                 const auto loadedCount = static_cast<int>(result->items.size());
                 auto items = prepareGlobalHistoryItems(std::move(result->items), result->serviceCards);
                 if (resetItems) {
+                    m_globalHistorySummary = std::move(result->summary);
                     m_globalPlaybackHistory.setItems(std::move(items));
                 } else {
                     m_globalPlaybackHistory.appendItems(std::move(items));
                 }
                 m_globalHistoryNextStartIndex += loadedCount;
-                m_globalHistoryHasMore = loadedCount == m_globalHistoryPageSize;
+                m_globalHistoryHasMore = loadedCount == m_globalHistoryPageSize
+                    && m_globalHistoryNextStartIndex < m_globalHistorySummary.value(QStringLiteral("total")).toInt();
                 m_globalHistoryLoading = false;
                 emit globalHistoryStateChanged();
             });
-    watcher->setFuture(QtConcurrent::run([privacyMode, startIndex, pageSize, source, path = m_databasePathOverride]() -> GlobalHistoryPageResult {
+    watcher->setFuture(QtConcurrent::run([privacyMode, startIndex, pageSize, source, resetItems, path = m_databasePathOverride]() -> GlobalHistoryPageResult {
         SessionRepository repository(serviceActivationConnectionName(), path);
         auto history = repository.loadPlaybackHistory(privacyMode, startIndex, pageSize, source);
         if (!history) {
             return std::unexpected(history.error());
         }
         GlobalHistoryPageData pageData;
+        if (resetItems) {
+            const auto days = repository.loadPlaybackHistoryBreakdown(privacyMode, source);
+            if (!days) {
+                return std::unexpected(days.error());
+            }
+            pageData.summary = summarizePlaybackHistory(*days, repository.historyRetentionDays());
+        }
         pageData.items = std::move(*history);
         if (const auto cards = repository.loadAllServiceCards(); cards) {
             pageData.serviceCards = std::move(*cards);
@@ -12980,7 +13110,17 @@ void AppViewModel::refreshUsageStats()
     qint64 normalNetworkBytesOut = 0;
     qint64 keepAliveNetworkBytesIn = 0;
     qint64 keepAliveNetworkBytesOut = 0;
+    HistoryWeek recent {};
+    const auto today = QDate::currentDate();
+    QSet<QString> activeDays;
     for (const auto& stat : *result) {
+        if (stat.watchSeconds > 0) {
+            activeDays.insert(stat.date);
+            const auto age = QDate::fromString(stat.date, Qt::ISODate).daysTo(today);
+            if (age >= 0 && age < std::ssize(recent)) {
+                recent[static_cast<size_t>(age)] += stat.watchSeconds;
+            }
+        }
         watchSeconds += stat.watchSeconds;
         normalNetworkBytesIn += stat.networkBytesIn;
         normalNetworkBytesOut += stat.networkBytesOut;
@@ -12991,6 +13131,11 @@ void AppViewModel::refreshUsageStats()
     const auto normalNetworkBytes = normalNetworkBytesIn + normalNetworkBytesOut;
     const auto keepAliveNetworkBytes = keepAliveNetworkBytesIn + keepAliveNetworkBytesOut;
     m_historyTotalWatchSeconds = watchSeconds;
+    m_historyWatchSummary = {
+        {QStringLiteral("activeDays"), static_cast<int>(activeDays.size())},
+        {QStringLiteral("average"), activeDays.isEmpty() ? 0 : watchSeconds / activeDays.size()},
+        {QStringLiteral("week"), historyWeekBars(recent, today, m_historyRetentionDays)},
+    };
     m_historyNormalNetworkBytesIn = normalNetworkBytesIn;
     m_historyNormalNetworkBytesOut = normalNetworkBytesOut;
     m_historyNormalNetworkBytes = normalNetworkBytes;

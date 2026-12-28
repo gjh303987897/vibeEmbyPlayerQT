@@ -4,6 +4,7 @@
 
 #include <QSqlDatabase>
 #include <QSqlQuery>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QtTest>
@@ -12,8 +13,17 @@ using namespace TimeFixtures;
 
 class PlaybackHistoryTest final : public QObject {
     Q_OBJECT
+    QTemporaryDir m_settingsDirectory;
+    QSettings::Format m_originalFormat {QSettings::defaultFormat()};
 
 private slots:
+    void initTestCase()
+    {
+        QVERIFY(m_settingsDirectory.isValid());
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDirectory.path());
+    }
+    void cleanupTestCase() { QSettings::setDefaultFormat(m_originalFormat); }
     void persistsFiltersUpdatesAndDeletesRecords();
     void supportsDateManagement();
     void configuresHistoryRetentionAndPrunesExpiredRecords();
@@ -119,6 +129,19 @@ void PlaybackHistoryTest::persistsFiltersUpdatesAndDeletesRecords()
     QCOMPARE(updated->front().durationSeconds, qint64 { 600 });
     QVERIFY(updated->front().completed);
 
+    const auto summary = repository.loadPlaybackHistoryBreakdown(false, PlaybackHistorySource::Emby);
+    QVERIFY(summary);
+    QCOMPARE(summary->size(), size_t { 1 });
+    QCOMPARE(summary->front().date, dayAt(1));
+    QCOMPARE(summary->front().records, 1);
+    QCOMPARE(summary->front().completed, 1);
+    QCOMPARE(summary->front().inProgress, 0);
+    const auto normalDays = repository.loadPlaybackHistoryBreakdown(false);
+    const auto allDays = repository.loadPlaybackHistoryBreakdown(true);
+    QVERIFY(normalDays && allDays);
+    QCOMPARE(normalDays->size(), size_t { 2 });
+    QCOMPARE(allDays->size(), size_t { 3 });
+
     PlaybackHistoryListModel model;
     model.setItems(*allItems);
     QCOMPARE(model.count(), 3);
@@ -214,22 +237,22 @@ void PlaybackHistoryTest::configuresHistoryRetentionAndPrunesExpiredRecords()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    SessionRepository repository(uniqueConnectionName(), directory.filePath(QStringLiteral("retention.sqlite3")));
+    const auto connection = uniqueConnectionName();
+    SessionRepository repository(connection, directory.filePath(QStringLiteral("retention.sqlite3")));
     QVERIFY(repository.initialize().has_value());
 
     const auto previousRetention = repository.historyRetentionDays();
     repository.setHistoryRetentionDays(2);
     QCOMPARE(repository.historyRetentionDays(), 2);
 
-    const auto now = QDateTime::currentDateTimeUtc();
     const auto expired = historyItem(QStringLiteral("expired"),
                                      PlaybackHistorySource::Local,
                                      QStringLiteral("C:/Media/expired.mkv"),
-                                     now.addDays(-3).toString(Qt::ISODate));
+                                     stampAt(2, 23, 59), true);
     const auto retained = historyItem(QStringLiteral("retained"),
                                       PlaybackHistorySource::Local,
                                       QStringLiteral("C:/Media/retained.mkv"),
-                                      now.addDays(-1).toString(Qt::ISODate));
+                                      stampAt(1, 0, 0));
     QVERIFY(repository.savePlaybackHistory(expired).has_value());
     QVERIFY(repository.savePlaybackHistory(retained).has_value());
 
@@ -242,7 +265,22 @@ void PlaybackHistoryTest::configuresHistoryRetentionAndPrunesExpiredRecords()
     };
     QVERIFY(repository.saveLinkPlaybackHistory(expiredLink).has_value());
 
+    {
+        QSqlQuery usage(QSqlDatabase::database(connection));
+        usage.prepare(QStringLiteral(
+            "INSERT INTO daily_usage_stats (stat_date, service_id, service_name, service_type, watch_seconds, updated_at) "
+            "VALUES (:date, 'service-1', 'Server One', 'WebDAV', 60, :updated)"));
+        usage.bindValue(QStringLiteral(":date"), dateAt(2));
+        usage.bindValue(QStringLiteral(":updated"), stampAt(2, 10));
+        QVERIFY(usage.exec());
+    }
+    const auto days = repository.loadPlaybackHistoryBreakdown(true);
+    QVERIFY(days);
+    QCOMPARE(days->size(), size_t { 1 });
+    QCOMPARE(days->front().date, dayAt(1));
     QVERIFY(repository.pruneOldHistory().has_value());
+    // Widen the read window again so the cutoff cannot mask a failed DELETE.
+    repository.setHistoryRetentionDays(previousRetention);
     const auto loaded = repository.loadPlaybackHistory(true, 0, 20);
     QVERIFY(loaded.has_value());
     QCOMPARE(loaded->size(), size_t { 1 });
@@ -250,8 +288,9 @@ void PlaybackHistoryTest::configuresHistoryRetentionAndPrunesExpiredRecords()
     const auto loadedLinks = repository.loadLinkPlaybackHistory(true);
     QVERIFY(loadedLinks.has_value());
     QVERIFY(loadedLinks->empty());
-
-    repository.setHistoryRetentionDays(previousRetention);
+    const auto stats = repository.loadDailyUsageStats(true);
+    QVERIFY(stats);
+    QVERIFY(stats->empty());
 }
 
 void PlaybackHistoryTest::usesManagedPathForIptvServiceCards()
