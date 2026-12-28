@@ -16,6 +16,7 @@
 | --- | --- |
 | `options` | `{ label, value }` 数组，`label` 为显示文案，`value` 为业务值 |
 | `selectedValue` | 当前选中值；由外部绑定，改变它即改变选中项 |
+| `animationsEnabled` | 控制滑块、文字及悬停过渡，默认开启。全局历史页绑定到页面可见性和页面过渡开关。 |
 | `chosen(string value)` | 用户点击某一段时发出；组件自身不改状态，写回由使用方决定 |
 | `selectedTextColor` | 选中块上的文字色（只读，`theme.mediaFocus`） |
 
@@ -57,6 +58,7 @@ SettingRow {
 ## 当前使用者
 
 - 设置页 → 外观 → 主题（`system` / `dark` / `light`）
+- 全局历史页 → 来源筛选。滑块跟随选择移动，列表在新数据返回时切换。
 - WebDAV 文件页 → 显示模式切换（`default` / `video` / `audio`，内联组件
   `WebDavDisplayModeSwitch` 直接继承本控件，尺寸覆盖为 318 x 38）
 - `HomeLayoutSelector` 继承本控件，供 Emby、Jellyfin 首页和播放器布局共用。

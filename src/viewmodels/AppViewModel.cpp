@@ -5306,7 +5306,7 @@ void AppViewModel::setGlobalHistoryFilter(const QString& value)
     }
     m_globalHistoryFilter = normalized;
     emit globalHistoryFilterChanged();
-    refreshGlobalHistory();
+    loadGlobalHistoryPage(HistoryLoad::Replace);
 }
 
 bool AppViewModel::globalHistoryHasMore() const
@@ -6730,43 +6730,40 @@ void AppViewModel::openGlobalHistory()
     QTimer::singleShot(refreshDelay, this, [this, refreshGeneration]() {
         if (m_currentView == QStringLiteral("globalHistory")
             && refreshGeneration == m_globalHistoryRequestGeneration) {
-            refreshGlobalHistory();
+            loadGlobalHistoryPage(HistoryLoad::Replace);
         }
     });
 }
 
 void AppViewModel::refreshGlobalHistory()
 {
-    if (m_globalHistoryLoading) {
-        ++m_globalHistoryRequestGeneration;
-        m_globalHistoryLoading = false;
-        emit globalHistoryStateChanged();
-    }
-    loadGlobalHistoryPage(true);
+    loadGlobalHistoryPage(HistoryLoad::Reset);
 }
 
 void AppViewModel::loadMoreGlobalHistory()
 {
     if (!m_globalHistoryLoading && m_globalHistoryHasMore) {
-        loadGlobalHistoryPage(false);
+        loadGlobalHistoryPage(HistoryLoad::Append);
     }
 }
 
-void AppViewModel::loadGlobalHistoryPage(bool resetItems)
+void AppViewModel::loadGlobalHistoryPage(HistoryLoad mode)
 {
-    if (m_globalHistoryLoading) {
-        return;
-    }
+    // Opening or switching sources swaps the visible page in one step. Deletion
+    // and privacy changes must still discard the previous snapshot immediately.
+    const bool resetItems = mode != HistoryLoad::Append;
+    const auto generation = ++m_globalHistoryRequestGeneration;
     m_globalHistoryLoading = true;
     if (resetItems) {
-        m_globalHistorySummary.clear();
         m_globalHistoryHasMore = false;
         m_globalHistoryNextStartIndex = 0;
+    }
+    if (mode == HistoryLoad::Reset) {
+        m_globalHistorySummary.clear();
         m_globalPlaybackHistory.clear();
     }
     emit globalHistoryStateChanged();
 
-    const auto generation = ++m_globalHistoryRequestGeneration;
     const auto privacyMode = m_privacyMode;
     const auto startIndex = m_globalHistoryNextStartIndex;
     const auto pageSize = m_globalHistoryPageSize;
@@ -6785,6 +6782,10 @@ void AppViewModel::loadGlobalHistoryPage(bool resetItems)
                     return;
                 }
                 if (!result) {
+                    if (resetItems) {
+                        m_globalHistorySummary.clear();
+                        m_globalPlaybackHistory.clear();
+                    }
                     m_globalHistoryLoading = false;
                     m_globalHistoryHasMore = false;
                     emit globalHistoryStateChanged();
@@ -9605,6 +9606,7 @@ void AppViewModel::exitPrivacyMode()
     backToServices();
     refreshPrivacyCards();
     refreshUsageStats();
+    refreshGlobalHistory();
     refreshScheduledPlaybackTasks();
     AppLogger::info(QStringLiteral("privacy"), QStringLiteral("Privacy mode disabled"));
 }
@@ -13396,6 +13398,10 @@ void AppViewModel::setCurrentView(QString view)
         view != QStringLiteral("globalHistory") && view != QStringLiteral("player")) {
         ++m_globalHistoryRequestGeneration;
         if (m_globalHistoryLoading) {
+            // A canceled source switch must not reappear under the new filter.
+            m_globalHistorySummary.clear();
+            m_globalPlaybackHistory.clear();
+            m_globalHistoryHasMore = false;
             m_globalHistoryLoading = false;
             emit globalHistoryStateChanged();
         }

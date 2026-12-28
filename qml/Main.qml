@@ -20346,6 +20346,32 @@ ApplicationWindow {
         required property var week
         required property color accent
         property bool watchTime: false
+        // Start as the service tile uncovers the page. All seven bars and the
+        // cards share one clock, including when the page was already cached.
+        readonly property bool presented: visible && (!serviceTransitionOverlay.visible
+            || serviceTransitionOverlay.openFinished)
+        readonly property bool animate: presented && appViewModel.pageTransitionsEnabled
+        property real phase: 1
+        onAnimateChanged: {
+            if (animate) {
+                overviewEntrance.restart()
+            } else {
+                overviewEntrance.stop()
+                phase = 1
+            }
+        }
+        NumberAnimation {
+            id: overviewEntrance
+            target: overview
+            property: "phase"
+            from: 0
+            to: 1
+            duration: 540
+        }
+        function stage(index) {
+            const p = Math.min(1, Math.max(0, (phase - index * 0.065) / 0.60))
+            return 1 - Math.pow(1 - p, 3)
+        }
         Layout.fillWidth: true
         Layout.preferredHeight: 148
         radius: theme.panelRadius
@@ -20360,7 +20386,10 @@ ApplicationWindow {
                 GradientStop {
                     position: 0
                     color: root.withAlpha(overview.accent, darkTheme ? 0.13 : 0.10)
-                    Behavior on color { ColorAnimation { duration: 200 } }
+                    Behavior on color {
+                        enabled: overview.animate
+                        ColorAnimation { duration: 220 }
+                    }
                 }
                 GradientStop { position: 0.74; color: "transparent" }
             }
@@ -20372,17 +20401,35 @@ ApplicationWindow {
             spacing: 0
 
             Repeater {
-                model: overview.metrics
+                model: overview.metrics.length
                 delegate: ColumnLayout {
                     id: historyMetric
-                    required property var modelData
+                    required property int index
+                    readonly property var metric: overview.metrics[index]
+                    readonly property real reveal: overview.stage(index)
+                    opacity: reveal
+                    transform: Translate { y: (1 - historyMetric.reveal) * 10 }
                     Layout.fillWidth: true
                     Layout.preferredWidth: 130
                     spacing: 8
 
                     Label {
+                        id: metricValue
                         Layout.alignment: Qt.AlignHCenter
-                        text: historyMetric.modelData.value ?? "–"
+                        text: historyMetric.metric.value ?? "–"
+                        property real settle: 1
+                        opacity: settle
+                        transform: Translate { y: (1 - metricValue.settle) * 9 }
+                        onTextChanged: if (overview.animate && overview.phase === 1) metricChange.restart()
+                        NumberAnimation {
+                            id: metricChange
+                            target: metricValue
+                            property: "settle"
+                            from: 0.25
+                            to: 1
+                            duration: 220
+                            easing.type: Easing.OutCubic
+                        }
                         color: theme.text
                         Layout.maximumWidth: Math.max(1, historyMetric.width - 6)
                         fontSizeMode: Text.HorizontalFit
@@ -20399,10 +20446,14 @@ ApplicationWindow {
                             width: 7
                             height: 7
                             radius: 4
-                            color: historyMetric.modelData.color
+                            color: historyMetric.metric.color
+                            Behavior on color {
+                                enabled: overview.animate
+                                ColorAnimation { duration: 200 }
+                            }
                         }
                         MutedText {
-                            text: t(historyMetric.modelData.key)
+                            text: t(historyMetric.metric.key)
                             font.pixelSize: overview.width < 860 ? 11 : 13
                         }
                     }
@@ -20431,23 +20482,46 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     spacing: 0
                     Repeater {
-                        model: overview.week
+                        // Stable delegates let bars interpolate between data sets.
+                        model: overview.week.length
                         delegate: Item {
                             id: historyBar
-                            required property var modelData
                             required property int index
+                            readonly property var day: overview.week[index] ?? ({})
+                            property real ratio: day.ratio ?? 0
+                            Behavior on ratio {
+                                enabled: overview.animate
+                                NumberAnimation { duration: 320; easing.type: Easing.OutCubic }
+                            }
                             Layout.fillWidth: true
                             Layout.fillHeight: true
+                            HoverHandler { id: barHover }
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.leftMargin: 2
+                                anchors.rightMargin: 2
+                                radius: 9
+                                color: overview.accent
+                                opacity: barHover.hovered && historyBar.day.retained ? 0.10 : 0
+                                Behavior on opacity {
+                                    enabled: overview.animate
+                                    NumberAnimation { duration: 140 }
+                                }
+                            }
                             Rectangle {
                                 id: historyBarFill
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.bottom: parent.bottom
                                 anchors.bottomMargin: 22
                                 width: Math.min(24, parent.width * 0.50)
-                                height: Math.max(3, (parent.height - 44) * historyBar.modelData.ratio)
+                                height: Math.max(3, (parent.height - 44) * historyBar.ratio * overview.stage(historyBar.index))
                                 radius: Math.min(5, height / 2)
-                                color: !historyBar.modelData.value ? theme.border
-                                    : root.withAlpha(overview.accent, historyBar.index === 6 ? 1 : 0.64)
+                                color: !historyBar.day.value ? theme.border
+                                    : root.withAlpha(overview.accent, historyBar.index === 6 || barHover.hovered ? 1 : 0.64)
+                                Behavior on color {
+                                    enabled: overview.animate
+                                    ColorAnimation { duration: 200 }
+                                }
                             }
                             Label {
                                 anchors.horizontalCenter: parent.horizontalCenter
@@ -20457,17 +20531,18 @@ ApplicationWindow {
                                 horizontalAlignment: Text.AlignHCenter
                                 fontSizeMode: Text.HorizontalFit
                                 minimumPixelSize: 9
-                                text: !historyBar.modelData.retained ? "–"
-                                    : overview.watchTime ? root.formatDuration(historyBar.modelData.value)
-                                    : historyBar.modelData.value
-                                color: historyBar.modelData.value ? theme.text : theme.subtle
+                                text: !historyBar.day.retained ? "–"
+                                    : overview.watchTime ? root.formatDuration(historyBar.day.value)
+                                    : historyBar.day.value
+                                opacity: overview.stage(historyBar.index)
+                                color: historyBar.day.value ? theme.text : theme.subtle
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold
                             }
                             MutedText {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.bottom: parent.bottom
-                                text: historyBar.index === 6 ? t("globalHistory.today") : historyBar.modelData.day
+                                text: historyBar.index === 6 ? t("globalHistory.today") : historyBar.day.day
                                 font.pixelSize: 11
                                 color: historyBar.index === 6 ? theme.text : theme.muted
                             }
@@ -20480,6 +20555,42 @@ ApplicationWindow {
 
     component GlobalHistoryPage: Flickable {
         id: globalHistoryFlick
+        objectName: "globalHistoryPage"
+        readonly property bool animate: visible && appViewModel.pageTransitionsEnabled
+        property bool switching: false
+        property real filterReveal: 1
+        property int direction: 1
+        readonly property int filterIndex: sourceFilters.findIndex(
+            entry => entry.value.toLowerCase() === appViewModel.globalHistoryFilter.toLowerCase())
+        property int previousFilter: -1
+        onFilterIndexChanged: {
+            direction = filterIndex > previousFilter ? 1 : -1
+            switching = visible && previousFilter >= 0
+            previousFilter = filterIndex
+        }
+        Component.onCompleted: previousFilter = filterIndex
+        onVisibleChanged: if (!visible) switching = false
+        onAnimateChanged: if (!animate) {
+            filterEntrance.stop()
+            filterReveal = 1
+        }
+        Connections {
+            target: appViewModel
+            function onGlobalHistoryStateChanged() {
+                if (!globalHistoryFlick.switching || appViewModel.globalHistoryLoading) return
+                globalHistoryFlick.switching = false
+                if (globalHistoryFlick.animate) filterEntrance.restart()
+            }
+        }
+        NumberAnimation {
+            id: filterEntrance
+            target: globalHistoryFlick
+            property: "filterReveal"
+            from: 0
+            to: 1
+            duration: 260
+            easing.type: Easing.OutCubic
+        }
         readonly property var summary: appViewModel.globalHistorySummary
         readonly property color accent: appViewModel.globalHistoryFilter === "All"
             ? theme.mediaAccent : root.serviceAccentColor(appViewModel.globalHistoryFilter)
@@ -20543,6 +20654,8 @@ ApplicationWindow {
             }
 
             HistoryOverview {
+                id: playbackOverview
+                objectName: "playbackOverview"
                 accent: globalHistoryFlick.accent
                 week: globalHistoryFlick.summary.week ?? []
                 metrics: [
@@ -20553,58 +20666,16 @@ ApplicationWindow {
                 ]
             }
 
-            Flickable {
-                id: globalHistoryFilterFlick
-                Layout.fillWidth: true
+            OptionSegmentedControl {
+                Layout.preferredWidth: Math.min(644, globalHistoryFlick.width)
                 Layout.preferredHeight: 40
-                contentWidth: globalHistoryFilters.implicitWidth
-                contentHeight: height
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                flickableDirection: Flickable.HorizontalFlick
-
-                Row {
-                    id: globalHistoryFilters
-                    height: parent.height
-                    spacing: 7
-
-                    Repeater {
-                        model: globalHistoryFlick.sourceFilters
-
-                        delegate: Button {
-                            id: historyFilterButton
-                            required property var modelData
-                            readonly property bool selected: appViewModel.globalHistoryFilter.toLowerCase()
-                                === String(modelData.value).toLowerCase()
-                            height: 34
-                            width: Math.max(60, historyFilterLabel.implicitWidth + 28)
-                            hoverEnabled: true
-                            leftPadding: 13
-                            rightPadding: 13
-                            onClicked: appViewModel.globalHistoryFilter = modelData.value
-
-                            contentItem: Label {
-                                id: historyFilterLabel
-                                text: t(historyFilterButton.modelData.labelKey)
-                                color: historyFilterButton.selected ? theme.mediaInk : theme.muted
-                                font.pixelSize: 13
-                                font.bold: historyFilterButton.selected
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-
-                            background: Rectangle {
-                                radius: height / 2
-                                color: historyFilterButton.selected
-                                    ? theme.mediaAccent
-                                    : historyFilterButton.hovered ? theme.elevatedHover : theme.elevated
-                                border.color: historyFilterButton.visualFocus ? theme.mediaFocus
-                                    : historyFilterButton.selected ? "transparent" : theme.controlEdge
-                                Behavior on color { ColorAnimation { duration: 140 } }
-                            }
-                        }
-                    }
-                }
+                animationsEnabled: globalHistoryFlick.animate
+                options: globalHistoryFlick.sourceFilters.map(entry => ({
+                    label: t(entry.labelKey), value: entry.value
+                }))
+                selectedValue: globalHistoryFlick.filterIndex < 0 ? "All"
+                    : globalHistoryFlick.sourceFilters[globalHistoryFlick.filterIndex].value
+                onChosen: function(value) { appViewModel.globalHistoryFilter = value }
             }
 
             RowLayout {
@@ -20652,6 +20723,15 @@ ApplicationWindow {
 
             ListView {
                 id: globalHistoryList
+                enabled: !globalHistoryFlick.switching
+                opacity: 0.25 + 0.75 * globalHistoryFlick.filterReveal
+                transform: Translate {
+                    x: globalHistoryFlick.direction * 16 * (1 - globalHistoryFlick.filterReveal)
+                }
+                add: Transition {
+                    enabled: globalHistoryFlick.animate
+                    NumberAnimation { property: "arrival"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
+                }
                 Layout.fillWidth: true
                 Layout.preferredHeight: contentHeight
                 visible: appViewModel.globalPlaybackHistory.count > 0
@@ -20681,6 +20761,10 @@ ApplicationWindow {
 
                 delegate: Rectangle {
                     id: globalHistoryRow
+                    required property int index
+                    property real arrival: 1
+                    readonly property real reveal: arrival * playbackOverview.stage(Math.min(index + 2, 6))
+                    transform: Translate { y: (1 - globalHistoryRow.reveal) * 12 }
                     required property string recordId
                     required property string sourceType
                     required property string serviceName
@@ -20703,10 +20787,10 @@ ApplicationWindow {
                     radius: 16
                     color: globalHistoryMouse.containsMouse ? theme.elevatedHover : theme.elevated
                     border.color: globalHistoryMouse.containsMouse ? root.withAlpha(accentColor, 0.55) : theme.border
-                    opacity: available ? 1.0 : 0.76
+                    opacity: (available ? 1.0 : 0.76) * reveal
 
-                    Behavior on color { ColorAnimation { duration: 120 } }
-                    Behavior on border.color { ColorAnimation { duration: 120 } }
+                    Behavior on color { enabled: globalHistoryFlick.animate; ColorAnimation { duration: 120 } }
+                    Behavior on border.color { enabled: globalHistoryFlick.animate; ColorAnimation { duration: 120 } }
 
                     MouseArea {
                         id: globalHistoryMouse
@@ -20726,6 +20810,11 @@ ApplicationWindow {
                             Layout.preferredWidth: 56
                             Layout.preferredHeight: 56
                             radius: 16
+                            scale: globalHistoryMouse.pressed ? 0.96 : globalHistoryMouse.containsMouse ? 1.06 : 1
+                            Behavior on scale {
+                                enabled: globalHistoryFlick.animate
+                                NumberAnimation { duration: 170; easing.type: Easing.OutCubic }
+                            }
                             color: root.withAlpha(globalHistoryRow.accentColor, darkTheme ? 0.16 : 0.10)
                             ServiceTypeIcon {
                                 anchors.fill: parent
@@ -20814,7 +20903,8 @@ ApplicationWindow {
                                     color: theme.border
 
                                     Rectangle {
-                                        width: parent.width * (globalHistoryRow.completed ? 1
+                                        width: parent.width * globalHistoryRow.reveal * globalHistoryFlick.filterReveal
+                                            * (globalHistoryRow.completed ? 1
                                             : Math.max(0, Math.min(1, globalHistoryRow.progress)))
                                         height: parent.height
                                         radius: parent.radius
@@ -20899,6 +20989,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 190
                 visible: appViewModel.globalPlaybackHistory.count === 0 && !appViewModel.globalHistoryLoading
+                opacity: globalHistoryFlick.filterReveal
+                transform: Translate { y: (1 - globalHistoryFlick.filterReveal) * 10 }
 
                 ColumnLayout {
                     anchors.centerIn: parent
@@ -21050,6 +21142,9 @@ ApplicationWindow {
     }
 
     component HistorySummaryCard: Rectangle {
+        id: trafficCard
+        required property real reveal
+        readonly property bool animate: visible && appViewModel.pageTransitionsEnabled
         property string title: ""
         property string value: ""
         property string subtitle: ""
@@ -21059,8 +21154,13 @@ ApplicationWindow {
         Layout.preferredWidth: 280
         Layout.preferredHeight: 116
         radius: theme.panelRadius
-        color: theme.elevated
-        border.color: theme.border
+        opacity: reveal
+        transform: Translate { y: (1 - trafficCard.reveal) * 12 }
+        color: trafficHover.hovered ? theme.elevatedHover : theme.elevated
+        border.color: trafficHover.hovered ? root.withAlpha(accentColor, 0.46) : theme.border
+        HoverHandler { id: trafficHover }
+        Behavior on color { enabled: trafficCard.animate; ColorAnimation { duration: 150 } }
+        Behavior on border.color { enabled: trafficCard.animate; ColorAnimation { duration: 150 } }
 
         Rectangle {
             anchors.right: parent.right
@@ -21372,6 +21472,7 @@ ApplicationWindow {
             }
 
             HistoryOverview {
+                id: watchOverview
                 accent: theme.mediaAccent
                 watchTime: true
                 week: appViewModel.historyWatchSummary.week ?? []
@@ -21388,6 +21489,7 @@ ApplicationWindow {
                 columnSpacing: 12
 
                 HistorySummaryCard {
+                    reveal: watchOverview.stage(2)
                     title: t("history.normalTraffic")
                     value: root.formatBytes(appViewModel.historyNormalNetworkBytes)
                     subtitle: root.formatTrafficSplit(appViewModel.historyNormalNetworkBytesIn,
@@ -21396,6 +21498,7 @@ ApplicationWindow {
                 }
 
                 HistorySummaryCard {
+                    reveal: watchOverview.stage(3)
                     title: t("history.keepAliveTraffic")
                     value: root.formatBytes(appViewModel.historyKeepAliveNetworkBytes)
                     subtitle: root.formatTrafficSplit(appViewModel.historyKeepAliveNetworkBytesIn,
@@ -21404,6 +21507,7 @@ ApplicationWindow {
                 }
 
                 HistorySummaryCard {
+                    reveal: watchOverview.stage(4)
                     title: t("history.totalTraffic")
                     value: root.formatBytes(appViewModel.historyTotalNetworkBytes)
                     subtitle: root.formatTrafficSplit(appViewModel.historyTotalNetworkBytesIn,
@@ -21419,6 +21523,8 @@ ApplicationWindow {
 
             ListView {
                 id: historyList
+                opacity: watchOverview.stage(5)
+                transform: Translate { y: (1 - historyList.opacity) * 10 }
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.max(180, contentHeight + 4)
                 visible: appViewModel.usageStats.count > 0
@@ -24172,6 +24278,7 @@ ApplicationWindow {
     // combo box popup.
     component OptionSegmentedControl: Rectangle {
         id: segmented
+        property bool animationsEnabled: true
         property var options: []
         property string selectedValue: ""
         readonly property color selectedTextColor: theme.mediaFocus
@@ -24198,7 +24305,10 @@ ApplicationWindow {
             color: darkTheme ? "#37373F" : "#FFFFFF"
             border.color: root.withAlpha(theme.text, darkTheme ? 0.10 : 0.05)
 
-            Behavior on x { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+            Behavior on x {
+                enabled: segmented.animationsEnabled
+                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+            }
         }
 
         RowLayout {
@@ -24246,7 +24356,7 @@ ApplicationWindow {
 
                         // Both ends are opaque, so this ramp cannot darken like a
                         // "transparent" resting color would.
-                        Behavior on color { ColorAnimation { duration: 160 } }
+                        Behavior on color { enabled: segmented.animationsEnabled; ColorAnimation { duration: 160 } }
                     }
 
                     background: Rectangle {
@@ -24256,7 +24366,10 @@ ApplicationWindow {
                         border.color: theme.mediaFocus
                         opacity: segmentButton.visualFocus || (segmentButton.hovered && !segmentButton.selected) ? 1 : 0
 
-                        Behavior on opacity { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                        Behavior on opacity {
+                            enabled: segmented.animationsEnabled
+                            NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+                        }
                     }
                 }
             }

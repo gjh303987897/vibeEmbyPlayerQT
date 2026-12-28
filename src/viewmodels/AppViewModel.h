@@ -1087,7 +1087,8 @@ private:
     void scheduleIptvProbes(bool includeAllCurrentChannelSources = false);
     void startNextIptvProbe();
     void persistIptvMetadata(const IptvChannel& channel);
-    void loadGlobalHistoryPage(bool resetItems);
+    enum class HistoryLoad { Reset, Replace, Append };
+    void loadGlobalHistoryPage(HistoryLoad mode);
     void pruneHistoryIfDue();
     void loadGlobalHistoryManagementDates();
     void loadTsslPackagePage(bool resetItems);

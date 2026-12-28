@@ -61,6 +61,25 @@ History rows show progress, remaining time, position and duration. Records
 without a known duration display the position against `--:--` and omit the
 percentage and remaining time. Completed records render a full track.
 
+### Motion and refresh
+
+The two views share a 540 ms entrance in `HistoryOverview`. When opened
+from a service tile, the sequence starts as the expanded tile fades away.
+Metrics, daily bars and the first few rows use offsets on the same timeline.
+Only newly appended rows use the list's add transition. Routine usage updates
+keep the same metric and chart delegates, so only changed values animate.
+
+The source selector uses `OptionSegmentedControl`. Its thumb moves on selection.
+`HistoryLoad::Replace` keeps the last page visible during the asynchronous load.
+While a switch is pending, actions on those rows are disabled. The latest
+successful request replaces the summary and rows together. Rows enter from
+the selected direction over 260 ms, while bar heights settle over 320 ms.
+Deleting records and changing privacy use `HistoryLoad::Reset` to discard the
+previous page immediately. Pagination uses `HistoryLoad::Append`.
+
+Turning off page transitions skips the history entrance, chart interpolation,
+source slide and list reveals. Hover feedback still indicates interactive items.
+
 ## Persistence Model
 
 The `playback_history` table stores one row per stable media identity. Identity is the combination of source type, service id, and replay target, so equal titles on different services remain independent:
