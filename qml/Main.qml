@@ -21940,8 +21940,9 @@ ApplicationWindow {
         Accessible.role: Accessible.Graphic
         Accessible.name: heading + " " + (description || detail)
         onActiveFocusChanged: selected = activeFocus ? days.length - 1 : -1
-        onVisibleChanged: if (!visible) { hovered = -1; selected = -1 }
+        onVisibleChanged: if (!visible) { calendarMouse.clearFreeze(); hovered = -1; selected = -1 }
         function step(delta) {
+            calendarMouse.freezeHover()
             hovered = -1
             selected = Math.max(0, Math.min(days.length - 1, (selected < 0 ? days.length - 1 : selected) + delta))
         }
@@ -21949,7 +21950,7 @@ ApplicationWindow {
         Keys.onRightPressed: step(7)
         Keys.onUpPressed: step(-1)
         Keys.onDownPressed: step(1)
-        Keys.onEscapePressed: { selected = -1; focus = false }
+        Keys.onEscapePressed: { calendarMouse.freezeHover(); hovered = -1; selected = -1; focus = false }
 
         Item {
             id: cells
@@ -22024,12 +22025,51 @@ ApplicationWindow {
                 }
             }
             MouseArea {
+                id: calendarMouse
                 anchors.fill: parent
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton
-                onPositionChanged: mouse => calendar.hovered = cells.indexAt(mouse.x, mouse.y)
-                onExited: calendar.hovered = -1
+                property real lastSceneX: -1
+                property real lastSceneY: -1
+                property real keyboardFreezeX: -1
+                property real keyboardFreezeY: -1
+                function freezeHover() {
+                    if (lastSceneX >= 0 && lastSceneY >= 0) {
+                        keyboardFreezeX = lastSceneX
+                        keyboardFreezeY = lastSceneY
+                    } else if (containsMouse) {
+                        const scenePos = mapToItem(null, mouseX, mouseY)
+                        keyboardFreezeX = scenePos.x
+                        keyboardFreezeY = scenePos.y
+                    }
+                }
+                function clearFreeze() {
+                    keyboardFreezeX = -1
+                    keyboardFreezeY = -1
+                }
+                onPositionChanged: mouse => {
+                    const scenePos = mapToItem(null, mouse.x, mouse.y)
+                    lastSceneX = scenePos.x
+                    lastSceneY = scenePos.y
+                    if (keyboardFreezeX >= 0
+                            && Math.abs(scenePos.x - keyboardFreezeX) < 1
+                            && Math.abs(scenePos.y - keyboardFreezeY) < 1) {
+                        return
+                    }
+                    clearFreeze()
+                    calendar.hovered = cells.indexAt(mouse.x, mouse.y)
+                }
+                onExited: {
+                    lastSceneX = -1
+                    lastSceneY = -1
+                    clearFreeze()
+                    calendar.hovered = -1
+                }
                 onClicked: mouse => {
+                    const scenePos = mapToItem(null, mouse.x, mouse.y)
+                    lastSceneX = scenePos.x
+                    lastSceneY = scenePos.y
+                    clearFreeze()
                     calendar.forceActiveFocus()
                     calendar.selected = cells.indexAt(mouse.x, mouse.y)
                 }

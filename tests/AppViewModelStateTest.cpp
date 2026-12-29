@@ -977,7 +977,7 @@ private slots:
         auto* grid = window->findChild<QQuickItem*>("watchYearGrid");
         QVERIFY(calendar && grid);
         QTRY_VERIFY(calendar->isVisible() && grid->width() > 0);
-        QTRY_VERIFY(calendar->property("reveal").toDouble() > 0.99);
+        QTRY_COMPARE(calendar->property("reveal").toDouble(), 1.0);
         const auto pitch = calendar->property("pitch").toReal();
         QVERIFY(pitch > 1 && pitch <= 26);
         QVERIFY(std::abs(grid->height() - pitch * 7) < 1);
@@ -988,6 +988,11 @@ private slots:
         QTRY_COMPARE(calendar->property("selected").toInt(), 364);
         QTest::keyClick(window, Qt::Key_Left);
         QTRY_COMPARE(calendar->property("selected").toInt(), 357);
+        // A frame-synchronous hover synthesized at the stationary click point must not
+        // clobber keyboard navigation back to today's cell.
+        QTest::mouseMove(window, point);
+        QCoreApplication::processEvents();
+        QCOMPARE(calendar->property("hovered").toInt(), -1);
         QVERIFY(calendar->property("description").toString().contains(today.addDays(-7).toString(Qt::ISODate)));
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_COMPARE(calendar->property("selected").toInt(), -1);
