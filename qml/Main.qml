@@ -21903,13 +21903,187 @@ ApplicationWindow {
         }
     }
 
-    component ViewingCalendar: InsightPanel {
+    component MonthlyViewingReview: Rectangle {
+        id: review
+        objectName: "monthlyViewingReview"
+        required property var overview
+        readonly property var dataMonth: appViewModel.historyWatchSummary.review ?? ({})
+        readonly property var monthName: t("history.months").split(",")[(dataMonth.month ?? 1) - 1]
+        readonly property real progress: overview.stage(0)
+        readonly property string dates: t("history.monthDates").arg(dataMonth.from ?? "").arg(dataMonth.through ?? "")
+        readonly property string comparison: dataMonth.partial ? t("history.monthPartial").arg(dataMonth.from)
+            : !dataMonth.comparable || !dataMonth.prior ? dates
+            : t("history.monthChange").arg((dataMonth.change > 0 ? "+" : "") + dataMonth.change.toFixed(1) + "%")
+        function dayCount(n) { return n === 1 ? t("history.oneDay") : t("history.dayCount").arg(n ?? 0) }
+        function duration(seconds) {
+            return seconds > 0 && seconds < 60 ? seconds + "s" : root.formatDuration(seconds)
+        }
+        Layout.fillWidth: true
+        Layout.preferredHeight: 202
+        radius: 22
+        opacity: 0.45 + progress * 0.55
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: darkTheme ? "#35281e" : "#fff1d9" }
+            GradientStop { position: 0.50; color: darkTheme ? "#261e22" : "#fff8ed" }
+            GradientStop { position: 1; color: darkTheme ? "#201b26" : "#f8edf2" }
+        }
+        border.color: root.withAlpha(theme.mediaAccent, darkTheme ? 0.24 : 0.32)
+        Canvas {
+            id: reviewArtwork
+            anchors.fill: parent
+            readonly property bool dark: darkTheme
+            onDarkChanged: requestPaint()
+            onVisibleChanged: if (visible) requestPaint()
+            opacity: review.progress
+            onPaint: {
+                const c = getContext("2d")
+                c.reset()
+                const w = width, h = height
+                if (w < 50 || h < 50) return
+                c.beginPath()
+                c.roundedRect(1, 1, w - 2, h - 2, 21, 21)
+                c.clip()
+                const glow = c.createRadialGradient(w * 0.46, h * 1.12, 1, w * 0.46, h * 1.12, h * 1.6)
+                glow.addColorStop(0, dark ? "#a54c1f" : "#ffc377")
+                glow.addColorStop(1, "transparent")
+                c.globalAlpha = 0.52
+                c.fillStyle = glow
+                c.fillRect(0, 0, w, h)
+                const ink = c.createLinearGradient(w * 0.23, 0, w, 0)
+                ink.addColorStop(0, "transparent")
+                ink.addColorStop(0.26, "#ffad45")
+                ink.addColorStop(0.62, "#fa734d")
+                ink.addColorStop(1, "#c966a3")
+                c.strokeStyle = ink
+                c.lineWidth = 1.15
+                for (let i = 0; i < 42; ++i) {
+                    const f = i / 41
+                    c.globalAlpha = (dark ? 0.50 : 0.42) * (1 - f * 0.86)
+                    c.beginPath()
+                    c.moveTo(w * 0.19, h * (1.12 - f * 0.15))
+                    c.bezierCurveTo(w * 0.37, h * 1.2, w * 0.38, h * (-0.27 + f * 1.06), w * 0.50, h * (0.48 + 0.48 * f))
+                    c.bezierCurveTo(w * 0.70, h * (1.11 + f * 0.28), w * 0.79, h * (1.5 - f * 0.85), w * 1.03, h * (0.36 + f * 0.8))
+                    c.stroke()
+                }
+            }
+        }
+        ColumnLayout {
+            anchors { fill: parent; leftMargin: 27; rightMargin: 22; topMargin: 18; bottomMargin: 23 }
+            spacing: 12
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                Label {
+                    Layout.fillWidth: true
+                    text: review.dataMonth.month ? t("history.monthTitle").arg(review.monthName) : t("history.monthLabel")
+                    color: theme.text
+                    font.weight: Font.DemiBold
+                    font.pixelSize: 20
+                }
+                HistoryRetentionButton {}
+                ModernButton { text: t("action.refresh"); enabled: !appViewModel.loading; onClicked: appViewModel.refreshHistoryStats() }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 0
+                ColumnLayout {
+                    Layout.preferredWidth: review.width * 0.48
+                    spacing: 5
+                    Label {
+                        text: review.duration(Math.round((review.dataMonth.watch ?? 0) * review.progress))
+                        font.pixelSize: 50
+                        font.weight: Font.Bold
+                        color: darkTheme ? "#ffcb83" : "#9c4908"
+                    }
+                    Label {
+                        text: review.comparison
+                        color: darkTheme ? "#f3d6b2" : "#794e2b"
+                        font.pixelSize: 13
+                        font.weight: Font.Medium
+                    }
+                }
+                Repeater {
+                    model: 3
+                    ColumnLayout {
+                        required property int index
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 130
+                        spacing: 6
+                        opacity: review.overview.stage(index + 1)
+                        Label {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: parent.index === 0 ? review.dayCount(review.dataMonth.active)
+                                : parent.index === 1 ? review.duration(review.dataMonth.average)
+                                : review.dayCount(review.dataMonth.streak)
+                            font.pixelSize: 25
+                            font.weight: Font.DemiBold
+                            color: theme.text
+                        }
+                        Label {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: t(["globalHistory.activeDays", "history.watchAverage", "history.streak"][parent.index])
+                            color: darkTheme ? "#e4d6d3" : "#6c5145"
+                            font.pixelSize: 13
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    component ViewingCalendar: Rectangle {
         id: calendar
         objectName: "viewingCalendar"
         required property var stats
-        readonly property var days: stats.heat ?? []
-        readonly property int weeks: stats.weeks ?? 53
-        readonly property int offset: stats.calendarOffset ?? 0
+        required property var overview
+        readonly property real reveal: overview.stage(2)
+        readonly property bool animate: overview.animate
+        property int requestedDays: 0
+        readonly property int span: requestedDays || stats.defaultDays || 30
+        readonly property var period: stats.windows?.[String(span)] ?? ({})
+        readonly property var days: (stats.heat ?? []).slice(-span)
+        readonly property int weeks: period.weeks ?? 53
+        readonly property int offset: period.offset ?? 0
+        readonly property bool compact: span < 365
+        readonly property int paneWidth: compact ? Math.floor(width * (span === 180 ? 0.39 : 0.48)) : width - 38
+        readonly property int gridWidth: compact ? width - paneWidth - 42 : width - 38
+        readonly property int gridHeight: Math.ceil(pitch * 7)
+        readonly property int peakWidth: span === 30 ? Math.floor(gridWidth * 0.42) : 0
+        readonly property var picked: days[selected]
+        readonly property var breakdown: picked ?? period
+        readonly property bool outside: picked?.level < 0
+        readonly property bool showDetail: compact || !!picked
+        readonly property int paneHeight: Math.max(compact ? 202 : 164,
+            (picked ? 114 : 126) + Math.min(8, breakdown.sources?.length ?? 0) * 23)
+        readonly property bool hasDays: days.length > 0
+        property real sweep: 1
+        function replay() {
+            wave.stop()
+            if (animate && hasDays) wave.restart()
+            else sweep = 1
+        }
+        onAnimateChanged: replay()
+        onHasDaysChanged: replay()
+        onSpanChanged: {
+            hovered = -1
+            selected = -1
+            replay()
+        }
+        onStatsChanged: if (stats.retention === undefined) {
+            selected = -1
+            hovered = -1
+        }
+        NumberAnimation {
+            id: wave
+            target: calendar
+            property: "sweep"
+            from: 0
+            to: 1
+            duration: 760
+            easing.type: Easing.InOutQuad
+        }
         readonly property var months: t("history.months").split(",")
         readonly property var weekdays: t("history.weekdays").split(",")
         readonly property var legend: t("history.calendarLegend").split(",")
@@ -21922,7 +22096,7 @@ ApplicationWindow {
         ]
         readonly property color expired: darkTheme ? "#24252b" : "#f6f7f9"
         readonly property color edge: root.withAlpha(theme.text, darkTheme ? 0.065 : 0.075)
-        readonly property real pitch: Math.max(1, Math.min(26, (width - 82) / weeks))
+        readonly property real pitch: Math.max(1, Math.min(26, (gridWidth - 44) / weeks))
         readonly property int side: Math.max(1, Math.floor(pitch * 0.81))
         readonly property int gap: Math.round((pitch - side) / 2)
         property int hovered: -1
@@ -21933,13 +22107,49 @@ ApplicationWindow {
         readonly property string description: day ? day.date + "   ·   "
             + (day.level < 0 ? t("history.notRetained") : day.seconds === 0 ? legend[0]
                : root.formatPlaybackTime(day.seconds)) : ""
-        heading: t("history.heat")
-        detail: legendHover >= 0 ? legend[legendHover] : t("history.calendarActive").arg(stats.calendarActive ?? 0)
-        Layout.preferredHeight: Math.ceil(pitch * 7) + 122
+        Layout.fillWidth: true
+        Layout.preferredHeight: Math.max(178, gridHeight) + 134
+            + (compact ? paneHeight - 202 : showDetail ? paneHeight + 12 : 0)
+        radius: theme.panelRadius
+        color: theme.elevated
+        border.color: theme.controlEdge
+        opacity: reveal
+        transform: Translate { y: (1 - calendar.reveal) * 10 }
+        RowLayout {
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 18 }
+            spacing: 13
+            Label {
+                text: t("history.heat")
+                color: theme.text
+                font.weight: Font.DemiBold
+                font.pixelSize: 17
+            }
+            MutedText {
+                Layout.fillWidth: true
+                text: calendar.legendHover >= 0 ? calendar.legend[calendar.legendHover]
+                    : t("history.calendarActive").arg(calendar.period.active ?? 0)
+                elide: Text.ElideRight
+            }
+            OptionSegmentedControl {
+                objectName: "calendarRanges"
+                Layout.preferredWidth: 365
+                Layout.preferredHeight: 34
+                animationsEnabled: calendar.animate
+                options: [30, 90, 180, 365].map(n => ({label: t("history.recentDays").arg(n), value: String(n)}))
+                selectedValue: String(calendar.span)
+                onChosen: value => calendar.requestedDays = Number(value)
+            }
+        }
+        function clearDay() {
+            calendarMouse.freezeHover()
+            hovered = -1
+            selected = -1
+            focus = false
+        }
         activeFocusOnTab: true
         Accessible.role: Accessible.Graphic
-        Accessible.name: heading + " " + (description || detail)
-        onActiveFocusChanged: selected = activeFocus ? days.length - 1 : -1
+        Accessible.name: t("history.heat") + " " + (description || t("history.calendarActive").arg(period.active ?? 0))
+        onActiveFocusChanged: if (activeFocus && selected < 0) selected = days.length - 1
         onVisibleChanged: if (!visible) { calendarMouse.clearFreeze(); hovered = -1; selected = -1 }
         function step(delta) {
             calendarMouse.freezeHover()
@@ -21950,13 +22160,27 @@ ApplicationWindow {
         Keys.onRightPressed: step(7)
         Keys.onUpPressed: step(-1)
         Keys.onDownPressed: step(1)
-        Keys.onEscapePressed: { calendarMouse.freezeHover(); hovered = -1; selected = -1; focus = false }
+        Keys.onEscapePressed: clearDay()
 
+        Column {
+            visible: calendar.peakWidth > 0
+            x: Math.max(26, (calendar.peakWidth - 100) / 2)
+            y: 173 - height / 2
+            width: calendar.peakWidth
+            spacing: 6
+            MutedText { text: t("history.dayPeak"); font.pixelSize: 13 }
+            Label {
+                text: calendar.period.peak ? root.formatPlaybackTime(calendar.period.peak) : "—"
+                font.pixelSize: 26
+                font.weight: Font.DemiBold
+                color: theme.text
+            }
+            MutedText { text: calendar.period.peakDate ?? ""; font.pixelSize: 12 }
+        }
         Item {
             id: cells
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.horizontalCenterOffset: 20
-            y: 73
+            x: 39 + Math.round((calendar.gridWidth + calendar.peakWidth - width) / 2)
+            y: 93 + Math.round(Math.max(0, 178 - calendar.gridHeight) / 2)
             width: Math.ceil(calendar.pitch * calendar.weeks)
             height: Math.ceil(calendar.pitch * 7)
             function column(i) { return Math.floor((i + calendar.offset) / 7) }
@@ -21970,7 +22194,7 @@ ApplicationWindow {
                 return row >= 0 && row < 7 && i >= 0 && i < calendar.days.length ? i : -1
             }
             Repeater {
-                model: calendar.stats.months ?? []
+                model: calendar.period.months ?? []
                 MutedText {
                     required property var modelData
                     x: Math.round(modelData.week * calendar.pitch) + calendar.gap
@@ -22024,6 +22248,23 @@ ApplicationWindow {
                     }
                 }
             }
+            // Move a soft mask over the cached grid, without repainting 365 cells per frame.
+            Item {
+                anchors.fill: parent
+                clip: true
+                visible: calendar.sweep < 1
+                Rectangle {
+                    width: parent.width * 1.35
+                    height: parent.height
+                    x: parent.width * (calendar.sweep * 1.35 - 0.35)
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: root.withAlpha(calendar.color, 0) }
+                        GradientStop { position: 0.26; color: calendar.color }
+                        GradientStop { position: 1; color: calendar.color }
+                    }
+                }
+            }
             MouseArea {
                 id: calendarMouse
                 anchors.fill: parent
@@ -22070,9 +22311,21 @@ ApplicationWindow {
                     lastSceneX = scenePos.x
                     lastSceneY = scenePos.y
                     clearFreeze()
+                    const hit = cells.indexAt(mouse.x, mouse.y)
+                    if (hit < 0) return
                     calendar.forceActiveFocus()
-                    calendar.selected = cells.indexAt(mouse.x, mouse.y)
+                    calendar.selected = hit
                 }
+            }
+            Rectangle {
+                visible: !!calendar.picked && calendar.selected !== calendar.highlighted
+                x: cells.cellX(calendar.selected) - 1
+                y: cells.cellY(calendar.selected) - 1
+                width: calendar.side + 2
+                height: width
+                color: "transparent"
+                radius: 4
+                border.color: theme.mediaFocus
             }
             Rectangle {
                 id: outline
@@ -22087,10 +22340,11 @@ ApplicationWindow {
                 border.color: theme.text
             }
             Rectangle {
-                visible: !!calendar.day
+                visible: !!calendar.day && calendar.hovered >= 0 && calendar.hovered !== calendar.selected
                 width: dayText.implicitWidth + 22
                 height: 32
-                x: Math.max(-32, Math.min(cells.width - width, outline.x + outline.width / 2 - width / 2))
+                x: Math.max(12 - cells.x, Math.min(calendar.width - cells.x - width - 12,
+                    outline.x + outline.width / 2 - width / 2))
                 y: outline.y - height - 7
                 radius: 9
                 color: darkTheme ? "#414852" : "#242a32"
@@ -22105,16 +22359,154 @@ ApplicationWindow {
             }
         }
 
+        Rectangle {
+            id: dayPanel
+            objectName: "calendarDetail"
+            visible: calendar.showDetail
+            width: calendar.paneWidth
+            height: calendar.paneHeight
+            anchors { right: parent.right; rightMargin: 19 }
+            y: calendar.compact ? 68 + (calendar.gridHeight > 178 ? 2 : 0) : 104 + Math.max(178, calendar.gridHeight)
+            color: root.withAlpha(theme.mediaAccent, darkTheme ? 0.052 : 0.065)
+            border.color: root.withAlpha(theme.mediaAccent, 0.18)
+            radius: 15
+            property real appear: 1
+            opacity: appear
+            Connections {
+                target: calendar
+                function onSelectedChanged() {
+                    if (calendar.animate && dayPanel.visible) detailEntrance.restart()
+                }
+                function onAnimateChanged() {
+                    if (!calendar.animate) { detailEntrance.stop(); dayPanel.appear = 1 }
+                }
+            }
+            NumberAnimation {
+                id: detailEntrance; target: dayPanel; property: "appear"
+                from: 0.48; to: 1; duration: 190; easing.type: Easing.OutCubic
+            }
+            ColumnLayout {
+                anchors { fill: parent; margins: 16 }
+                spacing: 7
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label {
+                        Layout.fillWidth: true
+                        text: calendar.picked?.date ?? t("history.rangeSummary")
+                        color: theme.text
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                    }
+                    ModernButton {
+                        objectName: "openDayPlayback"
+                        Layout.preferredHeight: 30
+                        visible: !!calendar.picked && !calendar.outside
+                        text: t("history.viewDay")
+                        onClicked: if (calendar.picked) appViewModel.openGlobalHistoryForDay(calendar.picked.date)
+                    }
+                    ToolbarGlyphButton {
+                        visible: !!calendar.picked
+                        implicitWidth: 26
+                        implicitHeight: 26
+                        glyphSize: 14
+                        description: t("history.backRange")
+                        glyphSource: "qrc:/app/icons/glyphs/x.svg"
+                        onClicked: calendar.clearDay()
+                    }
+                }
+                RowLayout {
+                    visible: !calendar.outside
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Label {
+                        objectName: "calendarWatchTime"
+                        text: root.formatPlaybackTime(calendar.breakdown.seconds ?? 0)
+                        color: theme.mediaFocus
+                        font.pixelSize: 24
+                        font.weight: Font.DemiBold
+                    }
+                    MutedText {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignRight
+                        text: t("history.traffic") + "  " + root.formatBytes(calendar.breakdown.bytes ?? 0)
+                        font.pixelSize: 12
+                        elide: Text.ElideRight
+                    }
+                }
+                ListView {
+                    id: daySources
+                    objectName: "calendarDaySources"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    model: calendar.breakdown.sources ?? []
+                    onModelChanged: positionViewAtBeginning()
+                    visible: count > 0
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollIndicator.vertical: ScrollIndicator {}
+                    delegate: RowLayout {
+                        required property var modelData
+                        width: daySources.width - 6
+                        height: 23
+                        spacing: 9
+                        Rectangle {
+                            implicitWidth: 8; implicitHeight: 8; radius: 4
+                            color: root.serviceAccentColor(parent.modelData.type)
+                        }
+                        Label {
+                            Layout.preferredWidth: 80
+                            text: parent.modelData.type === "Local" ? t("globalHistory.sourceLocal")
+                                : parent.modelData.type === "Link" ? t("globalHistory.sourceLink") : parent.modelData.type
+                            elide: Text.ElideRight
+                            font.pixelSize: 12
+                            color: theme.text
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 5
+                            radius: 3
+                            color: theme.border
+                            Rectangle {
+                                height: parent.height; radius: 3
+                                width: parent.width * parent.parent.modelData.ratio
+                                color: root.serviceAccentColor(parent.parent.modelData.type)
+                            }
+                        }
+                        Label {
+                            Layout.preferredWidth: 72
+                            horizontalAlignment: Text.AlignRight
+                            color: theme.text
+                            font.pixelSize: 12
+                            text: root.formatPlaybackTime(parent.modelData.seconds)
+                        }
+                    }
+                }
+                MutedText {
+                    visible: daySources.count === 0
+                    Layout.fillHeight: true
+                    Layout.fillWidth: true
+                    verticalAlignment: Text.AlignVCenter
+                    text: t(calendar.outside ? "history.expiredDay" : calendar.picked ? "history.noDay" : "history.noWatch")
+                    wrapMode: Text.WordWrap
+                }
+                MutedText {
+                    visible: !calendar.picked
+                    text: t("history.selectDay")
+                    font.pixelSize: 12
+                }
+            }
+        }
+
         RowLayout {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 18 }
             spacing: 5
             MutedText {
                 Layout.fillWidth: true
-                text: calendar.days.length ? calendar.stats.calendarFrom + "  –  " + calendar.days[calendar.days.length - 1].date : ""
+                text: calendar.days.length ? calendar.period.from + "  –  " + calendar.period.through : ""
                 font.pixelSize: 12
             }
             Rectangle {
-                visible: calendar.stats.retention < 365
+                visible: calendar.stats.retention < calendar.span
                 implicitWidth: 13
                 implicitHeight: 13
                 radius: 3
@@ -22122,7 +22514,7 @@ ApplicationWindow {
                 border.color: calendar.edge
             }
             MutedText {
-                visible: calendar.stats.retention < 365
+                visible: calendar.stats.retention < calendar.span
                 text: t("history.notRetained")
                 Layout.rightMargin: 14
                 font.pixelSize: 12
@@ -22168,12 +22560,6 @@ ApplicationWindow {
         }
         function sourceName(type) {
             return type === "Local" ? t("globalHistory.sourceLocal") : type === "Link" ? t("globalHistory.sourceLink") : type
-        }
-
-        ViewingCalendar {
-            Layout.columnSpan: charts.columns
-            stats: charts.stats
-            reveal: charts.overview.stage(2)
         }
 
         InsightPanel {
@@ -22463,22 +22849,32 @@ ApplicationWindow {
             width: historyFlick.width
             spacing: 16
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
+            MonthlyViewingReview { overview: watchOverview }
 
-                SectionHeader {
-                    Layout.fillWidth: true
-                    title: t("history.watch")
-                    subtitle: t("history.retention").arg(appViewModel.historyRetentionDays)
+            ViewingCalendar {
+                id: viewingCalendar
+                overview: watchOverview
+                stats: appViewModel.historyWatchSummary
+                onShowDetailChanged: {
+                    if (!showDetail || compact || !visible) return
+                    Qt.callLater(function() {
+                        if (!viewingCalendar.visible || !viewingCalendar.picked || viewingCalendar.compact) return
+                        const bottom = viewingCalendar.y + viewingCalendar.height + 8
+                        if (bottom > historyFlick.contentY + historyFlick.height) {
+                            const target = Math.min(viewingCalendar.y, bottom - historyFlick.height)
+                            if (viewingCalendar.animate) {
+                                revealDetail.to = target
+                                revealDetail.restart()
+                            } else historyFlick.contentY = target
+                        }
+                    })
                 }
-
-                HistoryRetentionButton {}
-
-                ModernButton {
-                    text: t("action.refresh")
-                    enabled: !appViewModel.loading
-                    onClicked: appViewModel.refreshHistoryStats()
+                NumberAnimation {
+                    id: revealDetail
+                    target: historyFlick
+                    property: "contentY"
+                    duration: 220
+                    easing.type: Easing.OutCubic
                 }
             }
 

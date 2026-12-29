@@ -968,7 +968,9 @@ private slots:
         QCOMPARE(heat.size(), 365);
         const auto cell = heat.last().toMap();
         QCOMPARE(cell.value("level").toInt(), 3);
-        QCOMPARE(vm.historyWatchSummary().value("calendarActive").toInt(), 1);
+        const auto summary = vm.historyWatchSummary();
+        QCOMPARE(summary.value("windows").toMap().value("30").toMap().value("active").toInt(), 1);
+        QCOMPARE(summary.value("review").toMap().value("watch").toLongLong(), 6000);
         QCOMPARE(heat.at(334).toMap().value("level").toInt(), -1);
         QCOMPARE(heat.at(335).toMap().value("level").toInt(), 0);
         QCOMPARE(cell.value("date").toString(), today.toString(Qt::ISODate));
@@ -981,13 +983,22 @@ private slots:
         const auto pitch = calendar->property("pitch").toReal();
         QVERIFY(pitch > 1 && pitch <= 26);
         QVERIFY(std::abs(grid->height() - pitch * 7) < 1);
+        auto* detail = window->findChild<QQuickItem*>("calendarDetail");
+        auto* sourcesList = window->findChild<QQuickItem*>("calendarDaySources");
+        auto* ranges = window->findChild<QQuickItem*>("calendarRanges");
+        QVERIFY(detail && sourcesList && ranges && window->findChild<QQuickItem*>("monthlyViewingReview"));
+        QCOMPARE(calendar->property("span").toInt(), 30);
         const auto offset = calendar->property("offset").toInt();
-        QCOMPARE(offset, today.dayOfWeek() % 7);
-        const auto point = grid->mapToScene({52.5 * pitch, (offset + 0.5) * pitch}).toPoint();
+        QCOMPARE(offset, today.addDays(-29).dayOfWeek() % 7);
+        QTRY_COMPARE(calendar->property("sweep").toReal(), 1.0);
+        const auto point = grid->mapToScene({((offset + 29) / 7 + 0.5) * pitch, ((offset + 29) % 7 + 0.5) * pitch}).toPoint();
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
-        QTRY_COMPARE(calendar->property("selected").toInt(), 364);
+        QTRY_COMPARE(calendar->property("selected").toInt(), 29);
+        QCOMPARE(calendar->property("breakdown").toMap().value("seconds").toLongLong(), 6000);
+        QTRY_COMPARE(sourcesList->property("count").toInt(), 2);
         QTest::keyClick(window, Qt::Key_Left);
-        QTRY_COMPARE(calendar->property("selected").toInt(), 357);
+        QTRY_COMPARE(calendar->property("selected").toInt(), 22);
+        QTRY_COMPARE(sourcesList->property("count").toInt(), 0);
         // A frame-synchronous hover synthesized at the stationary click point must not
         // clobber keyboard navigation back to today's cell.
         QTest::mouseMove(window, point);
@@ -996,6 +1007,35 @@ private slots:
         QVERIFY(calendar->property("description").toString().contains(today.addDays(-7).toString(Qt::ISODate)));
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_COMPARE(calendar->property("selected").toInt(), -1);
+        QSignalSpy wave(calendar, SIGNAL(sweepChanged()));
+        QVERIFY(QMetaObject::invokeMethod(ranges, "chosen", Q_ARG(QString, QStringLiteral("90"))));
+        QTRY_COMPARE(calendar->property("span").toInt(), 90);
+        QTRY_VERIFY(wave.count() > 1);
+        QTRY_COMPARE(calendar->property("sweep").toReal(), 1.0);
+        vm.setPageTransitionsEnabled(false);
+        QVERIFY(QMetaObject::invokeMethod(ranges, "chosen", Q_ARG(QString, QStringLiteral("180"))));
+        QCOMPARE(calendar->property("span").toInt(), 180);
+        QCOMPARE(calendar->property("sweep").toReal(), 1.0);
+        QVERIFY(QMetaObject::invokeMethod(ranges, "chosen", Q_ARG(QString, QStringLiteral("365"))));
+        QCOMPARE(calendar->property("span").toInt(), 365);
+        QCOMPARE(calendar->property("sweep").toReal(), 1.0);
+        QCOMPARE(calendar->property("weeks").toInt(), 53);
+        QCOMPARE(vm.historyRetentionDays(), 30);
+        auto* openDay = window->findChild<QQuickItem*>("openDayPlayback");
+        QVERIFY(openDay);
+        QVERIFY(calendar->setProperty("selected", 0));
+        QTRY_VERIFY(detail->isVisible());
+        QVERIFY(!openDay->isVisible());
+        QCOMPARE(calendar->property("outside").toBool(), true);
+        QVERIFY(calendar->setProperty("selected", 364));
+        QTRY_VERIFY(openDay->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(openDay, "clicked"));
+        QTRY_COMPARE(vm.currentView(), QString("globalHistory"));
+        QTRY_COMPARE(vm.globalHistorySummary().value("total").toInt(), 3);
+        QCOMPARE(vm.globalHistoryFilter(), "All");
+        QCOMPARE(vm.historyRange(), -1);
+        QCOMPARE(vm.historyFrom(), today.toString(Qt::ISODate));
+        QCOMPARE(vm.historyThrough(), vm.historyFrom());
     }
 
     void historyBatchReviewAndCleanup()

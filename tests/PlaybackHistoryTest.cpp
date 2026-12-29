@@ -29,6 +29,7 @@ private slots:
     void supportsDateManagement();
     void filtersAndUsageBuckets();
     void viewingCalendar();
+    void monthReviewAndWindows();
     void batchSelectionAndAtomicRemoval();
     void configuresHistoryRetentionAndPrunesExpiredRecords();
     void keepsSameTargetFromDifferentServices();
@@ -254,25 +255,74 @@ void PlaybackHistoryTest::viewingCalendar()
         rows.push_back({.date = today.addDays(-365).toString(Qt::ISODate), .serviceType = "Local", .watchSeconds = 60});
         const auto summary = HistoryInsights::summarize(rows, {}, today, 730).summary;
         const auto days = summary.value("heat").toList();
-        const auto offset = summary.value("calendarOffset").toInt();
+        const auto window = summary.value("windows").toMap().value("365").toMap();
+        const auto offset = window.value("offset").toInt();
+        QCOMPARE(window.value("weeks").toInt(), 53);
         QCOMPARE(days.size(), 365);
-        QCOMPARE(summary.value("calendarActive").toInt(), 5);
+        QCOMPARE(window.value("active").toInt(), 5);
         QCOMPARE(summary.value("activeDays").toInt(), 6);
         QCOMPARE(offset, today.dayOfWeek() % 7);
         QCOMPARE(days.front().toMap().value("date").toString(), today.addDays(-364).toString(Qt::ISODate));
         const std::array expected {0, 1, 1, 2, 3, 4};
         for (int j = 0; j < std::ssize(expected); ++j)
             QCOMPARE(days.at(359 + j).toMap().value("level").toInt(), expected[j]);
-        const auto months = summary.value("months").toList();
+        const auto months = window.value("months").toList();
         QVERIFY(months.size() >= 11);
         for (const auto& label : months) {
             const auto week = label.toMap().value("week").toInt();
             const auto start = today.addDays(-364 - offset + week * 7);
             const auto first = start.day() == 1 ? start : QDate(start.year(), start.month(), 1).addMonths(1);
+            if (!week && first > start.addDays(6)) continue; // label for a partial month
             QVERIFY(start.daysTo(first) < 7);
             QCOMPARE(label.toMap().value("month").toInt(), first.month());
         }
     }
+}
+
+void PlaybackHistoryTest::monthReviewAndWindows()
+{
+    const QDate today(2024, 3, 31);
+    std::vector<DailyUsageStat> rows;
+    const auto add = [&](QDate day, QString source, qint64 seconds) {
+        rows.push_back({.date = day.toString(Qt::ISODate), .serviceType = source,
+                        .watchSeconds = seconds, .networkBytesIn = 24, .keepAliveNetworkBytesOut = 5});
+    };
+    add(today, "Local", 1500);
+    add(today, "WebDAV", 900);
+    add(today.addDays(-1), "WebDAV", 600);
+    add(today.addDays(-2), "WebDAV", 0);
+    add(QDate(2024, 3, 1), "Local", 600);
+    add(QDate(2024, 2, 29), "WebDAV", 1800);
+    const auto summary = HistoryInsights::summarize(rows, {}, today, 180).summary;
+    const auto review = summary.value("review").toMap();
+    QCOMPARE(review.value("watch").toLongLong(), 3600);
+    QCOMPARE(review.value("average").toLongLong(), 1200);
+    QCOMPARE(review.value("active").toInt(), 3);
+    QCOMPARE(review.value("streak").toInt(), 2);
+    QVERIFY(review.value("comparable").toBool());
+    QCOMPARE(review.value("change").toDouble(), 100.0);
+    QCOMPARE(summary.value("defaultDays").toInt(), 180);
+    const auto windows = summary.value("windows").toMap();
+    for (const int days : {30, 90, 180, 365}) {
+        const auto window = windows.value(QString::number(days)).toMap();
+        const auto offset = today.addDays(1 - days).dayOfWeek() % 7;
+        QCOMPARE(window.value("offset").toInt(), offset);
+        QCOMPARE(window.value("weeks").toInt(), (offset + days + 6) / 7);
+        QCOMPARE(window.value("seconds").toLongLong(), days == 30 ? 3000 : 5400);
+    }
+    const auto day = summary.value("heat").toList().last().toMap();
+    QCOMPARE(day.value("sources").toList().size(), 2);
+    QCOMPARE(day.value("bytes").toLongLong(), 58);
+    const auto limited = HistoryInsights::summarize(rows, {}, today, 1).summary;
+    const auto partial = limited.value("review").toMap();
+    QCOMPARE(limited.value("defaultDays").toInt(), 30);
+    QVERIFY(partial.value("partial").toBool());
+    QVERIFY(!partial.value("comparable").toBool());
+    QCOMPARE(partial.value("watch").toLongLong(), 2400);
+    QCOMPARE(partial.value("streak").toInt(), 1);
+    const auto empty = HistoryInsights::summarize({}, {}, today, 365).summary.value("review").toMap();
+    QCOMPARE(empty.value("average").toLongLong(), 0);
+    QCOMPARE(empty.value("change").toDouble(), 0.0);
 }
 
 void PlaybackHistoryTest::filtersAndUsageBuckets()

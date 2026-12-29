@@ -839,6 +839,7 @@ public:
     Q_INVOKABLE void openHistoryStats();
     Q_INVOKABLE void refreshHistoryStats();
     Q_INVOKABLE void openGlobalHistory();
+    Q_INVOKABLE void openGlobalHistoryForDay(const QString& date);
     Q_INVOKABLE void refreshGlobalHistory();
     Q_INVOKABLE void loadMoreGlobalHistory();
     Q_INVOKABLE bool playGlobalHistory(const QString& recordId);

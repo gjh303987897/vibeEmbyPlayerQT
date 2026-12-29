@@ -1569,7 +1569,23 @@ const QHash<QString, QString>& englishTexts()
         { QStringLiteral("history.noWatch"), QStringLiteral("No watch time yet") },
         { QStringLiteral("history.weekdays"), QStringLiteral("Sun,Mon,Tue,Wed,Thu,Fri,Sat") },
         { QStringLiteral("history.months"), QStringLiteral("Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec") },
-        { QStringLiteral("history.calendarActive"), QStringLiteral("Active days in the past year · %1") },
+        { QStringLiteral("history.calendarActive"), QStringLiteral("%1 active days") },
+        { QStringLiteral("history.dayPeak"), QStringLiteral("Longest day") },
+        { QStringLiteral("history.monthTitle"), QStringLiteral("Your %1 in review") },
+        { QStringLiteral("history.monthLabel"), QStringLiteral("Watch time this month") },
+        { QStringLiteral("history.monthChange"), QStringLiteral("%1 vs. last month to date") },
+        { QStringLiteral("history.monthPartial"), QStringLiteral("Retained since %1") },
+        { QStringLiteral("history.monthDates"), QStringLiteral("%1 – %2") },
+        { QStringLiteral("history.streak"), QStringLiteral("Current streak") },
+        { QStringLiteral("history.dayCount"), QStringLiteral("%1 days") },
+        { QStringLiteral("history.oneDay"), QStringLiteral("1 day") },
+        { QStringLiteral("history.recentDays"), QStringLiteral("%1 days") },
+        { QStringLiteral("history.viewDay"), QStringLiteral("View playback records") },
+        { QStringLiteral("history.rangeSummary"), QStringLiteral("Period summary") },
+        { QStringLiteral("history.backRange"), QStringLiteral("Back to summary") },
+        { QStringLiteral("history.selectDay"), QStringLiteral("Select a square for daily details") },
+        { QStringLiteral("history.noDay"), QStringLiteral("No watch time on this day") },
+        { QStringLiteral("history.expiredDay"), QStringLiteral("No records retained for this date") },
         { QStringLiteral("history.notRetained"), QStringLiteral("Outside retention") },
         { QStringLiteral("history.calendarLegend"), QStringLiteral("No viewing,Under 30 min,30–59 min,1–2 h,2 h or more") },
         { QStringLiteral("history.less"), QStringLiteral("Less") },
@@ -2610,7 +2626,23 @@ const QHash<QString, QString>& historyChineseTexts()
         { QStringLiteral("history.noWatch"), QStringLiteral("暂无观看时长") },
         { QStringLiteral("history.weekdays"), QStringLiteral("周日,周一,周二,周三,周四,周五,周六") },
         { QStringLiteral("history.months"), QStringLiteral("1 月,2 月,3 月,4 月,5 月,6 月,7 月,8 月,9 月,10 月,11 月,12 月") },
-        { QStringLiteral("history.calendarActive"), QStringLiteral("近一年活跃 %1 天") },
+        { QStringLiteral("history.calendarActive"), QStringLiteral("活跃 %1 天") },
+        { QStringLiteral("history.dayPeak"), QStringLiteral("单日最长观看") },
+        { QStringLiteral("history.monthTitle"), QStringLiteral("%1的观看足迹") },
+        { QStringLiteral("history.monthLabel"), QStringLiteral("本月观看时长") },
+        { QStringLiteral("history.monthChange"), QStringLiteral("较上月同期 %1") },
+        { QStringLiteral("history.monthPartial"), QStringLiteral("仅统计 %1 起保留的数据") },
+        { QStringLiteral("history.monthDates"), QStringLiteral("%1 至 %2") },
+        { QStringLiteral("history.streak"), QStringLiteral("连续观看") },
+        { QStringLiteral("history.dayCount"), QStringLiteral("%1 天") },
+        { QStringLiteral("history.oneDay"), QStringLiteral("1 天") },
+        { QStringLiteral("history.recentDays"), QStringLiteral("近 %1 天") },
+        { QStringLiteral("history.viewDay"), QStringLiteral("查看当日播放记录") },
+        { QStringLiteral("history.rangeSummary"), QStringLiteral("时段概览") },
+        { QStringLiteral("history.backRange"), QStringLiteral("返回概览") },
+        { QStringLiteral("history.selectDay"), QStringLiteral("点击方格查看当日详情") },
+        { QStringLiteral("history.noDay"), QStringLiteral("当天暂无观看时长") },
+        { QStringLiteral("history.expiredDay"), QStringLiteral("当天数据已超出保留期") },
         { QStringLiteral("history.notRetained"), QStringLiteral("超出保留期") },
         { QStringLiteral("history.calendarLegend"), QStringLiteral("未观看,不足 30 分钟,30–59 分钟,1–2 小时,2 小时及以上") },
         { QStringLiteral("history.less"), QStringLiteral("少") },
@@ -6813,6 +6845,17 @@ void AppViewModel::refreshLinkPlaybackHistory()
 PlaybackHistorySource AppViewModel::selectedGlobalHistorySource() const
 {
     return playbackHistorySourceFromString(m_globalHistoryFilter);
+}
+
+void AppViewModel::openGlobalHistoryForDay(const QString& date)
+{
+    const auto day = QDate::fromString(date, Qt::ISODate);
+    const auto today = QDate::currentDate();
+    if (!day.isValid() || day.toString(Qt::ISODate) != date || day > today || day.daysTo(today) >= m_historyRetentionDays)
+        return;
+    openGlobalHistory();
+    m_globalHistoryFilter = QStringLiteral("All");
+    setHistoryFilters(0, -1, date, date);
 }
 
 void AppViewModel::openGlobalHistory()
